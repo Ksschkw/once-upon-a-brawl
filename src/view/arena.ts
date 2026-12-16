@@ -50,7 +50,7 @@ export const CARD: Record<CharId, Partial<Portrait>> = {
   goldilocks: { clip: 'idle~fighting-idle', frame: 20, turn: 0.22, high: 0.08, face: { smile: 1 } },
   snowwhite: { clip: 'idle', frame: 0, turn: 0.26, high: 0.06, face: { smirk: 1 } },
   pan: { clip: 'taunt~being-cocky', frame: 30, turn: 0.2, high: 0.06, face: { smirk: 1 } },
-  redhood: { clip: 'idle~angry', frame: 24, turn: 0.22, high: 0.06, face: { angry: 1 } },
+  redhood: { clip: 'idle~angry', frame: 24, turn: 0.3, high: 0.1, face: { smirk: 1 } },
   star: { clip: 'idle', frame: 0, turn: 0.2, high: 0.08, face: { blink: 1, smile: 1 } },
 };
 

@@ -13,7 +13,7 @@ kbd { font: 14px var(--f-button); background: var(--paper); color: var(--ink); b
 .tab.on { background: var(--blood); color: var(--paper); }
 
 /* ---------- the fight HUD ---------- */
-.hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; --s: min(.86vw, 1.5vh); }
+.hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; --s: min(.95vw, 1.65vh); }
 .hud .side { --aura: #ffb524; position: absolute; top: calc(var(--s) * 1.2); width: 44%; height: calc(var(--s) * 9); }
 .hud .p1 { left: .6%; }
 .hud .p2 { right: .6%; transform: scaleX(-1); }

@@ -20,10 +20,10 @@ const CROPS = { face: { at: 0.05, size: 0.5 }, bust: { at: -0.12, size: 1.05 }, 
 
 const post = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
-  uniforms: { map: { value: null }, texel: { value: new THREE.Vector2() }, tint: { value: new THREE.Color() }, ratio: { value: 1 }, sepia: { value: 0 }, sticker: { value: 0 } },
+  uniforms: { map: { value: null }, texel: { value: new THREE.Vector2() }, tint: { value: new THREE.Color() }, ratio: { value: 1 }, sepia: { value: 0 }, sticker: { value: 0 }, levels: { value: 4 }, flatten: { value: 0.8 }, dots: { value: 0.55 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */ `
-    uniform sampler2D map; uniform vec2 texel; uniform vec3 tint; uniform float ratio, sepia, sticker;
+    uniform sampler2D map; uniform vec2 texel; uniform vec3 tint; uniform float ratio, sepia, sticker, levels, flatten, dots;
     varying vec2 vUv;
     const vec3 INK = vec3(0.09, 0.04, 0.05);
     float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -50,12 +50,12 @@ const post = new THREE.ShaderMaterial({
       float edge = smoothstep(0.55, 0.95, length(vec2(gx, gy))) * s.a;
       vec2 px = vUv / texel;
       // flat tones
-      float tone = (floor(clamp(l, 0.0, 0.999) * 4.0) + 0.62) / 4.0;
-      vec3 flat_ = clamp(s.rgb * mix(1.0, tone / max(l, 0.06), 0.8), 0.0, 1.0);
+      float tone = (floor(clamp(l, 0.0, 0.999) * levels) + 0.62) / levels;
+      vec3 flat_ = clamp(s.rgb * mix(1.0, tone / max(l, 0.06), flatten), 0.0, 1.0);
       flat_ = clamp(mix(vec3(lum(flat_)), flat_, 1.28), 0.0, 1.0);
       vec2 dot_ = fract(mat2(0.707, -0.707, 0.707, 0.707) * px / 6.0) - 0.5;
       float shade = smoothstep(0.42, 0.2, l);
-      flat_ = mix(flat_, INK, shade * step(length(dot_), 0.34) * 0.55);
+      flat_ = mix(flat_, INK, shade * step(length(dot_), 0.34) * dots);
       // a hard rim of the background colour down one side
       float rim = s.a * (1.0 - texture2D(map, vUv + vec2(-9.0, 3.0) * texel).a);
       flat_ = mix(flat_, tint * 0.4 + 0.65, step(0.5, rim));
@@ -145,6 +145,10 @@ export function illustrate(renderer: THREE.WebGLRenderer, asset: FighterAsset, o
   post.uniforms.ratio.value = width / height;
   post.uniforms.sepia.value = o.style === 'ink' ? 1 : 0;
   post.uniforms.sticker.value = o.style === 'sticker' ? 1 : 0;
+  // a face close up keeps more of its shading: four flat tones read as blotches across cheeks and jaw
+  post.uniforms.levels.value = crop === 'face' ? 7 : 4;
+  post.uniforms.flatten.value = crop === 'face' ? 0.45 : 0.8;
+  post.uniforms.dots.value = crop === 'face' ? 0.22 : 0.55;        // and less screentone muddying it at HUD size
   renderer.setRenderTarget(second);
   renderer.clear();
   renderer.render(quad, flat);
