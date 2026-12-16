@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { page } from '../assets';
 import { Effects, sound } from '../effects';
 import { fonts } from '../overlay';
+import { lookPicker } from '../looks';
+import { ROSTER } from '../../sim/moves';
 
 const VFX_SPRITES = [
   'impact_v4', 'impact_v5', 'impact_v6', 'impact_01', 'impact_05',
@@ -52,6 +54,9 @@ panel.style.width = '290px';
 panel.innerHTML = `
   <h1>VFX Lab</h1>
   <p style="font-size:13px;margin:4px 0 10px;opacity:.8">Click any effect or click the stage to trigger a hit.</p>
+  <div id="looks"></div>
+  <h2>Striker</h2>
+  <div class="row" id="strikers"></div>
   <h2>Combat Presets</h2>
   <div class="row" id="presets"></div>
   <h2>Options</h2>
@@ -67,7 +72,24 @@ back.href = page('dev/');
 back.textContent = 'Back to desk';
 document.body.append(back);
 
+let striker = 'goldilocks';
+const looksHost = panel.querySelector('#looks')!;
+looksHost.append(lookPicker('hits'), lookPicker('splash'));
+const strikersHost = panel.querySelector('#strikers')!;
+const drawStrikers = () => strikersHost.replaceChildren(...Object.keys(ROSTER).map((id) => {
+  const b = document.createElement('button');
+  b.className = 'tab' + (id === striker ? ' on' : '');
+  b.textContent = ROSTER[id as keyof typeof ROSTER].name;
+  b.onclick = () => { striker = id; drawStrikers(); };
+  return b;
+}));
+drawStrikers();
+
 const PRESETS: [string, () => void][] = [
+  ['Jab', () => { effects.hit('light', 0, 1.25, dir, striker); sound('hit'); }],
+  ['Heavy', () => { effects.hit('heavy', 0, 1.25, dir, striker); sound('heavy'); }],
+  ['Super / counter', () => { effects.hit('super', 0, 1.25, dir, striker); sound('big'); }],
+  ['K.O.', () => { effects.hit('ko', 0, 1.25, dir, striker); effects.word('K.O.!', 0, 1.95, '#ff4d3a'); sound('big'); }],
   ['Light Hit', () => { effects.spark('hit', 0, 1.25, false, dir); sound('hit'); }],
   ['Heavy Hit', () => { effects.spark('hit', 0, 1.25, true, dir); sound('heavy'); }],
   ['Sweet Spot', () => { effects.spark('sweet', 0, 1.25, true, dir); sound('big'); }],
@@ -117,7 +139,7 @@ for (const name of VFX_SPRITES) {
 renderer.domElement.addEventListener('pointerdown', (e) => {
   const nx = (e.clientX / innerWidth) * 2 - 1;
   const ny = -(e.clientY / innerHeight) * 2 + 1;
-  effects.spark('hit', nx * 1.9, 1.25 + ny * 1.1, e.button === 2 || e.shiftKey, dir);
+  effects.hit(e.button === 2 || e.shiftKey ? 'heavy' : 'light', nx * 1.9, 1.25 + ny * 1.1, dir, striker);
   sound(e.shiftKey ? 'heavy' : 'hit');
 });
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -130,10 +152,12 @@ window.addEventListener('resize', () => {
 
 let owed = 0;
 let last = performance.now();
+(window as unknown as Record<string, unknown>).lab = { effects, set: (id: string) => (striker = id), dir: (d: number) => (dir = d), freeze: (on: boolean) => (frozen = on) };
+let frozen = false;
 renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  owed += dt * 60 * (slowMo ? 0.3 : 1);
+  owed += frozen ? 0 : dt * 60 * (slowMo ? 0.3 : 1);
   while (owed >= 1) {
     owed -= 1;
     effects.update();

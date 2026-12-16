@@ -11,6 +11,7 @@ import { HelperViews, Ride, loadHelpers } from './helpers';
 import { AURA } from './hud';
 import { illustrate, type Portrait } from './illustrate';
 import { Ghosts, Particles, Trail } from './juice';
+import { look } from './looks';
 import { fonts, Overlay, type Title } from './overlay';
 import { blobShadow, trainingStage } from './stage';
 import { paintedStage, StageId } from './stages';
@@ -163,7 +164,7 @@ export class Arena {
     this.helpers = new HelperViews(roster.helpers, (x, n, spread) => this.particles.dust(x, n, spread));
     this.director = new Director(this.scene, roster.helpers, this.helpers, {
       hit: (x, y, big, dir) => {
-        this.effects.spark('hit', x, y, big, dir);
+        this.effects.hit(big ? 'super' : 'heavy', x, y, dir, this.picks[this.game.cinema?.who ?? 0]);
         this.particles.streaks(x, y, dir, 0xffc56a, big ? 16 : 8, big ? 1.4 : 0.8);
         sound(big ? 'heavy' : 'hit');
       },
@@ -277,7 +278,7 @@ export class Arena {
         sound('block');
         return;
       case 'armor':
-        effects.spark('hit', x, y, false, dir);
+        effects.hit('light', x, y, dir, game.f[1 - e.who].char);
         effects.burst(x, y, 0xff9a2a, 1.0);
         particles.ring(x, y, 0xff9a2a, 0.8);
         effects.word('ARMOUR!', x, y + 0.55, '#ffb347');
@@ -332,12 +333,16 @@ export class Arena {
       default: break;
     }
     const big = e.heavy || e.type !== 'hit' || e.tag === 'COUNTER';
-    effects.spark(e.type === 'sweet' ? 'sweet' : 'hit', x, y, big, dir);
+    const striker = game.f[1 - e.who], classic = look('hits') === 'classic';
+    const power = e.type === 'ko' ? 'ko' : e.type === 'sweet' || e.tag === 'COUNTER' || moveOf(striker)?.isSuper ? 'super' : big ? 'heavy' : 'light';
+    effects.hit(power, x, y, dir, striker.char);
     particles.streaks(x, y, dir, e.type === 'sweet' ? 0xfff2a0 : 0xffc56a, big ? 18 : 8, big ? 1.5 : 0.8);
     if (big) {
       const tint = e.type === 'sweet' ? 0xfff2a0 : e.tag === 'COUNTER' ? 0xff4438 : 0xff9e3a;
-      particles.rays(x, y, dir, tint, e.type === 'ko' ? 28 : 20, e.type === 'ko' ? 2.5 : 2.1);
-      particles.bolt(x, y, tint, e.type === 'sweet' ? 1.45 : 1.05);
+      if (classic) {                                   // the newer styles paint their own bursts
+        particles.rays(x, y, dir, tint, e.type === 'ko' ? 28 : 20, e.type === 'ko' ? 2.5 : 2.1);
+        particles.bolt(x, y, tint, e.type === 'sweet' ? 1.45 : 1.05);
+      }
       this.hitDim = Math.max(this.hitDim, e.type === 'ko' ? 16 : e.type === 'sweet' || e.tag === 'COUNTER' ? 14 : 11);
       this.hitSpeed = Math.max(this.hitSpeed, e.type === 'ko' ? 16 : e.type === 'sweet' || e.tag === 'COUNTER' ? 14 : 10);
       this.roll = -dir * 0.032;
@@ -368,8 +373,8 @@ export class Arena {
     if (e.type === 'ko') {
       this.koTime = 100;
       overlay.screenFlash('#ffffff', 1);
-      effects.burst(x, y, 0xffffff, 2.2);
-      particles.bolt(x, y, 0xffffff, 2.3);
+      if (classic) effects.burst(x, y, 0xffffff, 2.2);
+      particles.bolt(x, y, 0xffffff, classic ? 2.3 : 1.6);
       particles.streaks(x, y, dir, 0xffffff, 30, 2.4);
       this.punch = Math.max(this.punch, 0.2);
       this.roll = -dir * 0.08;

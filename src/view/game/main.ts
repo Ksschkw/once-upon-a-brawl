@@ -360,13 +360,13 @@ if (new URLSearchParams(location.search).has('skip')) { solo = true; toSelect();
 else playOpeningMusic();
 document.getElementById('loading')!.remove();
 
-let owed = 0, last = performance.now();
+let owed = 0, last = performance.now(), held = false;
 renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   if (screen === 'book') book.draw(dt);
   else if (screen === 'fight') {
-    owed += paused ? 0 : dt * 60 * arena.pace;
+    owed += paused || held ? 0 : dt * 60 * arena.pace;
     for (let n = 0; owed >= 1 && n < 5; n++, owed--) {
       fightFrame();
       endFrame();
@@ -388,4 +388,7 @@ renderer.setAnimationLoop((now) => {
     arena.draw();
   },
   get screen() { return screen; },
+  /** Stops the clock without the pause menu, for stills: `step` then runs frames by hand. */
+  hold(on: boolean) { held = on; },
+  step(frames = 1, mine = 0, theirs = 0) { for (let i = 0; i < frames; i++) { arena.tick(mine, theirs); hud.tick(arena.game); } arena.draw(); },
 };
