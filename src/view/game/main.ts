@@ -2,7 +2,7 @@
 import './game.css';
 import { MAX_HP } from '../../sim/game';
 import { CharId, COMMANDS, ROSTER } from '../../sim/moves';
-import { Arena, CARD, createRenderer, faceCards, INTRO, loadRoster } from '../arena';
+import { Arena, CARD, createRenderer, faceCards, FINALE_FACE, FINALE_WALK, INTRO, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Cpu } from '../cpu';
 import { onFightStart, playOpeningMusic, playVoice, resetMatchVoices } from '../audio';
@@ -66,14 +66,6 @@ function art(id: CharId, crop: Portrait['crop'], width: number, height: number, 
   copy.getContext('2d')!.drawImage(made, 0, 0);
   return copy;
 }
-/** How each of them stands when it is over: always facing out, face in view. */
-const WIN: Record<CharId, Partial<Portrait>> = {
-  goldilocks: { clip: 'win', frame: 40, face: { smile: 1 } },
-  snowwhite: { clip: 'win~victory-idle', frame: 30, face: { smirk: 1 } },
-  pan: { clip: 'superIntro', frame: 55, face: { smile: 1 } },
-  redhood: { clip: 'win', frame: 140, face: { smirk: 1 } },
-  star: { clip: 'win', frame: 170, face: { blink: 1, smile: 1 } },
-};
 
 function open(cls: string, html = '') {
   showcase.detach();
@@ -249,6 +241,7 @@ function startMatch() {
 function startRound() {
   screen = 'fight';
   arena.setup([picks[0], picks[1]], false, INTRO);
+  arena.encore = round > 1;
   arena.game.f.forEach((p, i) => (p.meter = meter[i]));
   hud.setup(arena.picks, faces);
   hud.wins(wins, true);
@@ -295,8 +288,8 @@ function fightFrame() {
     if (ended < 100) say.say(clock <= 0 ? 'TIME!' : 'K.O.!');
     else if (ended < 210) say.say(winner < 0 ? 'DRAW' : perfect ? 'PERFECT!' : solo && winner === 1 ? 'DEFEAT' : `${ROSTER[picks[winner]!].name.toUpperCase()} WINS`, winner < 0 ? '#54397c' : AURA[picks[winner]!]);
     else say.say('');
+    if (ended > 100 && (wins[0] >= TO_WIN || wins[1] >= TO_WIN)) return toResult(wins[0] >= TO_WIN ? 0 : 1);
     if (ended > 290) {
-      if (wins[0] >= TO_WIN || wins[1] >= TO_WIN) return toResult(wins[0] >= TO_WIN ? 0 : 1);
       if (winner >= 0) round++;
       startRound();
     }
@@ -307,20 +300,32 @@ function fightFrame() {
 }
 
 // ---------- the last page ----------
-let resultChoice = 0;
+let resultChoice = 0, winnerSide = 0, menuUp = false;
 const RESULT: [string, () => void][] = [['Turn back a page (rematch)', () => startMatch()], ['Choose again', () => toSelect()], ['Close the book', () => toBook()]];
+/** The match is won: the arena plays its finale (hero shot, the face in slow motion, the walk away), then the menu slides in over it. */
 function toResult(winner: number) {
   screen = 'result';
+  winnerSide = winner;
+  menuUp = false;
   hud.show(false);
-  arena.overlay.say('');
-  arena.overlay.cinema(false);
-  const id = picks[winner];
-  playVoice(id, 'win', 0);
+  banter.end();
+  arena.finale = { who: winner, t: 0 };
+  playVoice(picks[winner], 'win', 0);
   resultChoice = 0;
-  const view = open('result', `<div class="page"><div class="words"><h1>${ROSTER[id].name}</h1><p>${parting(id, picks[1 - winner], PARTING[id])}</p>
+}
+function finaleFrame() {
+  arena.tick(0, 0);
+  const t = arena.finale?.t ?? 0, id = picks[winnerSide];
+  const lost = solo && winnerSide === 1;
+  arena.overlay.say(t < FINALE_FACE - 10 ? (lost ? 'DEFEAT' : `${ROSTER[id].name.toUpperCase()} WINS`) : '', lost ? '#54397c' : AURA[id]);
+  if (!menuUp && t >= FINALE_WALK + 40) resultMenu();
+}
+function resultMenu() {
+  menuUp = true;
+  const id = picks[winnerSide], lost = solo && winnerSide === 1;
+  const view = open('result finale', `<div class="page"><div class="words"><small>${lost ? 'and so it ends for you' : 'and the winner is'}</small><h1>${ROSTER[id].name}</h1><p>${parting(id, picks[1 - winnerSide], PARTING[id])}</p>
     ${RESULT.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div></div>`);
-  view.style.backgroundImage = url(wall({ seed: 19, clouds: [[0.3, 0.5, 0.45, AURA[id]]], words: [['the end?', 0.86, 0.12, 0.08, AURA[id], 0.1], ['for now', 0.1, 0.88, 0.07, '#f4ead2', -0.14]] }));
-  view.querySelector('.page')!.prepend(art(id, 'full', 620, 900, { style: 'sticker', turn: 0.3, ...WIN[id] }));
+  view.querySelector('h1')!.style.setProperty('--band', gritBand(AURA[id], 40 + winnerSide));
   view.querySelectorAll('button').forEach((b, i) => {
     b.onmouseenter = () => chooseResult(i);
     b.onclick = () => RESULT[i][1]();
@@ -392,6 +397,7 @@ window.addEventListener('keydown', (e) => {
     else if (DOWN_KEYS.includes(k)) choosePause(pauseChoice + 1);
     else if (YES.includes(k)) PAUSE[pauseChoice][1]();
   } else if (screen === 'result') {
+    if (!menuUp) { if ((YES.includes(k) || k === 'Escape') && !e.repeat && arena.finale) { arena.finale.t = Math.max(arena.finale.t, FINALE_WALK); resultMenu(); } return; }
     if (UP_KEYS.includes(k)) chooseResult(resultChoice - 1);
     else if (DOWN_KEYS.includes(k)) chooseResult(resultChoice + 1);
     else if (YES.includes(k) && !e.repeat) RESULT[resultChoice][1]();
@@ -429,6 +435,10 @@ renderer.setAnimationLoop((now) => {
       endFrame();
       if (screen !== 'fight') break;
     }
+    arena.draw(owed);
+  } else if (screen === 'result') {
+    owed += dt * 60 * arena.pace;
+    for (let n = 0; owed >= 1 && n < 5; n++, owed--) finaleFrame();
     arena.draw(owed);
   }
   if (screen !== 'fight') endFrame();

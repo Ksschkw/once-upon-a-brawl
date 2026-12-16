@@ -22,6 +22,8 @@ import { cut, textureOf } from './paint';
 import { builtSet } from './sets';
 import type { Scenery } from './sets/kit';
 
+/** Frames of the finale: when the face shot starts, and when the walk starts. */
+export const FINALE_FACE = 80, FINALE_WALK = 150;
 export const HIPS = 0.95, FACING_ANGLE = THREE.MathUtils.degToRad(72);
 export const hexOf = (colour: string) => new THREE.Color(colour).getHex();
 
@@ -101,8 +103,13 @@ const QUIET = 270, QUIRK_GAP = 420;                // first fidget after 4.5 s s
 /** Wins that would leave them sitting or leaning on a chair that is not there get one that stands on its own. */
 const WIN_CLIP: Partial<Record<CharId, string>> = { snowwhite: 'win~victory-idle' };
 
+/** Later rounds open on a quick taunt instead of the full walk-on. */
+const ENCORE: Partial<Record<CharId, string>> = { goldilocks: 'taunt~stomping', snowwhite: 'taunt~angry-point', pan: 'taunt~cocky-head-turn', redhood: 'taunt~insult' };
+/** How they celebrate the whole match, before they walk off. */
+const CHAMPION: Partial<Record<CharId, string>> = { goldilocks: 'win~cheering', snowwhite: 'win~victory-idle', pan: 'win~rallying', redhood: 'win~cheering' };
+
 /** Which clip, at which frame, eased in over how many frames. */
-export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fighter['clips'], intro = 0): [string, number, number] {
+export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fighter['clips'], intro = 0, encore = false): [string, number, number] {
   const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
   const ko = KO[p.char];
   if (keyed && p.hp <= 0 && p.state === 'airHit') return ['ko', Math.min(p.frame, ko[0]), 3];
@@ -111,7 +118,8 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
     const won = WIN_CLIP[p.char];
     return [won && clips[won] ? won : 'win', g.over - 50, 12];
   }
-  if (intro > INTRO - INTRO_CLIP && clips.intro) return ['intro', INTRO - intro, 0];
+  const opener = encore && clips[ENCORE[p.char] ?? ''] ? ENCORE[p.char]! : 'intro';
+  if (intro > INTRO - INTRO_CLIP && clips[opener]) return [opener, INTRO - intro, encore ? 8 : 0];
   if (g.hitstop > 0 && p.state === 'attack' && moveOf(p)?.isSuper && p.frame <= 1 && clips.superIntro) return ['superIntro', SUPER_FREEZE - g.hitstop, 4];
   switch (p.state) {
     case 'attack': return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', p.frame, p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
@@ -156,7 +164,11 @@ export class Arena {
   boxes = false;
   /** Frames of the walk-on left before the fight starts; inputs are ignored meanwhile. */
   intro = 0;
+  /** Set for the second round on: they open on a taunt rather than the full walk-on. */
+  encore = false;
   koTime = 0;
+  /** The last word of a match: the winner is shot from a few angles, then walks off in slow motion. */
+  finale: { who: number; t: number } | null = null;
   /** Whether the latest sim frame has been drawn: draws between sim frames slide the fighters between them. */
   private drawn = false;
   private lastDraw = 0;
@@ -283,6 +295,7 @@ export class Arena {
     this.game = createGame(training, picks[0], picks[1]);
     this.intro = intro;
     this.koTime = 0;
+    this.finale = null;
     this.stopScene();
     this.superOn = false;
     this.punch = this.kick = this.roll = this.hitDim = this.hitSpeed = 0;
@@ -489,10 +502,10 @@ export class Arena {
         if (p.state === 'air' && was.state === 'prejump') particles.dust(x, 5, 0.3);
         if (p.state === 'down' || p.state === 'ko') particles.dust(x, 10, 0.7);
       }
-      let [clip, frame, blend] = animationFor(p, g, p.hp > 0 && g.over > 0, side.view.clips, this.intro);
+      let [clip, frame, blend] = animationFor(p, g, p.hp > 0 && g.over > 0, side.view.clips, this.intro, this.encore);
       const move = moveOf(p);
       const struck = p.state === 'hit' || p.state === 'airHit';
-      const performing = clip === 'superIntro' || clip === 'intro';
+      const performing = clip === 'superIntro' || clip === 'intro' || (this.intro > 0 && clip === ENCORE[p.char]);
       const other = g.f[1 - i];
       // a fighter left standing well apart fidgets; any input cuts it off, because the state changes first
       const lively = this.fidgets && look('fidgets') === 'on';
@@ -507,6 +520,11 @@ export class Arena {
           side.still = QUIET - QUIRK_GAP;
         }
       }
+      const leaving = this.finale?.who === i && this.finale.t >= FINALE_WALK ? this.finale.t - FINALE_WALK : -1;
+      const stride = Math.round(2.2 / (ROSTER[p.char].walkF / 1000));       // as far as two metres or so takes at their own walk
+      const cheer = CHAMPION[p.char];
+      if (this.finale?.who === i && leaving < 0 && cheer && side.view.clips[cheer]) [clip, frame, blend] = [cheer, this.finale.t + 10, 12];
+      if (leaving >= 0) [clip, frame, blend] = leaving < stride && side.view.clips.walkF ? ['walkF', leaving, 14] : ['idle', g.frame, 18];
       const heavyRecoil = p.state === 'attack' && (other.state === 'hit' || other.state === 'airHit') && other.heavy;
       const jitter = g.hitstop > 0 ? (struck ? (g.hitstop % 2 ? 0.055 : -0.055) : heavyRecoil ? (g.hitstop % 2 ? 0.02 : -0.02) : 0) : 0;
       // eyes on the rival: fully while squaring up, a little through an ordinary blow, not at all in a special,
@@ -514,7 +532,8 @@ export class Arena {
       const calm = p.state === 'idle' || p.state === 'walkF' || p.state === 'walkB' || p.state === 'crouch' || p.state === 'block'
         || p.state === 'run' || p.state === 'land' || p.state === 'prejump';
       const watch = performing || fidget || g.over > 0 || p.hp <= 0 ? 0 : this.intro > 0 ? 0.6 : calm ? 0.85 : move && !move.special && !move.isSuper ? 0.3 : 0;
-      side.view.look(this.sides[1 - i].view.bone('Head')?.getWorldPosition(new THREE.Vector3()) ?? null, watch);
+      const posing = this.finale?.who === i && this.finale.t < FINALE_WALK;      // the winner meets the camera's eye
+      side.view.look(posing ? this.camera.position.clone() : this.sides[1 - i].view.bone('Head')?.getWorldPosition(new THREE.Vector3()) ?? null, posing ? 0.75 : watch);
       side.view.pose(clip, frame, frozen && !performing ? 0 : 1, blend);
       this.swell(side, p);
       const face = side.view.faceAt();
@@ -542,6 +561,11 @@ export class Arena {
       const room = Math.max(0, Math.abs(g.f[1 - i].x - p.x) / 1000 - 0.95);       // she stops short of whoever is on the floor
       side.view.root.position.set(Math.min(room, (left * Math.cos(FACING_ANGLE) + ahead * Math.sin(FACING_ANGLE)) * along), -HIPS,
         (ahead * Math.cos(FACING_ANGLE) - left * Math.sin(FACING_ANGLE)) * along);
+      if (leaving >= 0) {                     // turns their back on it all and walks into the scenery
+        const turn = Math.min(1, leaving / 22), gone = Math.min(leaving, stride) * ROSTER[p.char].walkF / 1000;
+        side.view.root.rotation.y = FACING_ANGLE + (Math.PI - FACING_ANGLE) * turn * turn * (3 - 2 * turn);
+        side.view.root.position.set(0, -HIPS, -gone);
+      } else side.view.root.rotation.y = FACING_ANGLE;
       // hair and chest are simulated unmirrored, then the holder is flipped back
       side.holder.scale.x = 1;
       side.holder.position.set(x * p.facing, p.y / 1000 + carried[i], 0);
@@ -586,6 +610,7 @@ export class Arena {
     if (this.hitDim > 0) this.hitDim--;
     if (this.hitSpeed > 0) this.hitSpeed--;
     if (this.koTime > 0) this.koTime--;
+    if (this.finale) this.finale.t++;
   }
 
   /** One frame of a super scene: the director places everyone, and only the effects run on. */
@@ -693,6 +718,7 @@ export class Arena {
     this.cameraX += (wantX - this.cameraX) * this.ease(0.18);
     this.cameraZ += (wantZ - this.cameraZ) * this.ease(0.14);
     const lift = Math.max(a.y, b.y) / 1000, high = rider ? 0.3 : 0;
+    if (this.finale) return this.farewell();
     const champion = g.over > 60 ? g.f.findIndex((p) => p.hp > 0) : -1;
     if (champion >= 0) {                   // push in on the winner and drift round them
       const at = this.sides[champion].view.root.getWorldPosition(new THREE.Vector3()), f = g.f[champion].facing;
@@ -701,6 +727,26 @@ export class Arena {
     }
     if (this.koTime > 30) return { eye: V((a.x + b.x) / 2000, 1.15 + lift * 0.4, Math.max(4, this.cameraZ * 0.74) + lift * 0.7), target: V((a.x + b.x) / 2000, 0.85 + lift * 0.45, 0), snap: 0.55, roll: 0 };
     return { eye: V(this.cameraX, 1.05 + high + lift * 0.25, this.cameraZ * (1 - this.punch)), target: V(this.cameraX, 0.76 + high + lift * 0.3, 0), snap: rider ? 0.16 : 0.55, roll: 0 };
+  }
+
+  /** The finale's shots: a hero's low angle, the face in slow motion, then the long look as they walk away. */
+  private farewell() {
+    const { who, t } = this.finale!, g = this.game, f = g.f[who].facing, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const view = this.sides[who].view, at = view.root.getWorldPosition(new THREE.Vector3());
+    const head = view.bone('Head')?.getWorldPosition(new THREE.Vector3()) ?? V(at.x, at.y + 1.5, at.z);
+    const cut = t === 0 || t === FINALE_FACE || t === FINALE_WALK;
+    if (t < FINALE_FACE) {                    // from the floor, looking up, circling slowly
+      const k = t / FINALE_FACE;
+      return { eye: V(at.x + f * (1.6 - k * 0.5), 0.32, 2.3 + k * 0.4), target: V(head.x, head.y - 0.25, head.z), snap: cut ? 1 : 0.06, roll: -f * 0.07 };
+    }
+    if (t < FINALE_WALK) {                    // the face, close, as time slows
+      const k = (t - FINALE_FACE) / (FINALE_WALK - FINALE_FACE);
+      return { eye: V(head.x + f * (0.42 - k * 0.12), head.y + 0.02, head.z + 1.05 - k * 0.2), target: V(head.x, head.y - 0.03, head.z), snap: cut ? 1 : 0.08, roll: f * 0.03 };
+    }
+    // low and wide behind whoever is left on the floor, holding on the back walking off
+    const other = g.f[1 - who], k = Math.min(1, (t - FINALE_WALK) / 400);
+    const from = other.x / 1000 + f * 0.4;
+    return { eye: V(from + f * (0.3 + k * 0.5), 0.55 + k * 0.35, 3.6 + k * 0.6), target: V(at.x * 0.85 + from * 0.15, 0.9, at.z * 0.8), snap: cut ? 1 : 0.04, roll: 0 };
   }
 
   /** A per-frame easing rate (tuned at 60 draws a second) for however long this draw took. */
@@ -745,11 +791,14 @@ export class Arena {
     this.dim.material.opacity += (dark - this.dim.material.opacity) * (scene ? 1 : hitDark > this.dim.material.opacity ? 0.65 : 0.25);
     const hitSpd = this.hitSpeed > 0 ? Math.min(0.45, (this.hitSpeed / 12) * 0.42) : 0;
     if (!scene) overlay.speed(Math.max(performing ? 0.45 : this.koTime > 60 ? 0.3 : 0, hitSpd));
-    overlay.cinema(performing || this.koTime > 0 || !!scene);
+    overlay.cinema(performing || this.koTime > 0 || !!scene || !!this.finale);
     this.drawBoxes();
     this.renderer.render(this.scene, camera);
   }
 
   /** How fast the sim should be run: the finish plays in slow motion. */
-  get pace() { return this.koTime > 30 ? 0.3 : 1; }
+  get pace() {
+    if (this.finale) { const t = this.finale.t; return t < FINALE_FACE ? 0.8 : t < FINALE_WALK ? 0.28 : t < FINALE_WALK + 60 ? 0.4 : 0.6; }
+    return this.koTime > 30 ? 0.3 : 1;
+  }
 }

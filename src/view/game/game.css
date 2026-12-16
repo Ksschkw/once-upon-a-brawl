@@ -51,6 +51,15 @@
 .result h1 { margin: 0; font: 400 6.4vh var(--f-head); color: var(--paper); -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; transform: rotate(-3deg); }
 .result p { font: 2.6vh/1.45 var(--f-quote); margin: 2.6vh 4% 4vh; color: var(--ink); background: var(--paper); padding: 1.4vh 1.4vw; box-shadow: .7vh .7vh 0 #000a; transform: rotate(1.2deg); }
 .result .tab, .pause .tab { display: block; margin: 1.2vh auto; font-size: 2.3vh; min-width: 56%; }
+/* the finale: the menu comes in over the arena, which plays on behind it */
+.result.finale { background: linear-gradient(90deg, transparent 38%, #0a0612b8 62%, #0a0612ee); justify-content: flex-end; align-items: stretch; }
+.result.finale .page { width: min(46vw, 78vh); height: auto; margin-right: 3vw; display: flex; align-items: center; animation: finale-in .55s cubic-bezier(.2,1.1,.3,1) both; }
+.result.finale .words { position: relative; inset: auto; width: 100%; }
+.result.finale small { display: block; font: 2.4vh var(--f-flourish); color: var(--paper); opacity: .8; transform: rotate(-2deg); margin-bottom: .6vh; }
+.result.finale h1 { font: 400 9vh var(--f-name); -webkit-text-stroke: 9px var(--ink); background: var(--band) center / 100% 100% no-repeat; padding: 1.6vh 3vw 2.6vh; margin: 0 -2vw; }
+.result.finale p { font-size: 2.8vh; margin: 3vh 2% 3.4vh; transform: rotate(-1deg); }
+.result.finale .tab { font-size: 2.8vh; min-width: 72%; margin: 1.5vh auto; }
+@keyframes finale-in { from { transform: translateX(60%) rotate(4deg); opacity: 0; } }
 @keyframes slam-in { from { transform: scale(1.3) rotate(2deg); opacity: 0; } }
 
 /* ---------- pause ---------- */
