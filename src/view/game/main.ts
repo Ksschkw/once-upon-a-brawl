@@ -372,7 +372,7 @@ renderer.setAnimationLoop((now) => {
       endFrame();
       if (screen !== 'fight') break;
     }
-    arena.draw();
+    arena.draw(owed);
   }
   if (screen !== 'fight') endFrame();
 });

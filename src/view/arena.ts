@@ -95,11 +95,11 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
     case 'attack': return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', p.frame, p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
     case 'hit': return [p.heavy ? 'hitHeavy' : 'hit', (p.frame * (p.heavy ? 34 : 30)) / Math.max(p.stun, 1), 2];
     case 'block': return [p.crouching ? 'crouchBlock' : 'block', p.frame, 3];
-    case 'air': return p.vy < -35 && clips.fall ? ['fall', p.frame, 8] : ['jump', p.frame, 6];
+    case 'air': return p.vy < -35 && clips.fall ? ['fall', p.frame, 5] : ['jump', p.frame, 3];
     case 'land': return ['land', p.frame * 2.5, 3];
-    case 'idle': return ['idle', g.frame, 12];
-    case 'walkF': case 'walkB': case 'run': return [p.state, p.frame, 9];
-    case 'crouch': return ['crouch', p.frame, 7];
+    case 'idle': return ['idle', g.frame, 6];
+    case 'walkF': case 'walkB': case 'run': return [p.state, p.frame, 5];
+    case 'crouch': return ['crouch', p.frame, 4];
     // the fall is read off how fast the body rises or drops, so every launch height plays the whole performance
     case 'airHit': return keyed ? ['airHit', p.frame <= 6 ? p.frame : THREE.MathUtils.clamp(28 - p.vy * 0.12, 8, 50), 2] : ['hitHeavy', 10 + Math.min(p.frame * 0.3, 8), 3];
     case 'down': return keyed ? ['down', p.frame, 3] : ['down', 24 + Math.min(p.frame, 10), 0];
@@ -121,7 +121,7 @@ export function phase(p: SimFighter): string {
 }
 export const within = (frame: number, w?: [number, number]) => !!w && frame >= w[0] && frame <= w[1];
 
-interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number }
+interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
 
 export class Arena {
   readonly scene = new THREE.Scene();
@@ -133,6 +133,9 @@ export class Arena {
   /** Frames of the walk-on left before the fight starts; inputs are ignored meanwhile. */
   intro = 0;
   koTime = 0;
+  /** Whether the latest sim frame has been drawn: draws between sim frames slide the fighters between them. */
+  private drawn = false;
+  private lastDraw = 0;
   picks: [CharId, CharId] = ['goldilocks', 'snowwhite'];
   /** Pictures for the super cut-in, made as needed. */
   private art = new Map<CharId, HTMLCanvasElement>();
@@ -220,7 +223,7 @@ export class Arena {
     tumble.add(view.root);
     const holder = new THREE.Group();                                       // facing left is the mirror image, as in 2D fighters
     holder.add(tumble);
-    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0 };
+    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
     this.scene.add(holder, side.ghosts.group, side.trail.mesh);
     this.sides[i] = side;
   }
@@ -228,6 +231,7 @@ export class Arena {
   /** A fresh fight. */
   setup(picks: [CharId, CharId], training: boolean, intro = 0) {
     this.picks = picks;
+    this.drawn = false;
     this.dress(0, picks[0]);
     this.dress(1, picks[1]);
     this.game = createGame(training, picks[0], picks[1]);
@@ -389,6 +393,11 @@ export class Arena {
 
   /** Advance one frame. */
   tick(mine: number, theirs: number) {
+    for (const s of this.sides) {                       // undo the in-between drawn last time, and remember where this frame starts
+      if (s.holder.position.equals(s.shown)) s.holder.position.copy(s.to);
+      s.from.copy(s.holder.position);
+    }
+    this.drawn = false;
     if (this.intro > 0) {
       if (this.intro === 120) playVoice(this.picks[0], 'taunt', 2000);
       else if (this.intro === 55) playVoice(this.picks[1], 'taunt', 2000);
@@ -463,6 +472,10 @@ export class Arena {
       side.holder.position.set(x * p.facing, p.y / 1000 + carried[i], 0);
       side.view.physics(frozen && !performing ? 0 : 1 / 60);
       side.holder.scale.x = p.facing;
+      // weight: the body gives a little on take-off and on landing, and stretches through the first frames of a jump
+      const squash = p.state === 'prejump' ? 0.05 + p.frame * 0.012 : p.state === 'land' ? 0.09 * Math.max(0, 1 - p.frame / 4)
+        : p.state === 'air' && p.vy > 0 && p.frame < 6 ? -0.05 * (1 - p.frame / 6) : 0;
+      side.holder.scale.set(p.facing * (1 + squash * 0.45), 1 - squash, 1 + squash * 0.45);
       side.holder.position.set(x + jitter, p.y / 1000 + carried[i], p.state === 'attack' ? 0.03 : 0);
       const guard = this.shields[i];                               // stays up for as long as the block does
       guard.visible = p.state === 'block';
@@ -602,8 +615,8 @@ export class Arena {
     if (rider) wantZ = Math.max(wantZ, 7);                   // make room for a man on a horse
     const limit = Math.max(0, STAGE_HALF / 1000 + 0.6 - half * wantZ);
     const wantX = THREE.MathUtils.clamp((a.x + b.x) / 2000, -limit, limit);
-    this.cameraX += (wantX - this.cameraX) * 0.18;
-    this.cameraZ += (wantZ - this.cameraZ) * 0.14;
+    this.cameraX += (wantX - this.cameraX) * this.ease(0.18);
+    this.cameraZ += (wantZ - this.cameraZ) * this.ease(0.14);
     const lift = Math.max(a.y, b.y) / 1000, high = rider ? 0.3 : 0;
     const champion = g.over > 60 ? g.f.findIndex((p) => p.hp > 0) : -1;
     if (champion >= 0) {                   // push in on the winner and drift round them
@@ -615,7 +628,23 @@ export class Arena {
     return { eye: V(this.cameraX, 1.05 + high + lift * 0.25, this.cameraZ * (1 - this.punch)), target: V(this.cameraX, 0.76 + high + lift * 0.3, 0), snap: rider ? 0.16 : 0.55, roll: 0 };
   }
 
-  draw() {
+  /** A per-frame easing rate (tuned at 60 draws a second) for however long this draw took. */
+  private ease(rate: number) { return rate >= 1 ? 1 : 1 - Math.pow(1 - rate, this.drawStep * 60); }
+  private drawStep = 1 / 60;
+
+  /** Draws the fight; `between` is how far the clock is past the latest sim frame, 0..1, so movement reads smooth on any screen. */
+  draw(between = 1) {
+    const now = performance.now();
+    this.drawStep = THREE.MathUtils.clamp((now - (this.lastDraw || now - 16.7)) / 1000, 1 / 240, 1 / 20);
+    this.lastDraw = now;
+    if (!this.drawn) for (const s of this.sides) s.to.copy(s.holder.position);
+    this.drawn = true;
+    const smooth = !this.shot && !this.director.running;
+    for (const s of this.sides) {
+      if (smooth && s.from.distanceTo(s.to) < 0.5) s.holder.position.lerpVectors(s.from, s.to, THREE.MathUtils.clamp(between, 0, 1));
+      else s.holder.position.copy(s.to);
+      s.shown.copy(s.holder.position);
+    }
     const { camera, overlay } = this, scene = this.shot;
     const fov = scene?.fov ?? 30;
     if (camera.fov !== fov) {
@@ -623,12 +652,15 @@ export class Arena {
       camera.updateProjectionMatrix();
     }
     const shot = scene ? { eye: scene.eye, target: scene.target, snap: 1, roll: scene.roll } : this.direct();
-    this.eye.lerp(shot.eye, shot.snap);
-    this.target.lerp(shot.target, shot.snap);
-    const shake = this.effects.shake;
-    camera.position.set(this.eye.x + this.kick + (Math.random() - 0.5) * shake, this.eye.y + (Math.random() - 0.5) * shake, this.eye.z);
+    this.eye.lerp(shot.eye, this.ease(shot.snap));
+    this.target.lerp(shot.target, this.ease(shot.snap));
+    // shake is smooth noise (a few sines out of step), not a fresh random jump every draw, so it rattles without strobing
+    const shake = this.effects.shake, t = now / 1000;
+    const sx = Math.sin(t * 83) * 0.55 + Math.sin(t * 131 + 1.7) * 0.3 + Math.sin(t * 197 + 4.1) * 0.15;
+    const sy = Math.sin(t * 97 + 2.3) * 0.55 + Math.sin(t * 149 + 0.4) * 0.3 + Math.sin(t * 211 + 3.3) * 0.15;
+    camera.position.set(this.eye.x + this.kick + sx * shake * 0.6, this.eye.y + sy * shake * 0.5, this.eye.z);
     camera.lookAt(this.target.x + this.kick, this.target.y, this.target.z);
-    camera.rotateZ(this.roll + shot.roll);
+    camera.rotateZ(this.roll + shot.roll + Math.sin(t * 61 + 0.9) * shake * 0.12);
 
     const performing = this.superOn && this.game.hitstop > 0;
     const hitDark = this.hitDim > 0 ? Math.min(0.62, (this.hitDim / 12) * 0.58) : 0;
