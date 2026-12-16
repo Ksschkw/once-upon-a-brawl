@@ -17,6 +17,9 @@ import { Book, CHOICES } from './book';
 import { brushBand, ringSplat, seam, seamBurst, sparks } from './clash';
 import { look } from '../looks';
 import { band } from '../ball/band';
+import { Banter, parting } from './banter';
+
+const banter = new Banter();
 
 const ROUND_FRAMES = 99 * 60, TO_WIN = 2;
 const PARTING: Record<CharId, string> = {
@@ -95,6 +98,7 @@ function close() {
 function toBook(menu = true) {
   screen = 'book';
   band.end();
+  banter.end();
   close();
   unpause();
   hud.show(false);
@@ -121,6 +125,7 @@ let cursor = [0, 1], locked = [false, false];
 function toSelect() {
   screen = 'select';
   band.end();
+  banter.end();
   cursor = picks.map((id) => Math.max(0, roster.ids.indexOf(id)));
   locked = [false, false];
   const clash = look('select') === 'clash';
@@ -237,6 +242,7 @@ function startMatch() {
   hud.show(true);
   resetMatchVoices();
   if (stage !== 'ball') onFightStart();
+  banter.begin(picks[0], picks[1]);
   startRound();
 }
 
@@ -257,6 +263,11 @@ function fightFrame() {
   const mine = read(0), theirs = solo ? cpu.input(g) : read(1);
   arena.tick(mine, theirs);
   hud.tick(g);
+  if (round === 1) {                                 // they size each other up while the camera opens on them
+    if (arena.intro === INTRO - 14) banter.say(0);
+    else if (arena.intro === INTRO - 74) banter.say(1);
+    else if (arena.intro <= 6) banter.end();
+  }
   const live = arena.intro === 0 && g.over === 0;
   if (live && ended === 0 && !g.cinema) clock--;          // the story stops while a super is told
   hud.time(clock / 60, `ROUND ${round}`);
@@ -306,7 +317,7 @@ function toResult(winner: number) {
   const id = picks[winner];
   playVoice(id, 'win', 0);
   resultChoice = 0;
-  const view = open('result', `<div class="page"><div class="words"><h1>${ROSTER[id].name}</h1><p>${PARTING[id]}</p>
+  const view = open('result', `<div class="page"><div class="words"><h1>${ROSTER[id].name}</h1><p>${parting(id, picks[1 - winner], PARTING[id])}</p>
     ${RESULT.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div></div>`);
   view.style.backgroundImage = url(wall({ seed: 19, clouds: [[0.3, 0.5, 0.45, AURA[id]]], words: [['the end?', 0.86, 0.12, 0.08, AURA[id], 0.1], ['for now', 0.1, 0.88, 0.07, '#f4ead2', -0.14]] }));
   view.querySelector('.page')!.prepend(art(id, 'full', 620, 900, { style: 'sticker', turn: 0.3, ...WIN[id] }));
