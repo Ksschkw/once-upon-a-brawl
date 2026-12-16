@@ -45,6 +45,13 @@ export const LOOKS = {
       classic: 'Classic: halves slide in',
     },
   },
+  fidgets: {
+    label: 'Idle fidgets',
+    options: {
+      on: 'On: left standing apart, each fighter fidgets in character and pulls a face to suit the fight',
+      off: 'Off: the plain fighting idle',
+    },
+  },
 } as const;
 
 export type LookId = keyof typeof LOOKS;

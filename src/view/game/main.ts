@@ -67,8 +67,8 @@ function art(id: CharId, crop: Portrait['crop'], width: number, height: number, 
 const POSE: Record<CharId, Partial<Portrait>> = {
   goldilocks: { clip: 'taunt~pointing-gesture', frame: 30, face: { smile: 1 } },
   snowwhite: { clip: 'taunt~pointing-gesture', frame: 32, face: { smirk: 1 } },
-  pan: { clip: 'win~rallying', frame: 35, face: { smile: 1 } },
-  redhood: { clip: 'idle~bouncing-fight-idle', frame: 14, face: { angry: 1 } },
+  pan: { clip: 'intro', frame: 40, face: { smile: 1 } },                     // hand on hip, feet planted
+  redhood: { clip: 'taunt~taunt-2', frame: 60, face: { angry: 1 } },         // arms open, come on then (her guard hid her face)
   star: { clip: 'idle', frame: 0, face: { blink: 1, smile: 1 } },
 };
 
