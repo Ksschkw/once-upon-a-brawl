@@ -44,7 +44,9 @@ export const MAX_METER = 3000;
 export const MAX_HP = 1000;
 export const MAX_TIME = 300;
 
-const GRAVITY = 11, PREJUMP = 4;
+// Gravity pulls harder on the way down than on the way up, so a jump snaps to the floor instead of drifting.
+// Jumps rise on RISE, so their launch speed is scaled by sqrt(RISE / 11) to keep the old heights.
+const RISE = 13, FALL = 18, HIT_RISE = 11, HIT_FALL = 14, PREJUMP = 3, JUMP_SCALE = 1087;
 /** The stage holds still this long when a super is unleashed: room for the fighter's performance. */
 export const SUPER_FREEZE = 66;
 export const APPLE_ARM = 24, APPLE_LIFE = 600;
@@ -166,7 +168,7 @@ function act(g: Game, i: number, input: number) {
 
   if (p.state === 'prejump') {
     if (p.frame >= PREJUMP) {
-      p.vy = up ? ROSTER[p.char].jump : ROSTER[p.char].hop;
+      p.vy = Math.trunc(((up ? ROSTER[p.char].jump : ROSTER[p.char].hop) * JUMP_SCALE) / 1000);
       p.y = 1;
       set(p, 'air');
     }
@@ -226,7 +228,8 @@ function physics(g: Game, p: Fighter) {
   p.x += p.vx;
   if (p.y > 0 || p.vy > 0) {
     p.y += p.vy;
-    p.vy -= GRAVITY;
+    const hurt = p.state === 'airHit';
+    p.vy -= p.vy > 0 ? (hurt ? HIT_RISE : RISE) : hurt ? HIT_FALL : FALL;
     if (p.y <= 0) {
       p.y = 0;
       p.floated = 0;

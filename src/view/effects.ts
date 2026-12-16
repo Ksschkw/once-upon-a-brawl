@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { asset } from './assets';
 import { playSfx } from './audio';
 import { face } from './fonts';
+import { INK, PAINTS } from './ink';
+import { look } from './looks';
 import { art, ready, textureOf } from './paint';
 
 function canvas(size: number, draw: (g: CanvasRenderingContext2D) => void, w = size, h = size) {
@@ -298,7 +300,7 @@ function setFrame(tex: THREE.Texture, cols: number, rows: number, frame: number)
   tex.offset.set(col / cols, 1 - (row + 1) / rows);
 }
 
-interface Look { w: number; h: number; life: number; rise?: number; spin?: number; angle?: number; grow?: number; add?: boolean; vx?: number; vy?: number; gravity?: number; flicker?: boolean; order?: number; sheet?: Flipbook; ownedMap?: THREE.Texture }
+interface Look { flip?: boolean; hold?: number; w: number; h: number; life: number; rise?: number; spin?: number; angle?: number; grow?: number; add?: boolean; vx?: number; vy?: number; gravity?: number; flicker?: boolean; order?: number; sheet?: Flipbook; ownedMap?: THREE.Texture }
 interface Particle extends Look { sprite: THREE.Sprite; age: number }
 
 export class Effects {
@@ -346,7 +348,9 @@ export class Effects {
   });
   private words = new Map<string, THREE.CanvasTexture>();
 
-  constructor(private scene: THREE.Scene) {}
+  constructor(private scene: THREE.Scene) {
+    for (const make of Object.values(INK)) make();                 // paint every variant now, not on the first blow
+  }
 
   /** A shield that stays up for as long as someone is stuck blocking. */
   shield(): THREE.Sprite {
@@ -358,6 +362,13 @@ export class Effects {
   }
 
   private add(map: THREE.Texture, x: number, y: number, look: Look, colour = 0xffffff) {
+    if (look.flip) {                                                   // a mirrored copy for marks thrown leftward
+      map = map.clone();
+      map.repeat.x = -1;
+      map.offset.x = 1;
+      map.needsUpdate = true;
+      look = { ...look, ownedMap: map };
+    }
     const material = new THREE.SpriteMaterial({ map, color: colour, depthTest: false, transparent: true, rotation: look.angle ?? 0, blending: look.add ? THREE.AdditiveBlending : THREE.NormalBlending });
     const sprite = new THREE.Sprite(material);
     sprite.position.set(x, y, 0.4);
@@ -419,6 +430,43 @@ export class Effects {
     this.shake = Math.max(this.shake, sweet ? 0.12 : heavy ? 0.095 : 0.028);
   }
 
+  /**
+   * A blow landing, in whichever hit style is picked. `power` grows from a jab to a knockout; `char` is the
+   * striker, whose colours the paint takes.
+   */
+  hit(power: 'light' | 'heavy' | 'super' | 'ko', x: number, y: number, dir: number, char?: string) {
+    const style = look('hits');
+    if (style === 'classic') return this.spark(power === 'light' ? 'hit' : power === 'heavy' ? 'hit' : 'sweet', x, y, power !== 'light', dir);
+    const pick = <T,>(arr: T[]) => arr[(Math.random() * arr.length) | 0]!;
+    const paints = look('splash') === 'ink' || !char ? ['#e8323c', '#16090f', '#ffe9d8'] : PAINTS[char] ?? ['#ffffff'];
+    const tint = (i: number) => new THREE.Color(paints[i % paints.length]).getHex();
+    const left = dir < 0, tilt = (Math.random() - 0.5) * 0.35;
+    const level = { light: 0, heavy: 1, super: 2, ko: 3 }[power];
+    const size = [0.62, 1.0, 1.25, 1.55][level];
+    // light: a white-hot centre, a tinted glow, and needle rays that read even at a jab
+    this.add(pick(INK.glow()), x, y, { w: size * 1.6, h: size * 1.6, life: 8 + level * 2, grow: 0.35, add: true, angle: tilt, flip: left, order: 12 }, style === 'light' ? 0xffc66b : tint(0));
+    this.add(pick(INK.streaks()), x, y, { w: size * 1.5, h: size * 1.5, life: 7 + level * 2, grow: 0.25, add: true, angle: tilt, flip: left, flicker: level > 0, order: 14 });
+    this.add(INK.glint()[0], x, y, { w: size * 0.75, h: size * 0.75, life: 5 + level, grow: 0.6, add: true, angle: Math.random() * 0.8, order: 15 });
+    if (style !== 'light') {
+      const angle = tilt * 0.6, under = { add: false, order: 10, hold: 0.62 };
+      if (level === 0) {
+        this.add(pick(INK.flick()), x + dir * 0.18, y, { ...under, w: size * 1.25, h: size * 1.25, life: 26, grow: 0.06, angle, flip: left, vy: 0, gravity: 0.0006 }, tint(0));
+      } else if (style === 'paint' || level >= 2) {
+        // the striker's paints fanned out one behind the other, the boldest on top
+        for (let i = 2; i >= 0; i--) {
+          const fan = (i - 1) * 0.22 * (level >= 2 ? 1.2 : 0.8);
+          this.add(pick(INK.stroke()), x + dir * (0.6 + i * 0.05) * size, y + fan * 0.25, { ...under, order: 10 - i, w: size * (2.1 - i * 0.18), h: size * 1.05, life: 30 + level * 4 - i * 3, grow: 0.08, angle: angle + fan * (left ? -1 : 1), flip: left, vy: 0, gravity: 0.0004 }, tint(i));
+        }
+      } else {
+        this.add(pick(INK.stroke()), x + dir * 0.6 * size, y, { ...under, w: size * 2.0, h: size, life: 30, grow: 0.08, angle, flip: left, vy: 0, gravity: 0.0004 }, tint(0));
+        this.add(pick(INK.flick()), x - dir * 0.05, y, { ...under, order: 9, w: size * 0.8, h: size * 0.8, life: 24, grow: 0.05, angle: angle + 0.4, flip: !left }, tint(1));
+      }
+      if (level === 3) this.add(pick(INK.ring()), x, y, { ...under, order: 9, w: size * 1.5, h: size * 1.5, life: 48, grow: 0.12, hold: 0.7 }, tint(0));
+    }
+    this.shards(x, y, dir, style === 'light' ? 0xffe2a8 : tint(0), [5, 10, 14, 18][level], [0.05, 0.085, 0.1, 0.12][level], level >= 2);
+    this.shake = Math.max(this.shake, [0.03, 0.095, 0.12, 0.14][level]);
+  }
+
   /** Big radial shockwave + impact burst for supers, counters, armor, and K.O.s. */
   burst(x: number, y: number, colour = 0xffffff, scale = 1.6) {
     const s = scale * 0.68;
@@ -461,7 +509,8 @@ export class Effects {
         const idx = p.sheet.from + Math.min(span - 1, Math.floor(t * span));
         setFrame(p.ownedMap, p.sheet.cols, p.sheet.rows, idx);
       }
-      p.sprite.material.opacity = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.45);
+      const hold = p.hold ?? 0.55;
+      p.sprite.material.opacity = t < hold ? 1 : Math.max(0, 1 - (t - hold) / (1 - hold));
       if (p.age >= p.life) {
         this.scene.remove(p.sprite);
         p.ownedMap?.dispose();

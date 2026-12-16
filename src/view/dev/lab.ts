@@ -9,6 +9,7 @@ import { wall, url } from '../graffiti';
 import { AURA, Hud } from '../hud';
 import { lettering } from '../lettering';
 import { artReady } from '../paint';
+import { LookId, LOOKS, lookPicker } from '../looks';
 
 const TABS = ['Fight', 'Book', 'Screens', 'Moves', 'Faces'] as const;
 const GROUPS: [string, (r: Role) => boolean][] = [
@@ -25,13 +26,18 @@ document.body.innerHTML = `<div class="loading" id="loading">Mixing paint…</di
   <aside class="side-panel sheet" style="width:330px"><h1>UI lab</h1>
     <div class="row"><button class="tab" data-do="all">Shuffle all</button><button class="tab" data-do="reset">Defaults</button><button class="tab" data-do="copy">Copy picks</button></div>
     <p style="margin:6px 0 0;font-size:14px">Space shuffles the lit row. The arrows step through every face.</p>
-    <div id="roles"></div></aside>
+    <div id="looks"></div><div id="roles"></div></aside>
   <nav id="tabs" class="row" style="position:fixed;left:370px;top:10px;z-index:8"></nav>
   <main id="view" style="position:fixed;left:370px;right:10px;top:52px;bottom:10px;overflow:auto;transform:translateZ(0);background-size:cover;border:3px solid var(--ink)"></main>
   <a class="tab home" href="${page('dev/')}" style="left:auto;right:16px;bottom:16px">← desk</a>`;
 
 const view = document.getElementById('view')!;
 const rolesBox = document.getElementById('roles')!;
+// Switchable looks: the game wears whichever is lit the next time it opens that screen.
+const looksBox = document.getElementById('looks')!;
+looksBox.append(el('h2', '', 'Looks'), el('p', 'margin:0;font-size:14px', 'Hover a button for what it is. The game wears the lit one next time it opens that screen.'));
+for (const id of Object.keys(LOOKS) as LookId[]) looksBox.append(lookPicker(id));
+looksBox.append(el('p', 'margin:6px 0 10px;font-size:14px', `<a href="${page('')}">Open the game</a> · <a href="${page('dev/vfx.html')}">Hit effects room</a>`));
 const shuffle = (r: Role) => setFace(r, FACES[(Math.random() * FACES.length) | 0].id);
 const step = (r: Role, by: number) => setFace(r, FACES[(FACES.indexOf(picked(r)) + by + FACES.length) % FACES.length].id);
 

@@ -79,6 +79,9 @@ vec3 paintOver(vec3 base, sampler2D sheet, vec4 rect, vec2 grid, float cell) {
   vec2 p = (vFace.xy - rect.xy) / (rect.zw - rect.xy);
   vec2 at = vec2(mod(cell, grid.x), floor(cell / grid.x));
   vec4 paint = texture2D(sheet, vec2((at.x + p.x) / grid.x, 1.0 - (at.y + 1.0 - p.y) / grid.y));
+  // feather the patch: its edge is eaten back a little and softened, so it sinks into the skin instead of sitting on it
+  float soft = texture2D(sheet, vec2((at.x + p.x) / grid.x, 1.0 - (at.y + 1.0 - p.y) / grid.y), 2.5).a;
+  paint.a *= smoothstep(0.55, 0.95, soft);
   float inside = step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0) * step(0.055, vFace.z) * step(-0.5, cell);
   return mix(base, paint.rgb, paint.a * inside);
 }

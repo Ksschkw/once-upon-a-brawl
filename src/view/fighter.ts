@@ -3,6 +3,7 @@ import { Springs } from './springs';
 import { asset } from './assets';
 import { FaceArt, FACE_NAMES, loadFace, paintedFace, patchFace } from './faces';
 import * as THREE from 'three';
+import { look } from './looks';
 import { art, textureOf } from './paint';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -98,6 +99,34 @@ function projectAlong(geometry: THREE.BufferGeometry) {
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
+/**
+ * Skin painted with its own light and shadow fights the stage lamps: a cheek lit from the left under a lamp on the
+ * right reads as a mistake. On skin-coloured paint this evens out the broad light and dark (keeping freckles, lines
+ * and edges, and the painted eyes and mouth laid on afterwards), so the toon shading alone says where the light is.
+ */
+function cleanSkin(material: THREE.Material) {
+  const before = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_MAP
+{
+  vec3 albedo = diffuseColor.rgb;
+  vec3 near = texture2D(map, vMapUv, 3.0).rgb, far = texture2D(map, vMapUv, 6.0).rgb;
+  vec3 n = albedo / max(albedo.r, 1e-3);
+  float skin = smoothstep(0.04, 0.12, albedo.r - albedo.b) * smoothstep(0.03, 0.12, albedo.r)
+    * smoothstep(0.22, 0.4, n.g) * (1.0 - smoothstep(0.86, 0.97, n.g)) * step(n.b, n.g + 0.04);
+  const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+  float lift = clamp(pow(max(dot(far, LUM), 1e-3) / max(dot(near, LUM), 1e-3), 0.75), 0.78, 1.32);
+  vec3 smooth_ = texture2D(map, vMapUv, 1.2).rgb;
+  diffuseColor.rgb = mix(albedo, mix(albedo, smooth_, 0.35) * lift, skin);
+}
+#endif`);
+  };
+  material.customProgramCacheKey = () => key() + '+clean-skin';
+}
+
 export class Fighter {
   readonly root = new THREE.Group();
   readonly clips: Record<string, ClipInfo>;
@@ -153,6 +182,7 @@ export class Fighter {
       }
       this.plain.push(plain);
       if (ink) { patchFace(toon, ink.uniforms); patchFace(plain, ink.uniforms); }
+      if (look('faces') === 'clean') cleanSkin(toon);
       mesh.frustumCulled = false;
 
       const line = new THREE.SkinnedMesh(mesh.geometry, outlineMaterial(ink?.uniforms));

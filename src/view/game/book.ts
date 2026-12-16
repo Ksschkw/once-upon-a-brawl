@@ -467,19 +467,19 @@ export class Book {
 
     this.cover = painted(coverArt);
     this.lefts = [
-      page(11, (g) => { const y = story(g, 'Once upon a time, in a land where every story had been told a thousand times over, the tales grew weary of their endings.', 230); fleuron(g, PW / 2, Math.min(y + 80, PH - 220)); scrawl(g, 'boring!', 700, PH - 340, 150, '#c11f2b', -0.2, face('scrawl'), 2); note(g, 'heard it before', 370, PH - 180, 0.04); }),
-      page(31, (g) => { const y = story(g, 'Snow White would not wait to be woken. A boy in green would not come down. And the girl in the red hood had stopped being afraid of wolves.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); scrawl(g, 'damn right', 390, PH - 330, 130, '#1e5fae', -0.12, face('scrawl'), 5); note(g, 'about time', 660, PH - 175, -0.05); }),
-      page(51, (g) => { const y = story(g, 'So the Book made its law: let them fight for the last page. Whoever stands when the ink is dry shall write their own ever after.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); cross(g, 512, PH - 330, 130, '#c11f2b'); scrawl(g, 'EVER AFTER', 512, PH - 330, 118, '#2a130c', -0.05, face('scrawl'), 7); scrawl(g, 'fight for it', 640, PH - 220, 110, '#c11f2b', -0.16, face('scrawl'), 9); note(g, 'says who?', 300, PH - 160, -0.06); }),
-      page(71, (g) => { cast(g); caption(g, 'Choose, reader.', PH - 150, 58); }),
+      page(11, (g) => { const y = story(g, 'Once upon a time, every story ended the same way. Someone was rescued, someone was punished, and nobody was ever asked.', 230); fleuron(g, PW / 2, Math.min(y + 80, PH - 220)); scrawl(g, 'boring!', 700, PH - 340, 150, '#c11f2b', -0.2, face('scrawl'), 2); note(g, 'nobody asked us', 370, PH - 180, 0.04); }),
+      page(31, (g) => { const y = story(g, 'Then Snow White stopped waiting for a kiss. Peter stopped waiting for a reason. And Red stopped running from the wolf, and went looking for him.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); scrawl(g, 'finally', 390, PH - 330, 130, '#1e5fae', -0.12, face('scrawl'), 5); note(g, 'about time', 660, PH - 175, -0.05); }),
+      page(51, (g) => { const y = story(g, 'So the Book wrote one last rule, in red: the tales would fight for the final chapter, and whoever still stood would write their own ever after.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); cross(g, 512, PH - 330, 130, '#c11f2b'); scrawl(g, 'EVER AFTER', 512, PH - 330, 118, '#2a130c', -0.05, face('scrawl'), 7); scrawl(g, 'fight for it', 640, PH - 220, 110, '#c11f2b', -0.16, face('scrawl'), 9); note(g, 'says who?', 300, PH - 160, -0.06); }),
+      page(71, (g) => { cast(g); caption(g, 'Choose your hero, reader.', PH - 150, 58); }),
     ];
     this.rights = [
-      page(21, (g) => { plate(g, panel('goldilocks', 760, 1040, { clip: '5H', frame: 14, turn: 0.5 }), PW / 2, 660, -0.025); caption(g, 'She, for one, had tried every ending.', PH - 135, 50); }),
+      page(21, (g) => { plate(g, panel('goldilocks', 760, 1040, { clip: '5H', frame: 14, turn: 0.5 }), PW / 2, 660, -0.025); caption(g, 'Goldilocks was done with other people\'s porridge.', PH - 135, 50); }),
       page(41, (g) => {
         plate(g, panel('pan', 500, 820, { clip: 'superIntro', frame: 55, turn: 0.8, lean: true, face: { smirk: 1 } }), 340, 540, -0.07);
         plate(g, panel('snowwhite', 500, 820, { clip: '236S', frame: 18, turn: 0.5 }), 690, 720, 0.06);
-        caption(g, 'None of them would sit still.', PH - 135, 50);
+        caption(g, 'Nobody stayed on their page.', PH - 135, 50);
       }),
-      page(61, (g) => { plate(g, panel('redhood', 760, 1040, { clip: 'superIntro', frame: 70, turn: 0.5 }), PW / 2, 660, 0.022); caption(g, 'There was only room for one.', PH - 135, 50); }),
+      page(61, (g) => { plate(g, panel('redhood', 760, 1040, { clip: 'superIntro', frame: 70, turn: 0.5 }), PW / 2, 660, 0.022); caption(g, 'Only one of them gets the last word.', PH - 135, 50); }),
     ];
     this.menuMap = texture(this.menu);
     this.drawMenu();
@@ -637,10 +637,10 @@ export function samplePages(): HTMLCanvasElement[] {
     draw((g) => {
       parchment(g, 11);
       border(g, 14);
-      const y = story(g, 'Once upon a time, in a land where every story had been told a thousand times over, the tales grew weary of their endings.', 230);
+      const y = story(g, 'Once upon a time, every story ended the same way. Someone was rescued, someone was punished, and nobody was ever asked.', 230);
       fleuron(g, PW / 2, y + 80);
       scrawl(g, 'boring!', 700, PH - 340, 150, '#c11f2b', -0.2, face('scrawl'), 2);
-      note(g, 'heard it before', 370, PH - 180, 0.04);
+      note(g, 'nobody asked us', 370, PH - 180, 0.04);
     }),
     draw((g) => menuPage(g, 0)),
   ];
