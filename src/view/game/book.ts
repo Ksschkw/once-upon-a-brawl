@@ -1,7 +1,7 @@
 // The opening: a leather storybook in candlelight. Its cover swings open, the pages turn through the tale,
 // and the last spread is the main menu. Pages are painted on canvas; a shader lights and curls them.
 import * as THREE from 'three';
-import { CharId } from '../../sim/moves';
+import { CharId, ROSTER } from '../../sim/moves';
 import { Roster } from '../arena';
 import { CANS, cross, crown, scrawl, scuff, splat, tape, wall } from '../graffiti';
 import { illustrate } from '../illustrate';
@@ -183,6 +183,8 @@ function fleuron(g: G, x: number, y: number) {
 function caption(g: G, text: string, y: number, size = 40) {
   g.textAlign = 'center';
   g.font = `${size}px ${face('book')}`;
+  const room = PW - 300, wide = g.measureText(text).width;              // keep clear of the border's vines
+  if (wide > room) g.font = `${(size * room) / wide}px ${face('book')}`;
   g.fillStyle = INK;
   g.fillText(text, PW / 2, y);
 }
@@ -410,6 +412,93 @@ const painted = (draw: (g: G) => void) => {
   return texture(c);
 };
 
+/** Draws one fighter's picture for a plate (the game paints it with illustrate(); the lab can pass its own). */
+export type Panel = (id: CharId, width: number, height: number, shot: Partial<Parameters<typeof illustrate>[2]>) => HTMLCanvasElement | null;
+
+/** The story's pages, as drawing functions: left pages and right pages, in reading order. */
+export function leaves(panel: Panel) {
+  // the storybook's plates: comic panels of each fighter mid-swing, mounted on the page
+  const plate = (g: G, c: HTMLCanvasElement | null, x: number, y: number, tilt: number) => {
+    if (!c) return;
+    const w = c.width, h = c.height;
+    g.save();
+    g.translate(x, y);
+    g.rotate(tilt);
+    g.shadowColor = 'rgba(30,8,0,0.5)';
+    g.shadowBlur = 18;
+    g.shadowOffsetX = 10;
+    g.shadowOffsetY = 14;
+    g.fillStyle = '#f8efd6';
+    g.fillRect(-w / 2 - 14, -h / 2 - 14, w + 28, h + 28);
+    g.shadowColor = 'transparent';
+    g.drawImage(c, -w / 2, -h / 2);
+    g.lineWidth = 7;
+    g.strokeStyle = INK;
+    g.strokeRect(-w / 2, -h / 2, w, h);
+    g.restore();
+  };
+  // the cast as an album of snapshots: white-bordered prints, taped down, each named in marker on its foot
+  const photo = (g: G, c: HTMLCanvasElement | null, x: number, y: number, tilt: number, name: string, seed: number) => {
+    if (!c) return;
+    const w = c.width, h = c.height, m = 16, foot = 76, r = dice(seed);
+    g.save();
+    g.translate(x, y);
+    g.rotate(tilt);
+    g.shadowColor = 'rgba(30,8,0,0.45)';
+    g.shadowBlur = 16;
+    g.shadowOffsetX = 8;
+    g.shadowOffsetY = 12;
+    g.fillStyle = '#fbf4e2';
+    g.fillRect(-w / 2 - m, -h / 2 - m, w + m * 2, h + m + foot);
+    g.shadowColor = 'transparent';
+    g.drawImage(c, -w / 2, -h / 2);
+    g.lineWidth = 2;
+    g.strokeStyle = 'rgba(42,19,12,0.6)';
+    g.strokeRect(-w / 2, -h / 2, w, h);
+    g.textAlign = 'center';
+    g.font = `46px ${face('scrawl')}`;
+    const size = Math.min(46, (46 * (w - 4)) / g.measureText(name).width);       // a long name writes smaller
+    g.font = `${size}px ${face('scrawl')}`;
+    g.fillStyle = '#2a130c';
+    g.save();
+    g.translate(0, h / 2 + foot * 0.62);
+    g.rotate(r(-0.04, 0.04));
+    g.fillText(name, 0, 0);
+    g.restore();
+    g.restore();
+    const lift = h / 2 + m;                                       // a strip of tape across the top edge
+    tape(g, x + lift * Math.sin(tilt), y - lift * Math.cos(tilt), 120, 36, tilt + r(-0.25, 0.25));
+  };
+  const cast = (g: G) => {
+    const shots: [CharId, Partial<Parameters<typeof illustrate>[2]>, number, number, number][] = [
+      ['goldilocks', { clip: 'win', frame: 40, turn: 0.3, face: { smile: 1 } }, 226, 372, -0.07],
+      ['redhood', { clip: 'idle~angry', frame: 60, turn: 0.3, face: { angry: 1 } }, 512, 344, 0.025],
+      ['snowwhite', { clip: 'win', frame: 24, turn: 0.3, face: { smirk: 1 } }, 798, 378, 0.06],
+      ['pan', { clip: 'intro', frame: 40, turn: 0.4, face: { smirk: 1 } }, 368, 880, -0.045],
+      ['star', { clip: 'win', frame: 170, turn: 0.3, face: {} }, 656, 894, 0.04],
+    ];
+    shots.forEach(([id, shot, x, y, tilt], i) => photo(g, panel(id, 248, 336, { room: 0.86, ...shot }), x, y, tilt, ROSTER[id].name, 40 + i * 7));
+  };
+  const page = (seed: number, draw: (g: G) => void) => (g: G) => { parchment(g, seed); border(g, seed + 3); vandal(g, seed / 10 | 0); draw(g); g.textAlign = 'center'; g.font = `38px ${face('folio')}`; g.fillStyle = INK; g.fillText(`${(seed - 1) / 10 | 0}`, PW / 2, PH - 96); scuff(g, PW, PH, seed, 0.5); };
+
+  const lefts = [
+    page(11, (g) => { const y = story(g, 'Once upon a time, every story ended the same way. Someone was rescued, someone was punished, and nobody was ever asked.', 230); fleuron(g, PW / 2, Math.min(y + 80, PH - 220)); scrawl(g, 'boring!', 660, PH - 380, 150, '#c11f2b', -0.2, face('scrawl'), 2); note(g, 'nobody asked us', 420, PH - 190, 0.04); }),
+    page(31, (g) => { const y = story(g, 'Then Snow White stopped waiting for a kiss. Peter stopped waiting for a reason. And Red stopped running from the wolf, and went looking for him.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); scrawl(g, 'finally', 430, PH - 330, 130, '#1e5fae', -0.12, face('scrawl'), 5); note(g, 'about time', 660, PH - 175, -0.05); }),
+    page(51, (g) => { const y = story(g, 'So the Book wrote one last rule, in red: the tales would fight for the final chapter, and whoever still stood would write their own ever after.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); scrawl(g, 'EVER AFTER', 512, PH - 360, 104, '#2a130c', -0.05, face('scrawl'), 7); cross(g, 668, PH - 372, 150, '#c11f2b'); scrawl(g, 'fight for it', 590, PH - 250, 88, '#c11f2b', -0.14, face('scrawl'), 9); }),
+    page(71, (g) => { cast(g); caption(g, 'Choose your hero, reader.', PH - 150, 58); }),
+  ];
+  const rights = [
+    page(21, (g) => { plate(g, panel('goldilocks', 760, 1040, { clip: '236S', frame: 18, turn: 0.5, room: 1.15 }), PW / 2, 660, -0.025); caption(g, 'Goldilocks was done with other people\'s porridge.', PH - 135, 50); }),
+    page(41, (g) => {
+      plate(g, panel('pan', 500, 820, { clip: 'superIntro', frame: 55, turn: 0.8, lean: true, face: { smirk: 1 } }), 340, 540, -0.07);
+      plate(g, panel('snowwhite', 500, 820, { clip: '236S', frame: 18, turn: 0.5 }), 690, 720, 0.06);
+      caption(g, 'Nobody stayed on their page.', PH - 135, 50);
+    }),
+    page(61, (g) => { plate(g, panel('redhood', 760, 1040, { clip: 'superIntro', frame: 70, turn: 0.5 }), PW / 2, 660, 0.022); caption(g, 'Only one of them gets the last word.', PH - 135, 50); }),
+  ];
+  return { lefts, rights };
+}
+
 export class Book {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 40);
@@ -431,56 +520,12 @@ export class Book {
   choice = 0;
 
   constructor(private renderer: THREE.WebGLRenderer, roster: Roster) {
-    // the storybook's plates: comic panels of each fighter mid-swing, mounted on the page
-    const panel = (id: CharId, width: number, height: number, shot: Partial<Parameters<typeof illustrate>[2]>) =>
+    const panel: Panel = (id, width, height, shot) =>
       roster.assets[id] ? illustrate(renderer, roster.assets[id], { width, height, crop: 'knees', style: 'poster', colour: AURA[id], high: 0.1, face: { angry: 1 }, ...shot }) : null;
-    const plate = (g: G, c: HTMLCanvasElement | null, x: number, y: number, tilt: number) => {
-      if (!c) return;
-      const w = c.width, h = c.height;
-      g.save();
-      g.translate(x, y);
-      g.rotate(tilt);
-      g.shadowColor = 'rgba(30,8,0,0.5)';
-      g.shadowBlur = 18;
-      g.shadowOffsetX = 10;
-      g.shadowOffsetY = 14;
-      g.fillStyle = '#f8efd6';
-      g.fillRect(-w / 2 - 14, -h / 2 - 14, w + 28, h + 28);
-      g.shadowColor = 'transparent';
-      g.drawImage(c, -w / 2, -h / 2);
-      g.lineWidth = 7;
-      g.strokeStyle = INK;
-      g.strokeRect(-w / 2, -h / 2, w, h);
-      g.restore();
-    };
-    const cast = (g: G) => {
-      const shots: [CharId, Partial<Parameters<typeof illustrate>[2]>, number, number, number][] = [
-        ['goldilocks', { clip: 'win', frame: 40, turn: 0.3, face: { smile: 1 } }, 260, 420, -0.06],
-        ['snowwhite', { clip: 'win', frame: 24, turn: 0.3, face: { smirk: 1 } }, 764, 400, 0.05],
-        ['pan', { clip: 'intro', frame: 40, turn: 0.4, face: { smirk: 1 } }, 262, 930, 0.05],
-        ['star', { clip: 'win', frame: 170, turn: 0.3, face: {} }, 762, 950, -0.04],
-        ['redhood', { clip: '5S', frame: 10, turn: 0.4 }, 512, 690, -0.015],
-      ];
-      for (const [id, shot, x, y, tilt] of shots) plate(g, panel(id, 350, 500, shot), x, y, tilt);
-    };
-    const page = (seed: number, draw: (g: G) => void) => painted((g) => { parchment(g, seed); border(g, seed + 3); vandal(g, seed / 10 | 0); draw(g); g.textAlign = 'center'; g.font = `38px ${face('folio')}`; g.fillStyle = INK; g.fillText(`${(seed - 1) / 10 | 0}`, PW / 2, PH - 96); scuff(g, PW, PH, seed, 0.5); });
-
+    const pages = leaves(panel);
     this.cover = painted(coverArt);
-    this.lefts = [
-      page(11, (g) => { const y = story(g, 'Once upon a time, every story ended the same way. Someone was rescued, someone was punished, and nobody was ever asked.', 230); fleuron(g, PW / 2, Math.min(y + 80, PH - 220)); scrawl(g, 'boring!', 700, PH - 340, 150, '#c11f2b', -0.2, face('scrawl'), 2); note(g, 'nobody asked us', 370, PH - 180, 0.04); }),
-      page(31, (g) => { const y = story(g, 'Then Snow White stopped waiting for a kiss. Peter stopped waiting for a reason. And Red stopped running from the wolf, and went looking for him.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); scrawl(g, 'finally', 390, PH - 330, 130, '#1e5fae', -0.12, face('scrawl'), 5); note(g, 'about time', 660, PH - 175, -0.05); }),
-      page(51, (g) => { const y = story(g, 'So the Book wrote one last rule, in red: the tales would fight for the final chapter, and whoever still stood would write their own ever after.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); cross(g, 512, PH - 330, 130, '#c11f2b'); scrawl(g, 'EVER AFTER', 512, PH - 330, 118, '#2a130c', -0.05, face('scrawl'), 7); scrawl(g, 'fight for it', 640, PH - 220, 110, '#c11f2b', -0.16, face('scrawl'), 9); note(g, 'says who?', 300, PH - 160, -0.06); }),
-      page(71, (g) => { cast(g); caption(g, 'Choose your hero, reader.', PH - 150, 58); }),
-    ];
-    this.rights = [
-      page(21, (g) => { plate(g, panel('goldilocks', 760, 1040, { clip: '5H', frame: 14, turn: 0.5 }), PW / 2, 660, -0.025); caption(g, 'Goldilocks was done with other people\'s porridge.', PH - 135, 50); }),
-      page(41, (g) => {
-        plate(g, panel('pan', 500, 820, { clip: 'superIntro', frame: 55, turn: 0.8, lean: true, face: { smirk: 1 } }), 340, 540, -0.07);
-        plate(g, panel('snowwhite', 500, 820, { clip: '236S', frame: 18, turn: 0.5 }), 690, 720, 0.06);
-        caption(g, 'Nobody stayed on their page.', PH - 135, 50);
-      }),
-      page(61, (g) => { plate(g, panel('redhood', 760, 1040, { clip: 'superIntro', frame: 70, turn: 0.5 }), PW / 2, 660, 0.022); caption(g, 'Only one of them gets the last word.', PH - 135, 50); }),
-    ];
+    this.lefts = pages.lefts.map(painted);
+    this.rights = pages.rights.map(painted);
     this.menuMap = texture(this.menu);
     this.drawMenu();
     this.rights.push(this.menuMap);
