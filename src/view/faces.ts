@@ -13,7 +13,15 @@ interface Layer {
 export interface FaceArt {
   eyes: Layer & { sheet: THREE.Texture }; mouth: Layer & { sheet: THREE.Texture };
   keep: string[] | null;                      // the model's own shape keys still in use (null = all)
+  veil?: Veil;                                // cloth pulled up over the lower face
 }
+/** Cloth over the lower face, in the head joint's frame (metres): everything below `top` (rising toward the cheeks
+ * by `rise` per metre from the middle) and above `bottom`, within `side` of the middle, stood off the skin by `off`,
+ * in the scarf's colour. */
+export interface Veil { top: number; rise: number; bottom: number; side: number; off: number; colour: number }
+const VEILS: Record<string, Veil> = {
+  redhood: { top: 0.081, rise: 0.12, bottom: -0.035, side: 0.085, off: 0.009, colour: 0xd8262e },   // her scarf, up to just under the eyes
+};
 
 const PAINTED = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star'];
 
@@ -27,7 +35,7 @@ export async function loadFace(name: string): Promise<FaceArt | undefined> {
     return t;
   };
   const [eyes, mouth] = await Promise.all([sheet('eyes'), sheet('mouth')]);
-  return { eyes: { ...data.eyes, sheet: eyes }, mouth: { ...data.mouth, sheet: mouth }, keep: data.keep };
+  return { eyes: { ...data.eyes, sheet: eyes }, mouth: { ...data.mouth, sheet: mouth }, keep: data.keep, veil: VEILS[name] };
 }
 
 /** The uniforms one fighter's head is painted with, and the switch for its expression. */
@@ -66,7 +74,7 @@ export function patchFace(material: THREE.Material, uniforms: Record<string, THR
       '#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 vec3 onFace = (uFaceMatrix * vec4(position, 1.0)).xyz;
 vec2 fromMouth = (onFace.xy - (uMouthRect.xy + uMouthRect.zw) * 0.5) / ((uMouthRect.zw - uMouthRect.xy) * 0.55);
-float flatten = step(-0.5, uMouthCell) * step(0.055, onFace.z) * (1.0 - smoothstep(0.55, 1.0, length(fromMouth)));
+float flatten = step(-0.5, uMouthCell) * step(0.055, onFace.z) * (1.0 - smoothstep(0.25, 0.55, length(fromMouth)));
 // not straight ahead but round, as an egg about the middle of the head: a flat-facing patch catches the full key
 // light of a close-up and reads paler than the cheeks and chin around it
 vec3 round_ = normalize((onFace - vec3(0.0, 0.085, -0.01)) / vec3(0.0064, 0.0121, 0.0100));

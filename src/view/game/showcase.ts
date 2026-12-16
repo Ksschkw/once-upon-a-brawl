@@ -9,14 +9,14 @@ import { AURA } from '../hud';
 
 /** What each of them does while we look them over. */
 export const IDLE: Record<CharId, string> = {
-  goldilocks: 'idle~fighting-idle', snowwhite: 'idle', pan: 'idle~floating', redhood: 'idle~angry', star: 'idle',
+  goldilocks: 'idle~fighting-idle', snowwhite: 'idle', pan: 'idle~floating', redhood: 'idle~mutant-breathing-idle', star: 'idle',
 };
 /** Chosen: they play this clip up to `hold` and stay there. */
 export const CHOSEN: Record<CharId, { clip: string; hold: number; face: Record<string, number> }> = {
   goldilocks: { clip: 'taunt~pointing-gesture', hold: 30, face: { smile: 1 } },
   snowwhite: { clip: 'taunt~pointing-gesture', hold: 32, face: { smirk: 1 } },
   pan: { clip: 'taunt~being-cocky', hold: 70, face: { smile: 1 } },
-  redhood: { clip: 'intro', hold: 98, face: { angry: 1 } },           // fist into palm, then fists up
+  redhood: { clip: 'block~standing-block-idle', hold: 10, face: { smirk: 1 } },   // fists up, face clear of them
   star: { clip: 'superIntro', hold: 50, face: { smile: 1 } },          // the pillow hoisted, ready to swing
 };
 
@@ -118,6 +118,9 @@ export class Showcase {
       // a blink every few seconds, out of step with the other side
       spot.blinkIn -= steps;
       if (spot.blinkIn < 0) spot.blinkIn = 150 + Math.random() * 160;
+      // up close the face stays readable: no gritted or gaping mouth from the clip's own face track
+      face.open = Math.min(face.open ?? 0, 0.3);
+      face.angry = Math.min(face.angry ?? 0, 0.8);
       if (spot.blinkIn < 8) face.blink = 1 - Math.abs(spot.blinkIn - 4) / 5;
       spot.scene.updateMatrixWorld(true);
       view.look(spot.camera.position, spot.chosen ? 0.75 : 0.9);

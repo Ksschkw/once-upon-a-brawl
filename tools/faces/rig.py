@@ -617,6 +617,10 @@ def build(name):
         data[part] = {"rect": [head_x(rect[0]), head_y(rect[3]), head_x(rect[2]), head_y(rect[1])], "columns": columns, "rows": rows, "cells": cells}
     data["keep"] = KEEP.get(name)
     (out / f"{name}.json").write_text(json.dumps(data))
+    # cut the mouth's skin plate back to the lips and whiten the teeth (see trim.py)
+    sys.path.insert(0, str(Path(__file__).parent))
+    from trim import trim
+    trim(name)
 
     # one picture of every expression, to look at
     view = (232, 252, 792, 879)

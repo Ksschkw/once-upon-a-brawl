@@ -529,7 +529,7 @@ export function leaves(panel: Panel) {
     }),
     page(51, (g) => {
       tale(g, 'The Book made one last rule: fight for the final page.', 7, [
-        { id: 'redhood', shot: { clip: 'idle~angry', frame: 40, turn: side }, x: 360, shadow: true, size: 0.34 },
+        { id: 'redhood', shot: { clip: 'idle~angry', frame: 20, turn: side }, x: 360, shadow: true, size: 0.34 },
         { id: 'star', shot: { clip: 'idle', frame: 40, turn: -side }, x: 660, shadow: true, size: 0.34 },
       ]);
       scrawl(g, 'fight for it', 600, 690, 80, '#c11f2b', -0.14, face('scrawl'), 9);
@@ -539,7 +539,7 @@ export function leaves(panel: Panel) {
         { id: 'pan', shot: { clip: 'idle~floating', frame: 30, turn: 0.7 }, x: 245, size: 0.6 },
         { id: 'snowwhite', shot: { clip: 'win~victory-idle', frame: 30, turn: 0.45 }, x: 385, size: 0.62 },
         { id: 'goldilocks', shot: { clip: 'idle~fighting-idle', frame: 20, turn: 0.15 }, x: 518, size: 0.62 },
-        { id: 'redhood', shot: { clip: 'idle~angry', frame: 60, turn: -0.4 }, x: 650, size: 0.62 },
+        { id: 'redhood', shot: { clip: 'idle~angry', frame: 80, turn: -0.4 }, x: 650, size: 0.62 },
         { id: 'star', shot: { clip: 'idle', frame: 20, turn: -0.7 }, x: 785, size: 0.62 },
       ]);
       g.textAlign = 'center';

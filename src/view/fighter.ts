@@ -1,7 +1,7 @@
 // A rigged fighter as loaded from the pipeline: toon look, outline, frame-exact clips, face shapes.
 import { Springs } from './springs';
 import { asset } from './assets';
-import { FaceArt, FACE_NAMES, loadFace, paintedFace, patchFace } from './faces';
+import { FaceArt, FACE_NAMES, loadFace, paintedFace, patchFace, Veil } from './faces';
 import * as THREE from 'three';
 import { look } from './looks';
 import { art, textureOf } from './paint';
@@ -131,6 +131,103 @@ function cleanSkin(material: THREE.Material) {
  * Those who fly never quite settle: a slow rise and fall and a lazy sway, layered on whatever clip they play.
  * `t` in frames; [lift in metres, sway in radians].
  */
+/** How far a head is turned off where the clip points it, at most: about 40 degrees. */
+const LOOK_LIMIT = 0.7;
+
+/** The head joint's frame for a vertex of this mesh in its modelled pose (as faces.ts paints in). */
+function faceFrame(mesh: THREE.SkinnedMesh) {
+  const head = mesh.skeleton.bones.findIndex((b) => b.name === 'Head');
+  if (head < 0) return null;
+  const inverse = mesh.skeleton.boneInverses[head];
+  const turn = new THREE.Quaternion();
+  inverse.decompose(new THREE.Vector3(), turn, new THREE.Vector3());
+  return new THREE.Matrix4().makeRotationFromQuaternion(turn.invert()).multiply(inverse).multiply(mesh.bindMatrix);
+}
+
+/**
+ * A scarf pulled up over the nose, mouth and chin: the skin there copied, stood off it a little and worn with the
+ * colour of the scarf round the neck. It is skinned to the same bones, so it rides every turn of the head.
+ */
+function veiling(mesh: THREE.SkinnedMesh, veil: Veil) {
+  const toFace = faceFrame(mesh), g = mesh.geometry;
+  const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), uv = g.getAttribute('uv');
+  if (!toFace || !nor || !uv || !g.getAttribute('skinIndex')) return null;
+  const fromFace = toFace.clone().invert(), turn = new THREE.Matrix3().setFromMatrix4(toFace);
+  const f = new THREE.Vector3(), n = new THREE.Vector3();
+  const at = (i: number) => f.fromBufferAttribute(pos, i).applyMatrix4(toFace);
+  const under = (i: number) => {
+    const p = at(i);
+    return p.z > -0.02 && Math.abs(p.x) < veil.side && p.y > veil.bottom && p.y < veil.top + veil.rise * Math.abs(p.x);
+  };
+  const index = g.index, tris = index ? index.count / 3 : pos.count / 3, kept: number[] = [];
+  for (let t = 0; t < tris; t++) {
+    const ids = [0, 1, 2].map((k) => (index ? index.getX(t * 3 + k) : t * 3 + k));
+    if (ids.every(under)) kept.push(...ids);
+  }
+  if (!kept.length) return null;
+  const used = [...new Set(kept)], remap = new Map(used.map((v, i) => [v, i]));
+  // work in the head's frame on welded points (the model splits them along its seams)
+  const weld = new Map<string, number>(), point: THREE.Vector3[] = [], skin: THREE.Vector3[] = [], up: THREE.Vector3[] = [];
+  const of = used.map((v) => {
+    const p = at(v).clone(), key = p.toArray().map((x) => Math.round(x * 1e5)).join();
+    let w = weld.get(key);
+    if (w === undefined) {
+      weld.set(key, (w = point.length));
+      n.fromBufferAttribute(nor, v).applyMatrix3(turn).normalize();
+      skin.push(p.clone()); up.push(n.clone()); point.push(p.addScaledVector(n, veil.off));
+    }
+    return w;
+  });
+  const near: Set<number>[] = point.map(() => new Set()), edges = new Map<string, number>();
+  for (let t = 0; t < kept.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = of[remap.get(kept[t + k])!], b = of[remap.get(kept[t + (k + 1) % 3])!];
+    near[a].add(b); near[b].add(a);
+    const e = a < b ? a + ':' + b : b + ':' + a;
+    edges.set(e, (edges.get(e) ?? 0) + 1);
+  }
+  const rim = new Set<number>();
+  for (const [e, c] of edges) if (c === 1) e.split(':').forEach((x) => rim.add(+x));
+  // a clean hem along the top, then cloth drawn tight: smoothed, but never sunk nearer the skin than it stands off
+  const top = (x: number) => veil.top + veil.rise * Math.abs(x);
+  for (const i of rim) if (point[i].y > top(point[i].x) - 0.014) point[i].y = top(point[i].x);
+  const sum = new THREE.Vector3();
+  for (let pass = 0; pass < 40; pass++) {
+    const next = point.map((p, i) => {
+      if (rim.has(i) || !near[i].size) return p;
+      sum.set(0, 0, 0);
+      near[i].forEach((j) => sum.add(point[j]));
+      return p.clone().lerp(sum.divideScalar(near[i].size), 0.6);
+    });
+    next.forEach((p, i) => {
+      const away = p.clone().sub(skin[i]).dot(up[i]);
+      if (away < veil.off) p.addScaledVector(up[i], veil.off - away);
+      point[i] = p;
+    });
+  }
+  const out = new THREE.BufferGeometry();
+  const position = new Float32Array(used.length * 3), normal = new Float32Array(used.length * 3), uvs = new Float32Array(used.length * 2);
+  used.forEach((v, i) => {
+    point[of[i]].clone().applyMatrix4(fromFace).toArray(position, i * 3);
+    n.fromBufferAttribute(nor, v).toArray(normal, i * 3);
+    uvs[i * 2] = uv.getX(v); uvs[i * 2 + 1] = uv.getY(v);
+  });
+  out.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  for (const name of ['skinIndex', 'skinWeight']) {
+    const a = g.getAttribute(name) as THREE.BufferAttribute, arr = new Float32Array(used.length * 4);
+    used.forEach((v, i) => { for (let k = 0; k < 4; k++) arr[i * 4 + k] = a.getComponent(v, k); });   // read as plain numbers
+    out.setAttribute(name, new THREE.BufferAttribute(arr, 4));
+  }
+  out.setIndex(kept.map((v) => remap.get(v)!));
+  const cloth = new THREE.SkinnedMesh(out, mesh.material);
+  cloth.name = mesh.name + '-veil';
+  cloth.userData.veil = true;
+  cloth.position.copy(mesh.position); cloth.quaternion.copy(mesh.quaternion); cloth.scale.copy(mesh.scale);
+  cloth.bind(mesh.skeleton, mesh.bindMatrix);
+  return cloth;
+}
+
 export function hover(char: string, t: number): [number, number] {
   if (char !== 'pan') return [0, 0];
   const turn = Math.PI * 2;
@@ -175,11 +272,16 @@ export class Fighter {
     model.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) this.meshes.push(o);
     });
+    const veil = asset.face?.veil;
+    if (veil) for (const mesh of [...this.meshes]) {
+      const cloth = veiling(mesh, veil);
+      if (cloth) { mesh.parent!.add(cloth); this.meshes.push(cloth); }
+    }
     for (const mesh of this.meshes) {
       const source = mesh.material as THREE.MeshStandardMaterial;
       const head = mesh.skeleton.bones.findIndex((b) => b.name === 'Head');
       let ink: ReturnType<typeof paintedFace> | undefined;
-      if (asset.face && head >= 0) {
+      if (asset.face && head >= 0 && !mesh.userData.veil) {
         // where a vertex sits relative to the head joint in the modelled pose, axes as the model's
         const inverse = mesh.skeleton.boneInverses[head];
         const turn = new THREE.Quaternion();
@@ -188,10 +290,11 @@ export class Fighter {
         this.drawn.push((ink = paintedFace(asset.face, matrix)));
         ink.show({});
       }
-      const toon = new THREE.MeshToonMaterial({ map: source.map, gradientMap: gradient, color: tint, side: THREE.DoubleSide });
+      const cloth = mesh.userData.veil ? new THREE.Color(veil!.colour).multiply(new THREE.Color(tint)) : null;
+      const toon = new THREE.MeshToonMaterial({ map: cloth ? null : source.map, gradientMap: gradient, color: cloth ?? tint, side: THREE.DoubleSide });
       mesh.material = toon;
       this.toon.push(toon);
-      const plain = new THREE.MeshBasicMaterial({ map: source.map, color: tint, side: THREE.DoubleSide });
+      const plain = new THREE.MeshBasicMaterial({ map: cloth ? null : source.map, color: cloth ?? tint, side: THREE.DoubleSide });
       if (mesh.name.startsWith('weapon')) {                        // the model has no grain to speak of: wear the painted spoon
         projectAlong(mesh.geometry);
         toon.map = plain.map = textureOf(art('cut/spoon_skin'));
@@ -237,28 +340,37 @@ export class Fighter {
   private aim(passed: number) {
     const step = 1 - Math.pow(0.86, Math.max(1, passed));
     this.aimNow += (this.aimWant - this.aimNow) * step;
-    const head = this.bone('Head'), neck = this.bone('Neck');
+    const head = this.bone('Head');
     if (!this.aimGoal || this.aimNow < 0.01 || !head) return;
     this.aimAt.lerp(this.aimGoal, 1 - Math.pow(0.8, Math.max(1, passed)));
     const toRoot = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), parent = new THREE.Quaternion(), s = new THREE.Vector3();
-    head.updateWorldMatrix(true, false);
     const inverse = this.root.matrixWorld.clone().invert();
-    for (const [bone, share] of [[neck, 0.35], [head, 1]] as const) {
-      if (!bone?.parent) continue;
-      bone.updateWorldMatrix(true, false);
-      head.updateWorldMatrix(false, false);
+    const facingNow = () => {
+      head.updateWorldMatrix(true, false);
       toRoot.multiplyMatrices(inverse, head.matrixWorld).decompose(p, q, s);
-      const facing = this.ahead.clone().applyQuaternion(q).normalize();
-      const want = this.aimAt.clone().sub(p).normalize();
-      const angle = facing.angleTo(want);
-      if (angle < 1e-3) continue;
-      const behind = THREE.MathUtils.smoothstep(2.3, 1.5, angle);      // past about 90 degrees, let it go
-      const reach = Math.min(1, 0.95 / angle) * share * this.aimNow * behind;
-      const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(facing, want), reach);
+      return this.ahead.clone().applyQuaternion(q).normalize();
+    };
+    // where the clip has them looking, and where we would rather: a natural turn of the head is about 40 degrees,
+    // and something much further round than that is left alone rather than looked at over a shoulder
+    const start = facingNow(), want = this.aimAt.clone().sub(p).normalize();
+    const angle = start.angleTo(want);
+    if (angle < 1e-3) return;
+    const behind = THREE.MathUtils.smoothstep(angle, 2.0, 1.3);
+    const total = Math.min(angle, LOOK_LIMIT) * this.aimNow * behind;
+    if (total < 1e-3) return;
+    const goal = start.clone().applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(start, want), total / angle));
+    // shared down the body: the chest gives a little, the neck some, the head the rest
+    let left = 1;
+    for (const [name, share] of [['Spine2', 0.2], ['Neck', 0.3], ['Head', 0.5]] as const) {
+      const bone = this.bone(name);
+      if (!bone?.parent) continue;
+      const now = facingNow(), part = Math.min(1, share / left);
+      left -= share;
+      const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(now, goal), part);
+      bone.parent.updateWorldMatrix(true, false);
       toRoot.multiplyMatrices(inverse, bone.parent.matrixWorld).decompose(p, parent, s);
       // in the parent's frame: undo the parent's turn, apply ours, put the parent's back
-      const local = parent.clone().invert().multiply(turn).multiply(parent);
-      bone.quaternion.premultiply(local);
+      bone.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent));
       bone.updateMatrixWorld(true);
     }
   }

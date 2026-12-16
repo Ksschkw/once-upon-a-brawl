@@ -69,7 +69,7 @@ export function createRenderer() {
 }
 
 /** The frame of each super wind-up that faces us best. */
-const PORTRAIT: Partial<Record<CharId, number>> = { goldilocks: 62, redhood: 62, star: 60 };
+const PORTRAIT: Partial<Record<CharId, number>> = { goldilocks: 62, redhood: 62, star: 60, pan: 70, snowwhite: 0 };   // frames where the face is clear of arms and props
 
 // ---------- sizes that swell past all sense: [bones, peak size] ----------
 const BIG: Record<string, [string[], number]> = {
