@@ -27,7 +27,7 @@ export interface Actor {
 }
 export interface Cut { kind: CutKind; at: V3; to?: V3; size: Span; rot?: Span; from?: number; till?: number; arc?: number; front?: boolean; tint?: string }
 export type CameoKind = 'mama' | 'baby' | 'papa' | 'miner' | 'pixie' | 'pillow' | 'hunter';
-export interface Cameo { kind: CameoKind; at: V3; to?: V3; key?: string; clip?: string; rate?: number; size?: Span; face?: 1 | -1; spin?: Span; from?: number; till?: number; arc?: number }
+export interface Cameo { kind: CameoKind; at: V3; to?: V3; key?: string; clip?: string; rate?: number; start?: number; size?: Span; face?: 1 | -1; spin?: Span; from?: number; till?: number; arc?: number }
 export type Cue =
   | [number, 'hit', number, number, boolean?]
   | [number, 'word', string, number, number, string?]
@@ -101,7 +101,7 @@ export class Director {
     const key = new THREE.DirectionalLight(0xfff0dc, 2.3), rim = new THREE.DirectionalLight(0xbfd6ff, 1.4);
     key.position.set(1.5, 2.5, 3);
     rim.position.set(-2, 1.5, -2);
-    this.group.add(new THREE.HemisphereLight(0xffffff, 0x6a5266, 1.6), key, rim);       // the stage's own lamps go with it
+    this.group.add(new THREE.HemisphereLight(0xffffff, 0x8a6a5c, 1.6), key, rim);       // the stage's own lamps go with it
     this.group.visible = false;
     scene.add(this.group);
   }
@@ -217,7 +217,7 @@ export class Director {
     const [x, y, z] = between(c.at, c.to, t);
     const wx = this.x + this.facing * x, f = this.facing * (c.face ?? 1);
     if (c.kind === 'hunter') {
-      this.helpers.ride(9, wx, f, Math.floor(u * (c.rate ?? 1)));
+      this.helpers.ride(9, wx, f, Math.floor((c.start ?? 0) + u * (c.rate ?? 1)));                 // start: his age carried over from the last shot
       return;
     }
     const key = `${c.key ?? c.kind}`;

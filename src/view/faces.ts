@@ -32,10 +32,40 @@ export async function loadFace(name: string): Promise<FaceArt | undefined> {
     const t = await new THREE.TextureLoader().loadAsync(asset(`faces/${name}_${part}.webp`));
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
+    t.userData.skin = skinOf(t.image);
     return t;
   };
   const [eyes, mouth] = await Promise.all([sheet('eyes'), sheet('mouth')]);
   return { eyes: { ...data.eyes, sheet: eyes }, mouth: { ...data.mouth, sheet: mouth }, keep: data.keep, veil: VEILS[name] };
+}
+
+/**
+ * The plain skin a sheet is painted in (linear colour): its commonest opaque colour, taken from the picture itself.
+ * Read off one fixed spot it came out wrong where that spot fell outside a cell's patch, and every later step that
+ * tells skin from paint went astray with it. Null where the picture can't be read.
+ */
+function skinOf(image: CanvasImageSource & { width: number; height: number }): THREE.Color | null {
+  try {
+    const w = 132, h = Math.round((w * image.height) / image.width);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const g = canvas.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(image, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data, count = new Map<number, number[]>();
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3]! < 250) continue;
+      const key = (px[i]! >> 4) * 256 + (px[i + 1]! >> 4) * 16 + (px[i + 2]! >> 4);
+      const c = count.get(key) ?? [0, 0, 0, 0];
+      c[0]! += px[i]!; c[1]! += px[i + 1]!; c[2]! += px[i + 2]!; c[3]!++;
+      count.set(key, c);
+    }
+    let best: number[] | null = null;
+    for (const c of count.values()) if (!best || c[3]! > best[3]!) best = c;
+    if (!best) return null;
+    return new THREE.Color().setRGB(best[0]! / best[3]! / 255, best[1]! / best[3]! / 255, best[2]! / best[3]! / 255, THREE.SRGBColorSpace);
+  } catch {
+    return null;
+  }
 }
 
 /** The uniforms one fighter's head is painted with, and the switch for its expression. */
@@ -45,12 +75,15 @@ export function paintedFace(art: FaceArt, faceMatrix: THREE.Matrix4) {
     rect: { value: new THREE.Vector4(...l.rect) },
     grid: { value: new THREE.Vector2(l.columns, l.rows) },
     cell: { value: l.cells.base ?? -1 },
+    skin: { value: (l.sheet.userData.skin as THREE.Color | null) ?? new THREE.Color(0, 0, 0) },
   });
   const eyes = layer(art.eyes), mouth = layer(art.mouth);
   const uniforms = {
     uFaceMatrix: { value: faceMatrix },
-    uEyes: eyes.sheet, uEyesRect: eyes.rect, uEyesGrid: eyes.grid, uEyesCell: eyes.cell,
-    uMouth: mouth.sheet, uMouthRect: mouth.rect, uMouthGrid: mouth.grid, uMouthCell: mouth.cell,
+    uEyes: eyes.sheet, uEyesRect: eyes.rect, uEyesGrid: eyes.grid, uEyesCell: eyes.cell, uEyesSkin: eyes.skin,
+    uMouth: mouth.sheet, uMouthRect: mouth.rect, uMouthGrid: mouth.grid, uMouthCell: mouth.cell, uMouthSkin: mouth.skin,
+    // the model's own skin round the mouth, read once off its texture (fighter.ts skinAround); black until then
+    uMouthAround: { value: new THREE.Color(0, 0, 0) },
   };
   const show = (f: Face) => {
     const on = (k: string, at = 0.5) => (f[k] ?? 0) > at;
@@ -70,46 +103,57 @@ export function patchFace(material: THREE.Material, uniforms: Record<string, THR
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     // A mouth painted over the sculpted one must not be lit like it: under new paint the skin faces straight ahead.
-    shader.vertexShader = 'uniform mat4 uFaceMatrix;\nuniform vec4 uMouthRect;\nuniform float uMouthCell;\nvarying vec3 vFace;\n' + shader.vertexShader.replace(
+    shader.vertexShader = 'uniform mat4 uFaceMatrix;\nuniform vec4 uMouthRect;\nuniform float uMouthCell;\nattribute vec3 faceNormal;\nvarying vec3 vFace;\n' + shader.vertexShader.replace(
       '#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 vec3 onFace = (uFaceMatrix * vec4(position, 1.0)).xyz;
 vec2 fromMouth = (onFace.xy - (uMouthRect.xy + uMouthRect.zw) * 0.5) / ((uMouthRect.zw - uMouthRect.xy) * 0.55);
 float flatten = step(-0.5, uMouthCell) * step(0.055, onFace.z) * (1.0 - smoothstep(0.25, 0.55, length(fromMouth)));
-// not straight ahead but round, as an egg about the middle of the head: a flat-facing patch catches the full key
-// light of a close-up and reads paler than the cheeks and chin around it
-vec3 round_ = normalize((onFace - vec3(0.0, 0.085, -0.01)) / vec3(0.0064, 0.0121, 0.0100));
-vec3 ahead = normalize(round_ * mat3(uFaceMatrix));
-objectNormal = normalize(mix(objectNormal, ahead, flatten));`).replace(
+// relaxed into the face round about (fighter.ts smoothMouth), so the patch takes the same light as the cheeks and chin
+if (dot(faceNormal, faceNormal) > 0.25) objectNormal = normalize(mix(objectNormal, faceNormal, flatten));`).replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvFace = (uFaceMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = `uniform sampler2D uEyes, uMouth;
 uniform vec4 uEyesRect, uMouthRect;
 uniform vec2 uEyesGrid, uMouthGrid;
 uniform float uEyesCell, uMouthCell;
+uniform vec3 uEyesSkin, uMouthSkin, uMouthAround;
 varying vec3 vFace;
-vec3 paintOver(vec3 base, vec3 around, sampler2D sheet, vec4 rect, vec2 grid, float cell, vec2 bare) {
-  vec2 p = (vFace.xy - rect.xy) / (rect.zw - rect.xy);
+// The sheet is read at set detail, not at whatever the size on screen picks: small on screen (the select and versus
+// screens), the blurred reads took in the whole sheet, so the "plain skin" came out mouth-coloured and the teeth and
+// the inside of the mouth were matched to skin, and they flickered as the size changed. The lines themselves are read
+// a little sharper than the screen asks, so a small mouth keeps its teeth.
+vec2 cellUv(vec2 grid, float cell, vec2 p) {
   vec2 at = vec2(mod(cell, grid.x), floor(cell / grid.x));
-  vec4 paint = texture2D(sheet, vec2((at.x + p.x) / grid.x, 1.0 - (at.y + 1.0 - p.y) / grid.y));
+  return vec2((at.x + p.x) / grid.x, 1.0 - (at.y + 1.0 - p.y) / grid.y);
+}
+vec4 cellAt(sampler2D sheet, vec2 grid, float cell, vec2 p, float blur) {
+  return blur > 0.0 ? textureLod(sheet, cellUv(grid, cell, p), blur) : texture(sheet, cellUv(grid, cell, p), -1.5);
+}
+float within(vec2 p) { return step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0); }
+vec3 paintOver(vec3 base, vec3 around, sampler2D sheet, vec4 rect, vec2 grid, float cell, vec2 bare, vec3 plain) {
+  vec2 p = (vFace.xy - rect.xy) / (rect.zw - rect.xy);
+  vec4 paint = cellAt(sheet, grid, cell, p, 0.0);
   // the sheet's skin is one flat colour; take it to the shade of the model's own skin round about, so the patch
   // never shows as a paler or pinker plate on the face
-  vec3 flat_ = texture2D(sheet, vec2((at.x + bare.x) / grid.x, 1.0 - (at.y + 1.0 - bare.y) / grid.y), 3.0).rgb;
+  vec3 flat_ = dot(plain, plain) > 0.0 ? plain : cellAt(sheet, grid, cell, bare, 3.0).rgb;
   vec3 match = clamp(around / max(flat_, vec3(0.02)), vec3(0.8), vec3(1.12));
   float skin = 1.0 - smoothstep(0.05, 0.16, distance(paint.rgb, flat_));
-  paint.rgb *= mix(vec3(1.0), match, skin * step(0.0, bare.x));
   // feather the patch: its edge is eaten back a little and softened, so it sinks into the skin instead of sitting on it
-  float soft = texture2D(sheet, vec2((at.x + p.x) / grid.x, 1.0 - (at.y + 1.0 - p.y) / grid.y), 2.5).a;
-  paint.a *= smoothstep(0.55, 0.95, soft);
-  float inside = step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0) * step(0.055, vFace.z) * step(-0.5, cell);
-  return mix(base, paint.rgb, paint.a * inside);
+  float soft = smoothstep(0.55, 0.95, cellAt(sheet, grid, cell, p, 2.5).a);
+  float inside = within(p) * step(0.055, vFace.z) * step(-0.5, cell);
+  float cover = paint.a * soft * inside;
+  paint.rgb *= mix(vec3(1.0), match, skin * step(0.0, bare.x));
+  return mix(base, paint.rgb, cover);
 }
 ` + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
-vec3 around = texture2D(map, vMapUv, 5.0).rgb;
+vec3 around = textureLod(map, vMapUv, 5.0).rgb;   // the skin round about, at set detail
 #else
 vec3 around = vec3(1.0);
 #endif
-diffuseColor.rgb = paintOver(diffuseColor.rgb, around, uEyes, uEyesRect, uEyesGrid, uEyesCell, vec2(-1.0));
-diffuseColor.rgb = paintOver(diffuseColor.rgb, around, uMouth, uMouthRect, uMouthGrid, uMouthCell, vec2(0.5, 0.12));`);
+diffuseColor.rgb = paintOver(diffuseColor.rgb, around, uEyes, uEyesRect, uEyesGrid, uEyesCell, vec2(-1.0), uEyesSkin);
+// blurring the texture on the spot can take in whatever lies next to the face on it (the shirt), and tinted the patch
+vec3 aroundMouth = dot(uMouthAround, uMouthAround) > 0.0 ? uMouthAround : around;
+diffuseColor.rgb = paintOver(diffuseColor.rgb, aroundMouth, uMouth, uMouthRect, uMouthGrid, uMouthCell, vec2(0.5, 0.12), uMouthSkin);`);
   };
   material.customProgramCacheKey = () => 'painted-face';
 }

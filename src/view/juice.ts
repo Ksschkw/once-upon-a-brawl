@@ -27,6 +27,7 @@ export class Trail {
   private positions = new Float32Array(POINTS * 2 * 3);
   private colours = new Float32Array(POINTS * 2 * 4);
   private curve = new THREE.CatmullRomCurve3([], false, 'centripetal');
+  private best = -1;
 
   constructor() {
     const geometry = new THREE.BufferGeometry();
@@ -45,8 +46,11 @@ export class Trail {
     this.mesh.renderOrder = 8;
   }
 
-  /** Call once per sim frame after posing. `colour` null means no attack is swinging, so the ribbon dies down. */
-  sample(view: Fighter, colour: THREE.ColorRepresentation | null) {
+  /**
+   * Call once per sim frame after posing. `colour` null means no attack is swinging, so the ribbon dies down.
+   * With `draw` false the swing is only followed, for heading(), and no ribbon is shown.
+   */
+  sample(view: Fighter, colour: THREE.ColorRepresentation | null, draw = true) {
     let best = -1, travel = 0.28;
     const weapon = view.weaponEnds();
     this.paths.forEach((path, i) => {
@@ -66,7 +70,8 @@ export class Trail {
       if (i === LIMBS.length) length *= 1.5;                       // the spoon wins over the hand holding it
       if (length > travel) { travel = length; best = i; }
     });
-    this.mesh.visible = best >= 0 && this.paths[best].length > 1;
+    this.best = best;
+    this.mesh.visible = draw && best >= 0 && this.paths[best].length > 1;
     if (!this.mesh.visible) return;
     const path = this.paths[best];
     const c = new THREE.Color(colour ?? 0xffffff), white = new THREE.Color(0xffffff), tint = new THREE.Color();
@@ -87,6 +92,15 @@ export class Trail {
     }
     this.mesh.geometry.attributes.position.needsUpdate = true;
     this.mesh.geometry.attributes.color.needsUpdate = true;
+  }
+
+  /** Which way the striking hand, foot or weapon is travelling now (world x and y, unit length), if anything is swinging. */
+  heading(): [number, number] | null {
+    const path = this.best >= 0 ? this.paths[this.best] : null;
+    if (!path || path.length < 2) return null;
+    const to = path[path.length - 1]![1], from = path[Math.max(0, path.length - 3)]![1];
+    const x = to.x - from.x, y = to.y - from.y, length = Math.hypot(x, y);
+    return length > 1e-3 ? [x / length, y / length] : null;
   }
 }
 
@@ -231,6 +245,7 @@ export class Particles {
 
   /** Dramatic multi-ring shockwave for heavy, counter, sweet, and KO impacts. */
   bolt(x: number, y: number, colour: number, size = 1.2) {
+    size = Math.min(size, 1.1);                              // its widest ring is half again this, as a radius
     const specs: [number, number, number][] = [
       [0xffffff, size * 0.72, 11],
       [colour, size * 1.15, 16],
@@ -269,6 +284,7 @@ export class Particles {
     mesh.renderOrder = 9;
     mesh.position.set(x, floor ? 0.02 : y, floor ? 0 : 0.42);
     if (floor) mesh.rotation.x = -Math.PI / 2;
+    else size = Math.min(size, 2);                           // a ring facing the camera fills the screen past this
     this.add(mesh, material, 16, (t) => {
       mesh.scale.setScalar(0.1 + size * (1 - (1 - t) ** 3));
       material.opacity = 0.6 * (1 - t);

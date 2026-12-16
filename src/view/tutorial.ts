@@ -1,6 +1,6 @@
 // "Lesson book": one thing to try at a time, ticked off by what actually happens in the fight.
 import type { Game } from '../sim/game';
-import { COMMANDS, CharId, ROSTER } from '../sim/moves';
+import { CharId, ROSTER, commandOf } from '../sim/moves';
 
 interface Lesson { title: string; text: (c: CharId) => string; done: (g: Game, seen: Set<string>) => boolean; times?: number }
 
@@ -16,8 +16,8 @@ const LESSONS: Lesson[] = [
   { title: 'First blow', text: () => '<kbd>J</kbd> is light, <kbd>K</kbd> is heavy. Land three hits.', done: (_, s) => s.has('hit'), times: 3 },
   { title: 'Stand your ground', text: () => 'Hold <b>away</b> to block. The blue shield means you did it. (The other one will attack.)', done: (_, s) => s.has('myblock'), times: 2 },
   { title: 'A tale in three parts', text: () => 'Chain them: <kbd>J</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd>.', done: (g) => g.f[1].combo >= 3 },
-  { title: 'Signature trick', text: (c) => `${name(c, '236S')}: ${key(COMMANDS['236S'])}.`, done: (_, s) => s.has('236S') },
-  { title: 'Call for help', text: (c) => `${name(c, HELPER[c])}: ${key(COMMANDS[HELPER[c]])}.`, done: (_, s) => s.has('helper') },
+  { title: 'Signature trick', text: (c) => `${name(c, '236S')}: ${key(commandOf(c, '236S'))}.`, done: (_, s) => s.has('236S') },
+  { title: 'Call for help', text: (c) => `${name(c, HELPER[c])}: ${key(commandOf(c, HELPER[c]))}.`, done: (_, s) => s.has('helper') },
   { title: 'Grab', text: () => 'Stand close and press <kbd>U</kbd> (or <kbd>J</kbd>+<kbd>K</kbd>). Blocking cannot stop it.', done: (_, s) => s.has('throw') },
   { title: 'Happily ever after', text: (c) => `With two bars lit, <kbd>L</kbd>+<kbd>K</kbd> unleashes <b>${name(c, 'super')}</b>. With all three, hold <kbd>S</kbd> too for <b>${name(c, 'ultra')}</b>.`, done: (_, s) => s.has('super') },
 ];

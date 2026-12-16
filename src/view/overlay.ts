@@ -25,10 +25,19 @@ const copyOf = (from: HTMLCanvasElement) => {
   return c;
 };
 
-/** Sprayed on from the left, in the jerks of a can. */
-const sprayOn = (node: Element, ms = 210) => node.animate(
-  [{ clipPath: 'inset(0 100% 0 0)', transform: 'scale(1.12)' }, { clipPath: 'inset(0 0 0 0)', transform: 'scale(1)' }],
-  { duration: ms, easing: 'steps(7, end)' });
+/** Slammed in out of the depth of the picture: from far back and turned away, past where it rests, then settling
+ *  at its own lean, which the CSS keeps it at (--lean). */
+const sprayOn = (node: Element, ms = 210) => {
+  const lean = getComputedStyle(node).getPropertyValue('--lean').trim() || 'rotateY(0deg)';
+  return node.animate([
+    { transform: `perspective(900px) translateZ(-1400px) ${lean} rotateY(-30deg)`, opacity: 0 },
+    { transform: `perspective(900px) translateZ(90px) ${lean}`, opacity: 1, offset: 0.65 },
+    { transform: `perspective(900px) ${lean}` },
+  ], { duration: ms * 1.6, easing: 'cubic-bezier(.2,.8,.3,1)' });
+};
+
+/** Where each kind of words' lines run away to: below and toward the middle of the screen, so they stand over us. */
+const VP: Record<string, [number, number]> = { shout: [0.5, 2.6], left: [1.4, 2.2], right: [-0.4, 2.2], card: [0.5, -1.8], tag: [0.5, 2.4] };
 
 export interface Title { id: string; name: string; move: string; aura: string; art?: HTMLCanvasElement; right: boolean }
 
@@ -46,12 +55,12 @@ export class Overlay {
   private cache = new Map<string, HTMLCanvasElement>();
 
   /** Lettering sized against the window, painted once per wording. */
-  private paint(text: string, vh: number, colour: string, role: Role, sub?: string, stroke = true) {
+  private paint(text: string, vh: number, colour: string, role: Role, sub?: string, stroke = true, vp?: [number, number], length = 0.16) {
     const font = face(role);
     const size = Math.round((vh / 100) * window.innerHeight * (window.devicePixelRatio || 1));
-    const key = `${text}|${size}|${colour}|${font}|${sub}|${stroke}`;
+    const key = `${text}|${size}|${colour}|${font}|${sub}|${stroke}|${vp}|${length}`;
     let made = this.cache.get(key);
-    if (!made) this.cache.set(key, (made = lettering(text, { size, colour, font, sub, stroke, widest: window.innerWidth * (window.devicePixelRatio || 1) * 0.62 })));
+    if (!made) this.cache.set(key, (made = lettering(text, { size, colour, font, sub, stroke, widest: window.innerWidth * (window.devicePixelRatio || 1) * 0.62, depth: vp && { vp, length } })));
     const copy = copyOf(made);
     copy.style.width = `${made.width / (window.devicePixelRatio || 1)}px`;
     return copy;
@@ -68,7 +77,7 @@ export class Overlay {
     this.shown = text;
     this.board.replaceChildren();
     if (!text) return;
-    this.board.append(this.paint(text, 13, accent, /K\.O|TIME|DEFEAT|DOWN/.test(text) ? 'ko' : 'shout'));
+    this.board.append(this.paint(text, 13, accent, /K\.O|TIME|DEFEAT|DOWN/.test(text) ? 'ko' : 'shout', undefined, true, VP.shout, 0.14));
     sprayOn(this.board.firstElementChild!);
   }
 
@@ -83,7 +92,7 @@ export class Overlay {
       photo.append(copyOf(who.art));
       this.banner.append(photo);
     }
-    const words = this.paint(who.move.replace(/!+$/, ''), 7, who.aura, `move-${who.id}` as Role, who.name);
+    const words = this.paint(who.move.replace(/!+$/, ''), 7, who.aura, `move-${who.id}` as Role, who.name, true, who.right ? VP.right : VP.left);
     this.banner.append(words);
     sprayOn(words);
   }
@@ -94,7 +103,7 @@ export class Overlay {
     this.carded = text;
     this.shout.replaceChildren();
     if (!text) return;
-    this.shout.append(this.paint(text, 6.2, colour, 'card'));
+    this.shout.append(this.paint(text, 6.2, colour, 'card', undefined, true, VP.card, 0.12));
     sprayOn(this.shout.firstElementChild!, 160);
   }
 
@@ -104,7 +113,7 @@ export class Overlay {
     node.style.left = `${Math.min(88, Math.max(12, x * 100))}%`;
     node.style.top = `${Math.min(80, Math.max(12, y * 100))}%`;
     node.style.setProperty('--tilt', `${(Math.random() - 0.5) * 14}deg`);
-    node.append(this.paint(text, 4.6, colour.length === 7 ? colour : '#ffd23a', 'hit', undefined, false));
+    node.append(this.paint(text, 4.6, colour.length === 7 ? colour : '#ffd23a', 'hit', undefined, false, VP.tag, 0.12));
     sprayOn(node.firstElementChild!, 120);
     this.tags.push({ node, timer: window.setTimeout(() => node.remove(), 700) });
   }
@@ -112,7 +121,7 @@ export class Overlay {
   /** An ordinary special's name, under its owner's health bar. */
   special(player: number, move: string, colour: string, who: string) {
     const slot = this.small[player];
-    slot.replaceChildren(this.paint(move, 3.4, colour, `move-${who}` as Role));
+    slot.replaceChildren(this.paint(move, 3.4, colour, `move-${who}` as Role, undefined, true, player ? VP.right : VP.left, 0.12));
     const words = slot.firstElementChild!;
     sprayOn(words, 130);
     words.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1100, fill: 'forwards' });

@@ -48,8 +48,8 @@ export const FACES: Face[] = [
 
 /** [role, what it letters, the face it wears] */
 export const ROLES = [
-  ['once', 'Cover: "Once Upon"', 'westral'],
-  ['brawl', 'Cover: "a BRAWL"', 'wet'],
+  ['once', 'Cover: "Once Upon"', 'wonderland'],
+  ['brawl', 'Cover: "a BRAWL"', 'against'],
   ['book', 'Book story and chapters', 'wonderland'],
   ['dropcap', 'Book drop capitals', 'oldenglish'],
   ['numeral', 'Chapter numerals', 'caliburn'],
@@ -61,7 +61,7 @@ export const ROLES = [
   ['name', 'Big fighter names', 'anton'],
   ['head', 'Screen headlines', 'bangers'],
   ['shout', 'Announcer', 'bangers'],
-  ['ko', 'K.O., defeat, time', 'wet'],
+  ['ko', 'K.O., defeat, time', 'bangers'],
   ['combo', 'Combo counter', 'marker'],
   ['hud', 'Health plates and the clock', 'anton'],
   ['button', 'Buttons and keys', 'edo'],

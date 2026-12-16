@@ -1,7 +1,7 @@
 // Move viewer: every move of every fighter from a button, performed in a real fight, with its numbers.
 import './dev.css';
 import { moveOf } from '../../sim/game';
-import { COMMANDS, CharId, ROSTER } from '../../sim/moves';
+import { COMMANDS, CharId, ROSTER, commandOf } from '../../sim/moves';
 import { Arena, createRenderer, faceCards, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Hud } from '../hud';
@@ -103,7 +103,7 @@ function describe() {
   const bar = [[m.startup, '#35c46a'], [m.active, '#ff4545'], [m.recovery, '#3d7bff']].map(([n, c]) => `<i style="flex:${n};background:${c}"></i>`).join('');
   const tags = [m.level !== 'mid' && m.level, m.throwMove && 'unblockable', m.armor && 'armoured', m.counter && 'counter', m.invuln && `invulnerable ${m.invuln[0]}–${m.invuln[1]}`, m.launch && 'launches', m.assist && 'calls a helper', m.isSuper && '2 bars'].filter(Boolean);
   card.innerHTML = `<b style="font:400 24px var(--f-book);color:var(--blood)">${m.name}</b><br>
-    <span>${COMMANDS[move] ?? { '5L': 'J', '2L': 'down + J', '5H': 'K', '2H': 'down + K', jL: 'in the air: J', jH: 'in the air: K', throw: 'U, or J + K' }[move] ?? move}</span>
+    <span>${COMMANDS[move] || ['jS', 'j236S'].includes(move) ? commandOf(who, move) : { '5L': 'J', '2L': 'down + J', '5H': 'K', '2H': 'down + K', jL: 'in the air: J', jH: 'in the air: K', throw: 'U, or J + K' }[move] ?? move}</span>
     <div style="display:flex;height:12px;margin:6px 0;border:2px solid var(--ink)">${bar}</div>
     startup <b>${m.startup}</b> · active <b>${m.active}</b> · recovery <b>${m.recovery}</b> (${total} frames)<br>
     damage <b>${m.damage}</b>${m.chip ? ` · chip ${m.chip}` : ''}${tags.length ? `<br><i>${tags.join(' · ')}</i>` : ''}

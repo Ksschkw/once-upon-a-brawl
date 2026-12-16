@@ -1,4 +1,5 @@
 // The vandal's kit: walls, splats, scrawls and tape, painted onto canvases for the screens, the book and the HUD.
+import { graffitiOn } from './lettering';
 import { face } from './fonts';
 import { art, cut, dice, drips, mine, ready } from './paint';
 
@@ -33,7 +34,7 @@ export function splat(g: G, x: number, y: number, radius: number, colour: string
   stamp(g, cut(kind), colour, x, y, radius * 3.4, kind === 'blob' || kind === 'splat_throw' ? seed * 1.7 : ((seed % 5) - 2) * 0.07);
 }
 
-/** Words written with a can: a mist round them, a dark underside, and paint running off. */
+/** Words written with a can: a mist round them and a dark underside. */
 export function scrawl(g: G, text: string, x: number, y: number, size: number, colour: string, angle = -0.08, font = face('wall'), seed = 3) {
   g.save();
   g.translate(x, y);
@@ -42,7 +43,12 @@ export function scrawl(g: G, text: string, x: number, y: number, size: number, c
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'round';
-  const w = g.measureText(text).width;
+  if (!graffitiOn()) {                                          // the UI lab's bare check of the typeface
+    g.fillStyle = colour;
+    g.fillText(text, 0, 0);
+    g.restore();
+    return;
+  }
   g.save();
   g.shadowColor = colour;
   g.shadowBlur = size * 0.28;
@@ -55,8 +61,7 @@ export function scrawl(g: G, text: string, x: number, y: number, size: number, c
   g.strokeText(text, size * 0.035, size * 0.05);
   g.fillStyle = colour;
   g.fillText(text, 0, 0);
-  drips(g, -w * 0.42, w * 0.42, size * 0.24, colour, seed, Math.max(2, Math.round(w / size)), size * 0.6);
-  g.restore();
+  g.restore();                                                 // no drips: Gunroar wants no paint running off any words
 }
 
 export function crown(g: G, x: number, y: number, size: number, colour: string, angle = -0.12) {
@@ -269,7 +274,7 @@ export function weather() {
   s.lineTo(358, 36);
   for (let x = 340; x >= 16; x -= 18) s.lineTo(x, 70 + r(-7, 11));
   s.fill();
-  drips(s, 30, 330, 68, INK, 3, 7, 20);
+  // no drips under the words it sits behind
   const root = document.documentElement.style;
   root.setProperty('--worn', url(worn));
   root.setProperty('--splat', url(blob));

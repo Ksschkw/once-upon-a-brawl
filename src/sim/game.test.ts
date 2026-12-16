@@ -1,7 +1,7 @@
 import { summon } from './assists';
 import { describe, expect, it } from 'vitest';
 import { createGame, Game, MAX_HP, save, step } from './game';
-import { DOWN, H, L, LEFT, RIGHT, S, specialFor, UP } from './input';
+import { CHARGE, DOWN, H, HOLD, L, LEFT, RIGHT, S, specialFor, UP } from './input';
 
 const run = (g: Game, frames: number, a = 0, b = 0) => {
   for (let i = 0; i < frames; i++) step(g, [a, b]);
@@ -20,11 +20,61 @@ describe('commands', () => {
   it('reads taps before a plain direction', () => {
     expect(specialFor([5, 6, 5, 6])).toBe('236S');
     expect(specialFor([5, 4, 5, 6])).toBe('63214S');
-    expect(specialFor([5, 2, 5, 2])).toBe('22S');
+    expect(specialFor([5, 2, 5, 2])).toBe('22H');
+    expect(specialFor([5, 4, 5, 4])).toBe('22S');
     expect(specialFor([5, 5, 6])).toBe('6S');
     expect(specialFor([5, 4])).toBe('4S');
     expect(specialFor([5, 2])).toBe('2S');
     expect(specialFor([5, 5])).toBe('5S');
+  });
+
+  it('each fighter has commands of their own', () => {
+    expect(specialFor([5, 6, 5, 4], 'snowwhite')).toBe('63214S');
+    expect(specialFor([5, 4], 'snowwhite')).toBe('5S');
+    expect(specialFor([5, 5], 'snowwhite')).toBe('');             // waits to see whether L is held
+    expect(specialFor([5, 2, 5, 4], 'pan')).toBe('63214S');
+    expect(specialFor([5, 4, 5, 6], 'redhood')).toBe('63214S');
+    expect(specialFor([5, 6], 'redhood', true)).toBe('236S');
+    expect(specialFor([5, 6, 5, 6], 'redhood')).toBe('6S');
+    expect(specialFor([5, 2, 5, 2], 'star')).toBe('5S');
+    expect(specialFor([5, 6, 5, 4], 'star')).toBe('63214S');
+    expect(specialFor([5, 5], 'star')).toBe('');
+  });
+
+  it('Red stores a charge by holding back', () => {
+    const g = createGame(false, 'redhood', 'goldilocks');
+    for (let i = 0; i < CHARGE + 2; i++) step(g, [LEFT, 0]);
+    step(g, [RIGHT | S, 0]);
+    expect(g.f[0].move).toBe('236S');
+    const h = createGame(false, 'redhood', 'goldilocks');
+    for (let i = 0; i < 5; i++) step(h, [LEFT, 0]);
+    step(h, [RIGHT | S, 0]);
+    expect(h.f[0].move).toBe('63214S');                         // too short a hold: the suplex
+  });
+
+  it('Sleeping Beauty winds up the pillow and lets it go', () => {
+    const g = createGame(false, 'star', 'goldilocks');
+    g.f[0].x = -1300; g.f[1].x = 1300;
+    for (let i = 0; i < HOLD + 2; i++) step(g, [S, 0]);
+    expect(g.f[0].move).toBe('');
+    step(g, [0, 0]);
+    expect(g.f[0].move).toBe('236S');
+    const h = createGame(false, 'star', 'goldilocks');
+    step(h, [S, 0]); step(h, [0, 0]);
+    expect(h.f[0].state).not.toBe('attack');                  // a tap is nothing
+  });
+
+  it('Snow White taps L to shove and holds it for the mirror', () => {
+    const g = createGame(false, 'snowwhite', 'goldilocks');
+    step(g, [S, 0]); step(g, [0, 0]);
+    expect(g.f[0].move).toBe('5S');
+  });
+
+  it('Peter Pan swoops and dashes in the air', () => {
+    const g = createGame(false, 'pan', 'goldilocks');
+    for (let i = 0; i < 8; i++) step(g, [UP, 0]);
+    step(g, [S, 0]);
+    expect(g.f[0].move).toBe('jS');
   });
 });
 
@@ -100,8 +150,8 @@ describe('Snow White', () => {
   it('Seven Crush grabs through a block', () => {
     const g = duel();
     play(g, 2, 0, RIGHT);                        // P2 holds back
-    play(g, 1, LEFT, RIGHT);
-    play(g, 1, RIGHT | S, RIGHT);
+    play(g, 1, RIGHT, RIGHT);
+    play(g, 1, LEFT | S, RIGHT);
     expect(g.f[0].move).toBe('63214S');
     play(g, 40, 0, RIGHT);
     expect(g.f[1].hp).toBeLessThan(MAX_HP);
@@ -122,8 +172,9 @@ describe('Snow White', () => {
 
   it('Mirror Guard turns a jab back on the attacker', () => {
     const g = duel();
-    play(g, 1, LEFT | S, 0);
+    play(g, HOLD, S, 0);
     expect(g.f[0].move).toBe('4S');
+    play(g, 1, 0, 0);
     seen.length = 0;
     g.f[0].x = -300;
     g.f[1].x = 300;
@@ -186,10 +237,10 @@ describe('helpers, dashes and dives', () => {
   const taps = (g: Game, ...inputs: number[]) => inputs.forEach((i) => step(g, [i, 0]));
 
   it.each([
-    ['goldilocks', 'mama', [DOWN, 0, DOWN | S]],
-    ['goldilocks', 'baby', [DOWN, 0, DOWN | H]],
+    ['goldilocks', 'mama', [LEFT, 0, LEFT | S]],
+    ['goldilocks', 'baby', [DOWN, 0, DOWN | S]],
     ['snowwhite', 'miner', [DOWN, 0, DOWN | H]],
-    ['pan', 'pixie', [LEFT, RIGHT | S]],
+    ['pan', 'pixie', [DOWN, LEFT, LEFT | S]],
   ] as const)('%s calls %s and it lands', (who, kind, inputs) => {
     const g = apart(who);
     taps(g, ...inputs);
@@ -249,9 +300,9 @@ describe('cinematic supers', () => {
     const g = rich();
     step(g, [S | H, 0]);
     for (let i = 0; i < 200 && !g.cinema; i++) step(g, [0, 0]);
-    expect(g.cinema?.length).toBe(270);
+    expect(g.cinema?.length).toBe(330);
     expect(g.f[1].hp).toBe(MAX_HP);
-    run(g, 280);
+    run(g, 340);
     expect(g.cinema).toBeNull();
     expect(g.f[1].hp).toBeLessThan(MAX_HP - 200);
     expect(g.f[1].state === 'airHit' || g.f[1].state === 'down').toBe(true);
@@ -264,7 +315,7 @@ describe('cinematic supers', () => {
     expect(g.f[0].move).toBe('ultra');
     expect(g.f[0].meter).toBe(0);
     for (let i = 0; i < 200 && !g.cinema; i++) step(g, [0, 0]);
-    expect(g.cinema?.length).toBe(480);
+    expect(g.cinema?.length).toBe(570);
   });
 
   it('with less than three bars it is the ordinary super', () => {

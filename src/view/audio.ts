@@ -12,6 +12,10 @@ export interface MusicTrack {
   path: string;
   loop: boolean;
   credit?: string;
+  /** Plays only on these stages, when set. */
+  stages?: string[];
+  /** Kept for later; never picked for a fight. */
+  shelved?: boolean;
 }
 
 export interface AudioEntry {
@@ -59,11 +63,14 @@ export const VOICE_CLIPS: VoiceEntry[] = [
 
 const LOOP_PACK_2_NAMES = [
   '0_to_100', 'absurd_machine', 'ai_contact_v2', 'back_to_zero', 'cruiser',
-  'dark_ritual', 'departing_at_dawn', 'ezdnb2', 'ezdnb3', 'focus',
-  'force_field', 'frankenstein', 'gentle_one', 'le_flamand_v2', 'low_gravity',
-  'make_it_fit', 'mystic_quest_dubstep', 'no_time', 'noizy_v2', 'stream',
-  'time_flies', 'voltage', 'walrus', 'what_we_do', 'withstand', 'wraghstep_v2',
+  'dark_ritual', 'ezdnb2', 'ezdnb3', 'frankenstein', 'gentle_one',
+  'make_it_fit', 'no_time', 'noizy_v2', 'withstand', 'wraghstep_v2',
 ] as const;
+
+/** Tracks that only play on certain stages: the creepy ones keep to creepy places. */
+const ONLY_ON: Partial<Record<string, string[]>> = { frankenstein: ['wood'] };
+/** Tracks kept out of the rotation until their stage exists (No Time waits for Pinocchio). */
+const SHELVED = new Set<string>(['no_time']);
 
 const pretty = (slug: string) =>
   slug.replace(/^\d+_/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -85,6 +92,15 @@ export const MUSIC_TRACKS: MusicTrack[] = [
     group: 'boss',
     path: 'audio/music/boss/trouble.ogg',
     loop: false,
+  },
+  {
+    id: 'time_flies',
+    title: 'Time Flies (Boss)',
+    role: 'boss',
+    group: 'boss',
+    path: 'audio/music/boss/time_flies.ogg',
+    loop: true,
+    credit: 'Of Far Different Nature (CC-BY)',
   },
   {
     id: 'bossfight',
@@ -119,6 +135,8 @@ export const MUSIC_TRACKS: MusicTrack[] = [
     path: `audio/music/fight/loop_pack_2/${slug}.ogg`,
     loop: true,
     credit: 'Of Far Different Nature (CC-BY)',
+    stages: ONLY_ON[slug],
+    shelved: SHELVED.has(slug) || undefined,
   })),
 ];
 
@@ -235,11 +253,11 @@ const isSpeaking = () => activeVoice.size > 0 || activeAnnouncer !== null;
 function applyVolumes() {
   if (!ctx || !masterGain || !musicBus || !sfxBus || !announcerBus || !voiceBus) return;
   const t = ctx.currentTime;
-  const duck = isSpeaking() ? 0.58 : 1;
+  const duck = activeAnnouncer !== null ? 0.42 : isSpeaking() ? 0.58 : 1;
   masterGain.gain.setTargetAtTime(volumes.master, t, 0.02);
   musicBus.gain.setTargetAtTime(volumes.music * duck, t, 0.06);
   sfxBus.gain.setTargetAtTime(volumes.sfx, t, 0.02);
-  announcerBus.gain.setTargetAtTime(volumes.announcer * 1.35, t, 0.02);
+  announcerBus.gain.setTargetAtTime(volumes.announcer * 2.6, t, 0.02);   // over the music and the hits
   voiceBus.gain.setTargetAtTime(volumes.voices * 2.4, t, 0.02);
 }
 
@@ -352,6 +370,7 @@ const ANNOUNCER_POOLS: Record<AnnouncerContext, string[]> = {
 
 let activeAnnouncer: AudioBufferSourceNode | null = null;
 let lastAnnouncerAt = 0;
+const recentAnnouncer: string[] = [];
 
 export function playAnnouncer(idOrContext?: string, cooldownMs = 12000): boolean {
   const now = performance.now();
@@ -360,11 +379,13 @@ export function playAnnouncer(idOrContext?: string, cooldownMs = 12000): boolean
   // Never talk over a character who is currently speaking
   if (cooldownMs > 0 && activeVoice.size > 0) return false;
 
-  const entry = isContext
-    ? ANNOUNCER_LINES.find((a) => a.id === pick(ANNOUNCER_POOLS[idOrContext])) ?? pick(ANNOUNCER_LINES)
-    : idOrContext
-      ? ANNOUNCER_LINES.find((a) => a.id === idOrContext) ?? pick(ANNOUNCER_LINES)
-      : pick(ANNOUNCER_LINES);
+  // never the same line twice running, nor one of the last several
+  const fresh = (ids: string[]) => { const left = ids.filter((id) => !recentAnnouncer.includes(id)); return pick(left.length ? left : ids); };
+  const named = !isContext && idOrContext ? ANNOUNCER_LINES.find((a) => a.id === idOrContext) : undefined;
+  const id = named?.id ?? fresh(isContext ? ANNOUNCER_POOLS[idOrContext] : ANNOUNCER_SLUGS);
+  const entry = ANNOUNCER_LINES.find((a) => a.id === id) ?? pick(ANNOUNCER_LINES);
+  recentAnnouncer.push(entry.id);
+  if (recentAnnouncer.length > 8) recentAnnouncer.shift();
   const audioCtx = ensureCtx();
   if (!audioCtx || !announcerBus) return false;
   lastAnnouncerAt = now;
@@ -397,8 +418,11 @@ const lastPitch = new Map<string, number>();
 const lastClip = new Map<string, string>();
 const matchVoiceCounts = new Map<string, number>();
 
-export function resetMatchVoices() {
+/** Start of a match: the count of spoken lines starts again, and both fighters' lines are fetched now, so a callout
+ * plays on its move and not a moment later while it loads. */
+export function resetMatchVoices(chars: string[] = []) {
   matchVoiceCounts.clear();
+  for (const v of VOICE_CLIPS) if (chars.includes(v.char)) void loadBuffer(v.path);
 }
 
 export function playVoiceFile(path: string, charKey = 'preview', playbackRate = 1, gain = 1): boolean {
@@ -500,7 +524,7 @@ interface ActiveMusic {
 }
 
 let current: ActiveMusic | null = null;
-let wantMode: 'idle' | 'opening' | 'fight' = 'idle';
+let wantMode: 'idle' | 'opening' | 'fight' | 'boss' = 'idle';
 let pendingOpening = false;
 const listeners = new Set<() => void>();
 
@@ -517,7 +541,7 @@ export interface MusicSnapshot {
   track: MusicTrack | null;
   playing: boolean;
   looping: boolean;
-  mode: 'idle' | 'opening' | 'fight';
+  mode: 'idle' | 'opening' | 'fight' | 'boss';
 }
 
 export function getMusicState(): MusicSnapshot {
@@ -635,6 +659,14 @@ export function playTrack(
   notify();
 }
 
+/** A boss walks in: Time Flies swells up out of silence and keeps looping under the fight. */
+export function playBossMusic() {
+  wantMode = 'boss';
+  const boss = MUSIC_TRACKS.find((t) => t.id === 'time_flies')!;
+  if (current?.track === boss && !current.el.paused && !current.fadingOut) return;
+  playTrack(boss, { fadeInSec: 4, fadeOutPrevSec: 0.6 });
+}
+
 export function playOpeningMusic() {
   wantMode = 'opening';
   if (current?.track.id === 'fairy_on_fire' && !current.el.paused && !current.fadingOut) return;
@@ -642,23 +674,31 @@ export function playOpeningMusic() {
   playTrack(opening, { fadeInSec: 1.5, fadeOutPrevSec: 0.8, startAtSec: 10 });
 }
 
+let fightStage: string | undefined;
+/** The fight tracks that may play on a stage. */
+export function fightPool(stage = fightStage) {
+  return MUSIC_TRACKS.filter((t) => t.role === 'fight' && !t.shelved && (!t.stages || (!!stage && t.stages.includes(stage))));
+}
+
 export function playRandomFight(excludeId?: string) {
   wantMode = 'fight';
-  const pool = MUSIC_TRACKS.filter((t) => t.role === 'fight' && t.id !== excludeId);
-  const chosen = pick(pool.length ? pool : MUSIC_TRACKS.filter((t) => t.role === 'fight'));
+  const all = fightPool();
+  const pool = all.filter((t) => t.id !== excludeId);
+  const chosen = pick(pool.length ? pool : all);
   playTrack(chosen, { fadeInSec: 1.0, fadeOutPrevSec: 1.0 });
 }
 
 /** Called when a match begins: lets Fairy on Fire keep playing until it ends, then switches to fight music. */
-export function onFightStart() {
+export function onFightStart(stage?: string) {
   wantMode = 'fight';
+  fightStage = stage;
   pendingOpening = false;
   if (current?.track.id === 'fairy_on_fire' && !current.el.paused && !current.fadingOut) {
     // Let Fairy on Fire finish naturally; its 'ended' handler will call playRandomFight() because wantMode === 'fight'.
     notify();
     return;
   }
-  if (current?.track.role === 'fight' && !current.el.paused && !current.fadingOut) return;
+  if (current?.track.role === 'fight' && !current.el.paused && !current.fadingOut && fightPool().includes(current.track)) return;
   playRandomFight();
 }
 

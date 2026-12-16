@@ -1,6 +1,6 @@
-// Graffiti lettering: names and shouts sprayed onto their own canvas, with an ink shadow, drips and grit.
+// Graffiti lettering: names and shouts sprayed onto their own canvas, with an ink shadow and grit.
 import { face } from './fonts';
-import { dice, drips, spray } from './paint';
+import { dice, spray } from './paint';
 
 export interface Lettering {
   size: number;               // cap height in canvas pixels
@@ -10,9 +10,17 @@ export interface Lettering {
   sub?: string;               // small line on a strip of tape above
   widest?: number;            // shrink the letters to fit this
   stroke?: boolean;           // a roller stroke behind the words (on by default)
+  /** Set in depth: the words extruded back toward a vanishing point, given as a fraction of the sheet
+   *  (it may lie well outside it), like a title card standing in the scene. */
+  depth?: { vp: [number, number]; steps?: number; length?: number };
 }
 
 const INK = '#120a10', PAPER = '#fbf3df';
+
+/** Off in the UI lab's check of the bare typefaces: the words alone, no spray, roller, grit or drips. */
+let graffiti = true;
+export const setGraffiti = (on: boolean) => void (graffiti = on);
+export const graffitiOn = () => graffiti;
 
 const canvas = (w: number, h: number) => {
   const c = document.createElement('canvas');
@@ -56,10 +64,24 @@ export function lettering(text: string, o: Lettering): HTMLCanvasElement {
     measure.font = `${size}px ${family}`;
     wide = measure.measureText(text).width;
   }
-  const pad = size * 0.95, top = o.sub ? size * 0.95 : size * 0.45;
-  const sheet = canvas(wide + pad * 2, top + size * 2);
+  const deep = o.depth && graffiti ? size * (o.depth.length ?? 0.16) * 7 : 0;    // room for the letters' sides
+  const pad = size * 0.95 + deep, top = (o.sub ? size * 0.95 : size * 0.45) + deep;
+  const sheet = canvas(wide + pad * 2, top + size * 2 + deep);
   const g = sheet.getContext('2d')!;
   const cx = sheet.width / 2, cy = top + size * 0.62;
+  if (!graffiti) {
+    g.font = `${size}px ${family}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = o.colour;
+    g.fillText(text, cx, cy);
+    if (o.sub) {
+      g.font = `${size * 0.34}px ${o.subFont ?? face('hud')}`;
+      g.fillStyle = PAPER;
+      g.fillText(o.sub, cx, top - size * 0.2);
+    }
+    return sheet;
+  }
 
   g.save();                                                     // overspray behind: ink below, colour above
   for (let x = pad; x <= wide + pad; x += size * 0.75) {
@@ -97,6 +119,32 @@ export function lettering(text: string, o: Lettering): HTMLCanvasElement {
     l.fillRect(pad + r(-size * 0.1, wide + size * 0.1), cy + r(-size * 0.55, size * 0.55), d, d);
   }
 
+  if (o.depth && graffiti) {
+    // one-point perspective: the letters' outline copied back toward the vanishing point in thin slices, each a
+    // little smaller and darker, so the words read as solid blocks running away into the picture
+    const length = o.depth.length ?? 0.16, steps = Math.max(12, Math.round(size * length * 1.4));
+    const vx = cx + (o.depth.vp[0] - 0.5) * (wide + size * 1.9), vy = cy + (o.depth.vp[1] - 0.5) * size * 2;
+    const rgb = [1, 3, 5].map((i) => parseInt(o.colour.slice(i, i + 2), 16) || 0);
+    g.save();
+    g.font = `${size}px ${family}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    for (let k = steps; k >= 1; k--) {
+      const t = k / steps, scale = 1 - length * t, dark = k === steps ? 0 : 0.16 + 0.34 * (1 - t);
+      g.save();
+      g.translate(vx, vy);
+      g.scale(scale, scale);
+      g.translate(-vx, -vy);
+      g.fillStyle = g.strokeStyle = k === steps ? INK : `rgb(${rgb.map((c) => Math.round(c * dark + 14 * (1 - dark))).join(',')})`;
+      g.lineWidth = size * (k === steps ? 0.24 : 0.17);
+      g.strokeText(text, cx, cy);
+      g.fillText(text, cx, cy);
+      g.restore();
+    }
+    g.restore();
+  }
+
   g.save();                                                     // the letters, on a hard ink shadow and outline
   g.font = `${size}px ${family}`;
   g.textAlign = 'center';
@@ -111,7 +159,6 @@ export function lettering(text: string, o: Lettering): HTMLCanvasElement {
   g.strokeText(text, cx - size * 0.04, cy - size * 0.035);
   g.restore();
   g.drawImage(letters, 0, 0);
-  drips(g, pad, pad + wide, cy + size * 0.42, o.colour, seed, 6, size * 0.55);
 
   if (o.sub) {
     const small = size * 0.34;

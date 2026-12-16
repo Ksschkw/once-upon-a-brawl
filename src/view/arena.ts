@@ -22,6 +22,9 @@ import { cut, textureOf } from './paint';
 import { builtSet } from './sets';
 import type { Scenery } from './sets/kit';
 
+/** Specials whose spoken line names one move: said only on that move. Goldilocks' line is "Papa! Mush!", for the Papa Ride. */
+const CALLOUT: Partial<Record<CharId, string[]>> = { goldilocks: ['63214S'] };
+
 /** Frames of the finale: when the face shot starts, and when the walk starts. */
 export const FINALE_FACE = 80, FINALE_WALK = 150;
 export const HIPS = 0.95, FACING_ANGLE = THREE.MathUtils.degToRad(72);
@@ -43,6 +46,18 @@ export async function loadRoster(goldilocks = 'goldilocks-mixamo'): Promise<Rost
   ]);
   const assets = Object.fromEntries(pairs.filter(([, a]) => a)) as Record<CharId, FighterAsset>;
   return { assets, helpers, ids: Object.keys(assets) as CharId[] };
+}
+
+/** The light-footed ones turn a backflip when they jump backward. Only the picture turns: the arc, the timing and the
+ *  boxes are the sim's, untouched. One full turn over the rise and fall, finished a little before the landing. */
+const FLIPPERS = new Set<CharId>(['pan', 'redhood', 'goldilocks']);
+function backflip(p: Game['f'][number]) {
+  if (p.state !== 'air' || !FLIPPERS.has(p.char) || p.vx * p.facing >= 0 || p.y <= 0) return 0;
+  // half a turn going up (by how much of the take-off speed is spent), half coming down (by how far is left to fall)
+  const rise = Math.max(1, (ROSTER[p.char].jump * 1087) / 1000), top = (rise * rise) / 26;
+  const half = p.vy > 0 ? 0.5 * (1 - p.vy / rise) : 0.5 + 0.5 * (1 - Math.min(1, p.y / top));
+  const t = Math.min(1, Math.max(0, half * 1.12));
+  return Math.PI * 2 * t * t * (3 - 2 * t);            // the holder is mirrored for facing, so this turns backward either way
 }
 
 /** Default portrait framing and expression for character select cards and HUD health bars. */
@@ -87,7 +102,7 @@ const BIG: Record<string, [string[], number]> = {
 // ---------- sim state -> animation ----------
 /** Knockouts keyed by us play through from the moment of the blow: [last frame in the air, frame to land on]. */
 const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: [32, 42], pan: [40, 50], redhood: [34, 42], star: [34, 42] };
-const STAND_IN: Record<string, string> = { ultra: 'super', jD: 'jH', runH: 'jH', '22H': 'taunt', '22S': 'taunt', '63214S': 'taunt' };
+const STAND_IN: Record<string, string> = { ultra: 'super', jD: 'jH', runH: 'jH', jS: '6S', j236S: '236S', '22H': 'taunt', '22S': 'taunt', '63214S': 'taunt' };
 export const INTRO = 150, INTRO_CLIP = 110;
 
 /** Left standing a while, each of them fidgets in their own way: [clip, how much of it to play]. */
@@ -169,9 +184,11 @@ export class Arena {
   /** Whether this opening has the two lines, and how long it has waited on them. */
   talk = false;
   held = 0;
+  private chattedAt = 0;      // the sim frame the announcer last chimed in on his own
   /** Set for the second round on: they open on a taunt rather than the full walk-on. */
   encore = false;
   koTime = 0;
+  koFlash = false;         // the knockout came off a special or a super: colour and slow motion, not black and white
   /** The last word of a match: the winner is shot from a few angles, then walks off in slow motion. */
   finale: { who: number; t: number } | null = null;
   /** Whether the latest sim frame has been drawn: draws between sim frames slide the fighters between them. */
@@ -302,7 +319,10 @@ export class Arena {
     this.spoken = 0;
     this.talk = talk;
     this.held = 0;
+    this.chattedAt = 0;
     this.koTime = 0;
+    this.koFlash = false;
+    this.renderer.domElement.style.filter = this.graded = '';
     this.finale = null;
     this.stopScene();
     this.superOn = false;
@@ -314,7 +334,7 @@ export class Arena {
 
   private card(id: CharId) {
     let art = this.art.get(id);
-    if (!art) this.art.set(id, (art = illustrate(this.renderer, this.roster.assets[id], { width: 520, height: 360, crop: 'face', colour: AURA[id], clip: 'superIntro', frame: PORTRAIT[id] ?? 40, face: { angry: 1, open: 1 } })));
+    if (!art) this.art.set(id, (art = illustrate(this.renderer, this.roster.assets[id], { width: 520, height: 360, crop: 'face', colour: AURA[id], clip: 'superIntro', frame: PORTRAIT[id] ?? 40, face: id === 'goldilocks' ? { smirk: 1, angry: 0.3 } : { angry: 1, open: 1 } })));
     return art;
   }
 
@@ -401,7 +421,7 @@ export class Arena {
     const big = e.heavy || e.type !== 'hit' || e.tag === 'COUNTER';
     const striker = game.f[1 - e.who], classic = look('hits') === 'classic';
     const power = e.type === 'ko' ? 'ko' : e.type === 'sweet' || e.tag === 'COUNTER' || moveOf(striker)?.isSuper ? 'super' : big ? 'heavy' : 'light';
-    effects.hit(power, x, y, dir, striker.char);
+    effects.hit(power, x, y, dir, striker.char, this.sides[1 - e.who]?.trail.heading());
     particles.streaks(x, y, dir, e.type === 'sweet' ? 0xfff2a0 : 0xffc56a, big ? 18 : 8, big ? 1.5 : 0.8);
     if (big) {
       const tint = e.type === 'sweet' ? 0xfff2a0 : e.tag === 'COUNTER' ? 0xff4438 : 0xff9e3a;
@@ -423,7 +443,7 @@ export class Arena {
       this.kick += dir * 0.08;
       this.roll = -dir * 0.075;
       playVoice(game.f[1 - e.who].char, 'comedy', 3000);
-      playAnnouncer('counter', 12000);
+      playAnnouncer('counter', 4000);
     } else if (e.tag === 'PUNISH') {
       effects.word('PUNISH!', x, y + 0.55, '#c9a2ff');
       playVoice(game.f[1 - e.who].char, 'comedy', 3500);
@@ -433,11 +453,13 @@ export class Arena {
       particles.bolt(x, y, 0xffd83a, 1.65);
       this.punch = Math.max(this.punch, 0.17);
       this.roll = -dir * 0.055;
-      playAnnouncer('sweet', 12000);
+      playAnnouncer('sweet', 4000);
       playVoice(game.f[e.who].char, 'comedy', 6000);
     }
     if (e.type === 'ko') {
       this.koTime = 100;
+      const finisher = moveOf(striker);
+      this.koFlash = !!game.cinema || !!finisher?.special || !!finisher?.isSuper;
       overlay.screenFlash('#ffffff', 1);
       if (classic) effects.burst(x, y, 0xffffff, 2.2);
       particles.bolt(x, y, 0xffffff, classic ? 2.3 : 1.6);
@@ -498,6 +520,11 @@ export class Arena {
     const rides: Ride[] = g.f.flatMap((p, owner) => (moveOf(p)?.ride ? [{ owner, frame: p.frame, x: p.x, facing: p.facing }] : []));
     const carried = this.helpers.update(g, rides);
     for (const e of g.events) this.feel(e);
+    // the announcer has something to say about every ten seconds of fighting, never over the opening lines or a super
+    if (this.intro === 0 && !g.cinema && !g.over && !g.training && g.frame - this.chattedAt >= 600) {
+      const low = Math.min(g.f[0].hp, g.f[1].hp) < 300;
+      if (playAnnouncer(low ? 'low' : undefined, 8000)) this.chattedAt = g.frame;
+    }
     if (g.cinema && this.director.running) return this.perform();
 
     g.f.forEach((p, i) => {
@@ -507,7 +534,9 @@ export class Arena {
         const fresh = moveOf(p);
         if (fresh?.special && !fresh.isSuper) {
           this.overlay.special(i, fresh.name, AURA[p.char], p.char);
-          playVoice(p.char, 'special', 1800);
+          // a callout that names its move is said on that move alone, as it starts
+          const only = CALLOUT[p.char];
+          if (!only || only.includes(p.move)) playVoice(p.char, 'special', 1800);
         } else if (fresh && !fresh.isSuper && (p.move === '5H' || p.move === '2H' || p.move === 'jH' || p.move === 'jD' || p.move === 'runH')) {
           // the effort lines are whole shouts ("Break!"), so they come now and then, not on every heavy
           if (Math.random() < 0.35) playVoice(p.char, 'grunt', 9000);
@@ -569,7 +598,7 @@ export class Arena {
       // a flier bobs on the air while squaring up, and comes down to business for a blow or a fall
       side.float += ((calm || this.intro > 0 ? 1 : 0) - side.float) * (frozen ? 0 : 0.08);
       const [lift, sway] = hover(p.char, g.frame + i * 37);
-      side.tumble.rotation.z = side.tilt + sway * side.float;
+      side.tumble.rotation.z = side.tilt + sway * side.float + backflip(p);
       side.tumble.position.y = HIPS - 0.8 * (side.tilt / 1.45) * Math.max(0, 1 - p.y / 1200) + lift * side.float;
       // a victory walk really travels
       const travel = fidget ? null : side.view.clips[clip]?.travel;
@@ -611,8 +640,10 @@ export class Arena {
       side.view.flash(side.flash ? side.flashColour : hexOf(AURA[p.char]), side.flash ? Math.min(0.45, side.flash / 16) : power);
 
       if (frozen) return;
+      // the swing is followed, so the paint stroke of a hit lies along it, but no ribbon is drawn behind it: in the
+      // striker's colour it smeared across their own body
       const swinging = !!move && !move.counter && !move.trap && !move.throwMove && p.frame >= move.startup - 4 && p.frame <= move.startup + move.active + 3;
-      side.trail.sample(side.view, !swinging ? null : move.special || move.dive ? hexOf(AURA[p.char]) : 0xfff0c8);
+      side.trail.sample(side.view, swinging ? 0xffffff : null, false);
       side.ghosts.record({ clip, frame: side.view.frame, x, y: p.y / 1000, facing: p.facing });
       const dashing = p.state === 'run' || p.state === 'backdash';
       side.ghosts.show(p.maxTimer > 0 || move?.isSuper || move?.dive || (move?.drive && p.vx !== 0) || dashing ? hexOf(AURA[p.char]) : null);
@@ -810,12 +841,30 @@ export class Arena {
     if (!scene) overlay.speed(Math.max(performing ? 0.45 : this.koTime > 60 ? 0.3 : 0, hitSpd));
     overlay.cinema(performing || this.koTime > 0 || !!scene || !!this.finale);
     this.drawBoxes();
+    this.grade(now);
     this.renderer.render(this.scene, camera);
+  }
+
+  /**
+   * The knockout's colour, laid on the whole picture by the browser (a CSS filter on the canvas, so it costs the
+   * frame nothing): a plain knockout goes to hard black and white; one finished with a special or a super goes
+   * the other way, over-bright colour cycling through the hues and flashing on the beat, in deeper slow motion.
+   */
+  private graded = '';
+  private grade(now: number) {
+    const k = this.koTime > 0 ? Math.min(1, this.koTime / 20) : 0;       // fades back to colour over the last frames
+    let filter = '';
+    if (k > 0 && !this.koFlash) filter = `grayscale(${k.toFixed(2)}) contrast(${(1 + 0.35 * k).toFixed(2)}) brightness(${(1 + 0.06 * k).toFixed(2)})`;
+    else if (k > 0) {
+      const t = now / 1000, beat = Math.max(0, Math.sin(t * 14)) ** 6;
+      filter = `saturate(${(1 + 1.6 * k).toFixed(2)}) hue-rotate(${Math.round((t * 220) % 360 * k)}deg) contrast(${(1 + 0.2 * k).toFixed(2)}) brightness(${(1 + (0.12 + 0.35 * beat) * k).toFixed(2)})`;
+    }
+    if (filter !== this.graded) this.renderer.domElement.style.filter = this.graded = filter;
   }
 
   /** How fast the sim should be run: the finish plays in slow motion. */
   get pace() {
     if (this.finale) { const t = this.finale.t; return t < FINALE_FACE ? 0.8 : t < FINALE_WALK ? 0.28 : t < FINALE_WALK + 60 ? 0.4 : 0.6; }
-    return this.koTime > 30 ? 0.3 : 1;
+    return this.koTime > 30 ? (this.koFlash ? 0.18 : 0.3) : 1;
   }
 }

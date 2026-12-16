@@ -23,6 +23,10 @@ export interface FighterAsset {
 /** A forward lean added to the chest in the standing clips (radians), where a fighter's own looked too upright; the legs stay put. */
 const IDLE_LEAN: Record<string, number> = { pan: 0.26 };
 
+/** Hands closed into loose fists, where a fighter's own open hands read as pinched claws (radians per knuckle). */
+const FISTS: Record<string, number> = { redhood: 1 };
+const FIST_AXIS = new THREE.Vector3(0, 0, 1), THUMB_AXIS = new THREE.Vector3(1, 0, 0);
+
 /** Where a fighter's boots end (height in the modelled pose) and their leather: the model's texture has skin painted
  * onto the boot shafts in places, so below that line any skin colour is painted over in leather. */
 const BOOTS: Record<string, { top: number; colour: [number, number, number] }> = { goldilocks: { top: 0.44, colour: [112, 76, 44] } };
@@ -114,6 +118,98 @@ class Dents {
     }
     if (moved || this.dented) position.needsUpdate = true;     // the modelled normals are kept: the dents are shallow
     this.dented = moved;
+  }
+}
+
+/**
+ * The skin under the painted mouth, lit as if the sculpted lips were not there: the model's own normals there are
+ * relaxed, many times over, toward those of the face round about, so the patch turns with the head and takes the
+ * same light and shade as the cheeks and chin (a fixed egg-shaped guess caught the light when the rest was in shade).
+ * Stored as `faceNormal`, which the painted-face shader leans toward over the mouth.
+ */
+/**
+ * The model's own skin round the painted mouth (linear colour): the middle value, channel by channel, of the texture
+ * under the vertices in a ring about the mouth, so lips, freckles and hair at its edge don't count. Null where the
+ * texture can't be read.
+ */
+function skinAround(geometry: THREE.BufferGeometry, toFace: THREE.Matrix4, rect: number[], map: THREE.Texture): THREE.Color | null {
+  try {
+    const image = map.image as CanvasImageSource & { width: number; height: number };
+    const uv = geometry.getAttribute('uv'), pos = geometry.getAttribute('position');
+    if (!uv || !image?.width) return null;
+    const w = Math.min(512, image.width), h = Math.round((w * image.height) / image.width);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const g = canvas.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(image, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data;
+    const [x0, y0, x1, y1] = rect as [number, number, number, number], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const r: number[] = [], gr: number[] = [], b: number[] = [], v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(toFace);
+      const d = Math.hypot((v.x - cx) / ((x1 - x0) * 0.55), (v.y - cy) / ((y1 - y0) * 0.55));
+      if (v.z < 0.03 || d < 1.0 || d > 1.7) continue;
+      let u = uv.getX(i) % 1, t = uv.getY(i) % 1;
+      if (u < 0) u += 1;
+      if (t < 0) t += 1;
+      const x = Math.min(w - 1, Math.floor(u * w)), y = Math.min(h - 1, Math.floor((map.flipY ? 1 - t : t) * h)), k = (y * w + x) * 4;
+      r.push(px[k]!); gr.push(px[k + 1]!); b.push(px[k + 2]!);
+    }
+    if (r.length < 8) return null;
+    const mid = (a: number[]) => a.sort((p, q) => p - q)[a.length >> 1]! / 255;
+    return new THREE.Color().setRGB(mid(r), mid(gr), mid(b), THREE.SRGBColorSpace);
+  } catch {
+    return null;
+  }
+}
+
+function smoothMouth(geometry: THREE.BufferGeometry, toFace: THREE.Matrix4, rect: number[]) {
+  if (geometry.getAttribute('faceNormal')) return;
+  const pos = geometry.getAttribute('position'), nor = geometry.getAttribute('normal'), index = geometry.index;
+  if (!nor) return;
+  const n = pos.count, out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { out[i * 3] = nor.getX(i); out[i * 3 + 1] = nor.getY(i); out[i * 3 + 2] = nor.getZ(i); }
+  geometry.setAttribute('faceNormal', new THREE.BufferAttribute(out, 3));
+  if (!index) return;
+  // one point for each place, however many copies the seams of the mesh make of it
+  const [x0, y0, x1, y1] = rect as [number, number, number, number], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const weld = new Map<string, number>(), id = new Int32Array(n), free: boolean[] = [], v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(pos, i);
+    const key = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`;
+    let k = weld.get(key);
+    if (k === undefined) { weld.set(key, (k = weld.size)); free.push(false); }
+    id[i] = k;
+    v.applyMatrix4(toFace);
+    const d = Math.hypot((v.x - cx) / ((x1 - x0) * 0.55), (v.y - cy) / ((y1 - y0) * 0.55));
+    if (v.z > 0.03 && d < 0.95) free[k] = true;
+  }
+  const count = weld.size, normal = new Float32Array(count * 3), seen = new Uint8Array(count);
+  for (let i = 0; i < n; i++) {
+    const k = id[i]!;
+    if (seen[k]) continue;
+    seen[k] = 1;
+    normal[k * 3] = out[i * 3]!; normal[k * 3 + 1] = out[i * 3 + 1]!; normal[k * 3 + 2] = out[i * 3 + 2]!;
+  }
+  const near: Set<number>[] = Array.from({ length: count }, () => new Set());
+  for (let t = 0; t < index.count; t += 3) {
+    const a = id[index.getX(t)]!, b = id[index.getX(t + 1)]!, c = id[index.getX(t + 2)]!;
+    if (free[a] || free[b] || free[c]) { near[a]!.add(b).add(c); near[b]!.add(a).add(c); near[c]!.add(a).add(b); }
+  }
+  const moving = [...near.keys()].filter((k) => free[k] && near[k]!.size);
+  if (!moving.length) return;
+  for (let pass = 0; pass < 120; pass++) {
+    for (const k of moving) {
+      let sx = 0, sy = 0, sz = 0;
+      for (const j of near[k]!) { sx += normal[j * 3]!; sy += normal[j * 3 + 1]!; sz += normal[j * 3 + 2]!; }
+      const l = Math.hypot(sx, sy, sz) || 1;
+      normal[k * 3] = sx / l; normal[k * 3 + 1] = sy / l; normal[k * 3 + 2] = sz / l;
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const k = id[i]!;
+    if (!free[k]) continue;
+    out[i * 3] = normal[k * 3]!; out[i * 3 + 1] = normal[k * 3 + 1]!; out[i * 3 + 2] = normal[k * 3 + 2]!;
   }
 }
 
@@ -498,10 +594,12 @@ export class Fighter {
   private dents: Dents[] = [];
   private leanNow = 0;
   private leaned: [THREE.Object3D, THREE.Quaternion][] = [];
+  private fist = 0;
 
   constructor(asset: FighterAsset, tint = 0xffffff) {
     this.keep = asset.face?.keep ?? null;
     this.leanBy = IDLE_LEAN[asset.name ?? ''] ?? 0;
+    this.fist = FISTS[asset.name ?? ''] ?? 0;
     const model = SkeletonUtils.clone(asset.scene) as THREE.Group;
     this.root.add(model);
     this.springs = new Springs(model, STILL_HAIR.has(asset.name ?? ''));
@@ -536,6 +634,9 @@ export class Fighter {
         const matrix = new THREE.Matrix4().makeRotationFromQuaternion(turn.invert()).multiply(inverse).multiply(mesh.bindMatrix);
         this.drawn.push((ink = paintedFace(asset.face, matrix)));
         ink.show({});
+        smoothMouth(mesh.geometry, matrix, asset.face.mouth.rect);
+        const skin = source.map && skinAround(mesh.geometry, matrix, asset.face.mouth.rect, source.map);
+        if (skin) (ink.uniforms.uMouthAround.value as THREE.Color).copy(skin);
       }
       const cloth = mesh.userData.veil ? new THREE.Color(veil!.colour).multiply(new THREE.Color(tint)) : null;
       const toon = new THREE.MeshToonMaterial({ map: cloth ? null : source.map, gradientMap: style.inked ? comicGradient : gradient, color: cloth ?? tint, side: THREE.DoubleSide, vertexColors: !!cloth, polygonOffset: !!cloth, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
@@ -586,6 +687,24 @@ export class Fighter {
   }
 
   /** Bend the chest forward from the waist, shared up the spine, easing in and out as the clip changes; the hips and legs keep the clip's pose. */
+  /** Curl every finger joint and tuck the thumb, on top of whatever the clip says (taken off again next frame,
+   *  with the lean, so a held frame never curls twice). */
+  private clench(angle: number) {
+    for (const side of ['Left', 'Right'] as const) {
+      const sign = side === 'Left' ? 1 : -1;
+      for (const finger of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'] as const) for (const joint of [1, 2, 3]) {
+        const bone = this.bone(`${side}Hand${finger}${joint}`);
+        if (!bone) continue;
+        this.leaned.push([bone, bone.quaternion.clone()]);
+        if (finger === 'Thumb') {                    // folded down across the front of the fist, not stuck up
+          bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(THUMB_AXIS, -angle * (joint === 1 ? 0.5 : 0.7)));
+          continue;
+        }
+        bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(FIST_AXIS, sign * angle * (joint === 1 ? 1.2 : 1.15)));
+      }
+    }
+  }
+
   private lean(want: number, passed: number) {
     this.leanNow += (want - this.leanNow) * (1 - Math.pow(0.88, passed));
     if (Math.abs(this.leanNow) < 1e-3) return;
@@ -692,6 +811,7 @@ export class Fighter {
     this.leaned = [];
     this.mixer.update(0);
     if (this.leanBy) this.lean(clip === 'idle' || clip.startsWith('idle~') ? this.leanBy : 0, moved ? passed + this.held : 0);
+    if (this.fist) this.clench(this.fist);
     if (moved) { this.aim(passed + this.held); this.held = 0; } else { this.aim(0, true); this.held += passed; }
     this.stepMoved = moved;
     if (moved) for (const d of this.dents) d.update();

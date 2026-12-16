@@ -1,5 +1,5 @@
 // Perform any move on cue: the real button presses are fed to the real sim, so what you see is what a player gets.
-import { DOWN, H, L, LEFT, RIGHT, S, UP } from '../../sim/input';
+import { DOWN, H, L, LEFT, RIGHT, S, UP, pressesFor } from '../../sim/input';
 import { CharId, ROSTER } from '../../sim/moves';
 import { Arena } from '../arena';
 
@@ -36,7 +36,7 @@ export class Stunt {
     g.f[0].x = -gap / 2;
     g.f[1].x = gap / 2;
     g.f[0].meter = 3000;
-    this.queue = [...wait(12), ...(SCRIPTS[id] ?? [])];
+    this.queue = [...wait(12), ...(pressesFor(char, id, RIGHT, LEFT) ?? SCRIPTS[id] ?? [])];
     this.age = 0;
     this.length = this.queue.length + move.startup + move.active + move.recovery + (move.isSuper ? 66 : 0) + (move.assist ? 90 : 0) + (move.cinema ?? 0) + 60;
   }
@@ -49,4 +49,4 @@ export class Stunt {
   get done() { return this.age > this.length; }
 }
 
-export const MOVE_ORDER = ['5L', '2L', '5H', '2H', 'jL', 'jH', 'jD', 'runH', 'throw', '5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'super', 'ultra'];
+export const MOVE_ORDER = ['5L', '2L', '5H', '2H', 'jL', 'jH', 'jD', 'runH', 'throw', '5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'jS', 'j236S', 'super', 'ultra'];

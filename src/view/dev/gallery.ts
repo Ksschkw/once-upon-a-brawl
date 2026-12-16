@@ -3,7 +3,7 @@
 import './dev.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { COMMANDS, CharId, ROSTER } from '../../sim/moves';
+import { CharId, ROSTER, commandOf } from '../../sim/moves';
 import { Arena, createRenderer, faceCards, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Fighter, FighterAsset, outlineUniforms } from '../fighter';
@@ -191,7 +191,7 @@ function draw_panel() {
     for (const [char, id] of specials) {
       const move = ROSTER[char].moves[id];
       button(r, chosen.playable ? move.name : `▶ ${move.name} (${ROSTER[char].name})`, fighting && lastSpecial?.[0] === char && lastSpecial?.[1] === id, () => { lastSpecial = [char, id]; special(char, id); });
-      r.lastElementChild!.setAttribute('title', COMMANDS[id] ?? id);
+      r.lastElementChild!.setAttribute('title', commandOf(char, id));
     }
   }
   const clips = row('Animations');

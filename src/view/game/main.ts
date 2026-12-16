@@ -1,7 +1,7 @@
 // The game: the storybook opening and its menu, choosing fighters, the versus card, rounds and the last page.
 import './game.css';
 import { MAX_HP } from '../../sim/game';
-import { CharId, COMMANDS, ROSTER } from '../../sim/moves';
+import { CharId, ROSTER, SPECIAL_LIST, commandOf } from '../../sim/moves';
 import { Arena, CARD, createRenderer, faceCards, FINALE_FACE, FINALE_WALK, INTRO, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Cpu } from '../cpu';
@@ -127,7 +127,7 @@ function toSelect() {
     view.style.setProperty('--ring-one', gritSplat('#e8323c', 1));
     view.style.setProperty('--ring-two', gritSplat('#2f8cff', 2));
     setTimeout(() => layer === view && seamBurst(view, [AURA[picks[0]], AURA[picks[1]], '#ffd36b']), 260);
-  } else view.style.backgroundImage = url(wall({ seed: 12, words: [['once upon', 0.5, 0.3, 0.1, '#f4ead2', -0.12], ['a BRAWL', 0.5, 0.43, 0.14, '#e8323c', -0.06], ['wake up!', 0.09, 0.2, 0.06, '#4fe06a', -0.2], ['no more happy endings', 0.87, 0.21, 0.052, '#ffb524', 0.1]] }));
+  } else view.style.backgroundImage = url(wall({ seed: 12, words: [['once upon', 0.5, 0.3, 0.1, '#f4ead2', -0.12], ['a BRAWL', 0.5, 0.43, 0.14, '#e8323c', -0.06], ['wake up!', 0.09, 0.2, 0.06, '#4fe06a', -0.2]] }));
   const cards = view.querySelector('.cards')!;
   roster.ids.forEach((id, i) => {
     const b = document.createElement('button');
@@ -232,8 +232,8 @@ function startMatch() {
   close();
   arena.setStage(stage);                       // the ballroom strikes up its own band
   hud.show(true);
-  resetMatchVoices();
-  if (stage !== 'ball') onFightStart();
+  resetMatchVoices(picks);
+  if (stage !== 'ball') onFightStart(stage);
   banter.begin(picks[0], picks[1]);
   startRound();
 }
@@ -345,8 +345,8 @@ function pause() {
   const moves = ROSTER[picks[0]].moves;
   const caps = (command: string) => command.replace(/\s*\((\d) bars\)/, ' <small>$1 bars</small>').replace(/forward/g, '<kbd>→</kbd>').replace(/back/g, '<kbd>←</kbd>')
     .replace(/down/g, '<kbd>S</kbd>').replace(/\bL\b/g, '<kbd>L</kbd>').replace(/\bK\b/g, '<kbd>K</kbd>').replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>');
-  const list = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'super', 'ultra'].filter((id) => moves[id])
-    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(COMMANDS[id])}</span></li>`).join('');
+  const list = SPECIAL_LIST.filter((id) => moves[id])
+    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(commandOf(picks[0], id))}</span></li>`).join('');
   const keys: [string, string][] = [['<kbd>A</kbd><kbd>D</kbd>', 'Walk; tap twice to dash'], ['<kbd>W</kbd>', 'Jump'], ['<kbd>S</kbd>', 'Crouch'], ['<kbd>J</kbd>', 'Light'],
     ['<kbd>K</kbd>', 'Heavy'], ['<kbd>L</kbd>', 'Special'], ['<kbd>U</kbd>', 'Throw'], ['<kbd>Esc</kbd>', 'Back to the fight']];
   paused = document.createElement('div');
@@ -424,7 +424,15 @@ window.addEventListener('pointerdown', (e) => {
 window.addEventListener('resize', () => book.resize());
 
 // ---------- the loop ----------
-if (new URLSearchParams(location.search).has('skip')) { solo = true; toSelect(); }
+// ?skip opens on the select screen; ?show=select|versus|fight opens straight on that screen (the UI lab's live view)
+const showing = new URLSearchParams(location.search).get('show');
+if (showing === 'versus' || showing === 'fight') {
+  solo = true;
+  picks[0] = 'goldilocks';
+  picks[1] = 'redhood';
+  if (showing === 'versus') toVersus();
+  else { stage = 'wood'; startMatch(); }
+} else if (showing === 'select' || new URLSearchParams(location.search).has('skip')) { solo = true; toSelect(); }
 else playOpeningMusic();
 document.getElementById('loading')!.remove();
 

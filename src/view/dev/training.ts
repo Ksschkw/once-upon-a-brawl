@@ -3,7 +3,7 @@ import './dev.css';
 import { Fighter as SimFighter, Game, GameEvent, moveOf } from '../../sim/game';
 import { summon } from '../../sim/assists';
 import { DOWN, H, L, LEFT, M, RIGHT, S, UP, numpad } from '../../sim/input';
-import { COMMANDS, CharId, ROSTER } from '../../sim/moves';
+import { CharId, ROSTER, SPECIAL_LIST, commandOf } from '../../sim/moves';
 import { Arena, createRenderer, faceCards, INTRO, loadRoster, phase, within } from '../arena';
 import { page } from '../assets';
 import { Cpu } from '../cpu';
@@ -118,8 +118,8 @@ window.addEventListener('keydown', (e) => {
 
 function drawHelp() {
   const moves = ROSTER[picks[0]].moves;
-  const specials = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'jD', 'runH', 'super', 'ultra']
-    .filter((id) => moves[id]).map((id) => `<div><b>${COMMANDS[id]}</b><span>${moves[id].name}</span></div>`).join('');
+  const specials = [...SPECIAL_LIST, 'jD', 'runH']
+    .filter((id) => moves[id]).map((id) => `<div><b>${commandOf(picks[0], id)}</b><span>${moves[id].name}</span></div>`).join('');
   helpEl.innerHTML = `<h2>Getting about</h2>A / D walk · S crouch · W or Space jump<br>tap forward twice to dash · back twice to hop away${picks[0] === 'pan' ? '<br>hold up while falling to float' : ''}
   <h2>Striking</h2><b>J</b> light · <b>K</b> heavy · <b>L</b> special<br><b>I</b> MAX (2 bars) · <b>U</b> or <b>J+K</b> throw · hold away to block
   <h2>${ROSTER[picks[0]].name}</h2><div class="moves">${specials}</div><h2>Try</h2>J, J, K, L &nbsp;·&nbsp; <b>T</b> opens the lesson book`;

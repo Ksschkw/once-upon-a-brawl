@@ -1,7 +1,7 @@
 // Deterministic fight logic: integers only, no clock, no randomness, no DOM.
 import { ASSISTS, Assist, drift, summon } from './assists';
-import { DOWN, H, HISTORY, L, M, S, UP, downDown, motion, numpad, specialFor } from './input';
-import { APPLE, Box, CharId, Move, RIPOSTE, ROSTER } from './moves';
+import { CHARGE, CHARGE_KEEP, DOWN, H, HELD, HISTORY, HOLD, L, M, S, TAP, UP, airSpecialFor, downDown, motion, numpad, specialFor } from './input';
+import { APPLE, Box, CharId, INPUTS, Move, RIPOSTE, ROSTER } from './moves';
 
 export type State =
   | 'idle' | 'walkF' | 'walkB' | 'crouch' | 'run' | 'backdash' | 'prejump' | 'air' | 'land'
@@ -18,6 +18,10 @@ export interface Fighter {
   combo: number; comboDamage: number; juggle: number;
   dirs: number[]; lastInput: number; buffer: number; bufferAge: number;
   floated: number;
+  /** Frames back has been held (a stored charge once past CHARGE); below zero, a charge kept a moment after letting go. */
+  charge: number;
+  /** Frames L has been held since a plain press, for those whose plain L waits to see; 0 when not counting. */
+  holdS: number;
 }
 
 export interface GameEvent {
@@ -56,7 +60,7 @@ function fighter(x: number, facing: 1 | -1, char: CharId): Fighter {
   return {
     char, armorUsed: false, bounced: false,
     x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false,
-    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, floated: 0,
+    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, floated: 0, charge: 0, holdS: 0,
   };
 }
 
@@ -122,11 +126,14 @@ function wanted(p: Fighter): string {
   if (p.bufferAge > 6) return '';
   const b = p.buffer;
   const down = (p.dirs[p.dirs.length - 1] ?? 5) <= 3;
-  if (p.y > 0) return b & H ? (down ? 'jD' : 'jH') : b & L ? 'jL' : '';
+  const own = INPUTS[p.char];
+  if (p.y > 0) return b & H ? (down ? 'jD' : 'jH') : b & L ? 'jL' : b & S && !(b & (HELD | TAP)) ? airSpecialFor(p.dirs, p.char) : '';
   if (b & S && b & (M | H)) return down && p.meter >= MAX_METER ? 'ultra' : 'super';
   if (b & L && b & H) return 'throw';
-  if (b & S) return specialFor(p.dirs);
-  if (b & H) return p.state === 'run' ? 'runH' : downDown(p.dirs) ? '22H' : down ? '2H' : '5H';
+  if (b & HELD) return own.hold?.held ?? '';
+  if (b & TAP) return own.hold?.tap ?? '';
+  if (b & S) return specialFor(p.dirs, p.char, p.charge >= CHARGE || p.charge < 0);
+  if (b & H) return p.state === 'run' ? 'runH' : !own.noDownDownK && downDown(p.dirs) ? '22H' : down ? '2H' : '5H';
   if (b & L) return down ? '2L' : '5L';
   return '';
 }
@@ -472,6 +479,22 @@ export function step(g: Game, inputs: [number, number]): Game {
     const d = numpad(input & (UP | DOWN | 4 | 8), p.facing);
     p.dirs.push(d);
     if (p.dirs.length > HISTORY) p.dirs.shift();
+    // a charge: back held long enough, kept a few frames after letting go
+    if (d === 4 || d === 7 || d === 1) p.charge = p.charge < 0 ? 1 : Math.min(p.charge + 1, 120);
+    else p.charge = p.charge >= CHARGE ? -CHARGE_KEEP : p.charge < 0 ? p.charge + 1 : 0;
+    // a plain L that waits to see how long it is held
+    const hold = INPUTS[p.char].hold;
+    if (hold) {
+      if (pressed & S) p.holdS = d === 5 && !(pressed & (H | M | L)) ? 1 : 0;
+      else if (input & S && p.holdS > 0) {
+        p.holdS++;
+        if (!hold.onRelease && p.holdS === HOLD) { p.buffer = S | HELD; p.bufferAge = 0; p.holdS = 0; }
+      } else if (!(input & S) && p.holdS > 0) {
+        const long = p.holdS >= HOLD;
+        p.holdS = 0;
+        if (long ? hold.onRelease : !!hold.tap) { p.buffer = S | (long ? HELD : TAP); p.bufferAge = 0; }
+      }
+    }
   }
 
   if (g.cinema) {

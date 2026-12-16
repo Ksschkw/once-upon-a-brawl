@@ -13,6 +13,7 @@ import {
   playAnnouncer,
   playOpeningMusic,
   playRandomFight,
+  playBossMusic,
   playSfxFile,
   playTrack,
   playVoiceFile,
@@ -31,7 +32,7 @@ import { sound } from '../effects';
 
 const GROUPS: { key: string; title: string; note: string }[] = [
   { key: 'opening', title: 'Opening (music/opening)', note: 'Plays through opening & into fight until it ends, with fade-in and fade-out. Credit: TUD & HitCTRL.' },
-  { key: 'boss', title: 'Boss (music/boss)', note: 'Boss intro track — kept ready, unused in standard fights.' },
+  { key: 'boss', title: 'Boss (music/boss)', note: 'Boss music (Trouble, and Time Flies as the boss entrance) — kept out of standard fights, ready for story-mode bosses.' },
   { key: 'fight', title: 'Fight — Non-Looping (music/fight)', note: 'Plays through and picks another random fight track on end.' },
   { key: 'loop_pack_2', title: 'Fight — Loop Pack #2 (music/fight/loop_pack_2)', note: 'Seamless looping fight tracks (Of Far Different Nature, CC-BY).' },
 ];
@@ -58,6 +59,7 @@ root.innerHTML = `
         <button class="tab" id="btn-opening">Play Opening</button>
         <button class="tab" id="btn-fight">Random Fight</button>
         <button class="tab" id="btn-sim-fight">Simulate Fight Start</button>
+        <button class="tab" id="btn-boss">Boss Entrance</button>
         <button class="tab" id="btn-fade">Fade Out (1.5s)</button>
         <button class="tab" id="btn-stop">Stop</button>
       </div>
@@ -101,6 +103,8 @@ function renderNow() {
   } else {
     nowTitle.textContent = s.track.title;
     const parts = [`role: ${s.track.role}`, `folder: ${s.track.group}`, s.looping ? 'looping' : 'one-shot -> random next'];
+    if (s.track.stages) parts.push(`only on: ${s.track.stages.join(', ')}`);
+    if (s.track.shelved) parts.push('shelved (not in the fight rotation)');
     if (s.track.credit) parts.push(`credit: ${s.track.credit}`);
     nowMeta.textContent = `${s.playing ? 'Playing' : 'Stopped/Fading'} · ${parts.join(' · ')}`;
   }
@@ -112,6 +116,7 @@ onAudioChange(renderNow);
 root.querySelector('#btn-opening')!.addEventListener('click', () => { unlockAudio(); playOpeningMusic(); });
 root.querySelector('#btn-fight')!.addEventListener('click', () => { unlockAudio(); playRandomFight(); });
 root.querySelector('#btn-sim-fight')!.addEventListener('click', () => { unlockAudio(); onFightStart(); });
+root.querySelector('#btn-boss')!.addEventListener('click', () => { unlockAudio(); playBossMusic(); });
 root.querySelector('#btn-fade')!.addEventListener('click', () => stopMusic(1.5));
 root.querySelector('#btn-stop')!.addEventListener('click', () => stopMusic(0));
 root.querySelector('#btn-ann-rand')!.addEventListener('click', () => { unlockAudio(); playAnnouncer(undefined, 0); });
