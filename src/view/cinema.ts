@@ -22,6 +22,8 @@ export interface Actor {
   paint?: string;              // a flat silhouette
   face?: Face;
   hide?: boolean;
+  from?: number;               // the shot frame its own moving starts on; it holds its first pose until then
+  ease?: 'in' | 'out' | 'io' | 'lin';   // its own timing, where it should not follow the camera's
 }
 export interface Cut { kind: CutKind; at: V3; to?: V3; size: Span; rot?: Span; from?: number; till?: number; arc?: number; front?: boolean; tint?: string }
 export type CameoKind = 'mama' | 'baby' | 'papa' | 'miner' | 'pixie' | 'pillow' | 'hunter';
@@ -49,6 +51,7 @@ export interface Shot {
   speed?: number;              // speed lines over the picture
   track?: boolean;             // a close-up: the camera holds the attacker's head, whatever height it is at
   ease?: 'in' | 'out' | 'io' | 'lin';
+  stop?: number;               // hit stop: both fighters freeze this many frames on the shot's first blow, the camera does not
 }
 
 export interface Effect {
@@ -149,13 +152,25 @@ export class Director {
     this.effect.speed(0);
   }
 
-  private place(stand: Stand, i: number, actor: Actor, facing: number, t: number, frame: number) {
+  private place(stand: Stand, i: number, actor: Actor, facing: number, shot: Shot, u: number) {
+    // the fighters' own clock: held through the hit stop, then caught up, and started late if asked
+    const hit = shot.stop ? shot.cues?.find((c) => c[1] === 'hit')?.[0] : undefined;
+    let at = u;
+    if (hit !== undefined && u >= hit) {
+      const rest = shot.len - 1 - hit;
+      at = u < hit + shot.stop! ? hit : hit + ((u - hit - shot.stop!) * rest) / Math.max(1, rest - shot.stop!);
+    }
+    const from = actor.from ?? 0, frame = Math.max(0, at - from);
+    const raw = Math.min(1, frame / Math.max(1, shot.len - 1 - from)), t = EASE[actor.ease ?? shot.ease ?? 'out'](raw);
     const [x, y, z] = between(actor.at, actor.to, t);
     const size = span(actor.size, t, 1), wx = this.x + this.facing * x;
     const lift = (actor.arc ?? 0) * Math.sin(Math.PI * t);
     stand.holder.visible = !actor.hide;
     stand.view.root.rotation.y = this.facingAngle + span(actor.yaw, t, 0);
-    stand.tumble.rotation.z = -span(actor.spin, t, 0);
+    // a tumble of a turn or more keeps turning at an even rate through the air, easing only on leaving and landing,
+    // instead of whipping round at once and creeping to a stop
+    const whole = typeof actor.spin === 'object' && Math.abs(actor.spin[1] - actor.spin[0]) >= 3;
+    stand.tumble.rotation.z = -span(actor.spin, whole ? raw * 0.7 + EASE.io(raw) * 0.3 : t, 0);
     const info = stand.view.clips[actor.clip] ? actor.clip : 'idle';
     const length = stand.view.clips[info].frames;
     const f = actor.f === undefined ? frame : span(actor.f, t, 0);
@@ -254,8 +269,8 @@ export class Director {
       this.effect.card('', '');
       if (i > 0) this.effect.titleOff();
     }
-    this.place(stands[c.who], c.who, shot.a, this.facing, t, u);
-    this.place(stands[1 - c.who], 1 - c.who, shot.v, -this.facing, t, u);
+    this.place(stands[c.who], c.who, shot.a, this.facing, shot, u);
+    this.place(stands[1 - c.who], 1 - c.who, shot.v, -this.facing, shot, u);
 
     this.helpers.hideRider();
     for (const s of this.sprites) s.visible = false;

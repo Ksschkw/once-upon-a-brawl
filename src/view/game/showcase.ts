@@ -140,7 +140,7 @@ export class Showcase {
       const span = waist ? 1.15 : 0.85, below = waist ? 0.29 : 0.17;      // head high, the frame ending about the hips
       const want = new THREE.Vector3(head.x, head.y - below - spot.holder.position.y, head.z);   // the bob shows; the camera holds
       spot.focus = spot.focus ? spot.focus.lerp(want, 1 - Math.pow(0.9, steps)) : want;
-      const vw = width * 0.6, vx = side ? width - vw : 0;
+      const vw = width * 0.46, vx = side ? width - vw : 0;   // each fighter keeps to their own side, clear of the roster and the title
       spot.camera.aspect = vw / height;
       spot.camera.fov = 22;
       const distance = span / 2 / Math.tan(THREE.MathUtils.degToRad(11));

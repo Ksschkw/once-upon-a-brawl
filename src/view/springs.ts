@@ -30,9 +30,10 @@ export class Springs {
   private spare = 0;
   private torso: THREE.Object3D[] = [];
 
-  constructor(private model: THREE.Object3D) {
+  /** `stillHair` leaves the hair as modelled, riding the head, where swinging it looked worse than not. */
+  constructor(private model: THREE.Object3D, stillHair = false) {
     model.traverse((o) => {
-      const kind = KINDS.find((k) => o instanceof THREE.Bone && o.name.startsWith(k.prefix));
+      const kind = KINDS.find((k) => o instanceof THREE.Bone && o.name.startsWith(k.prefix) && !(stillHair && k.prefix.startsWith('Hair')));
       if (kind) this.parts.push({ bone: o, rest: o.quaternion.clone(), kind, before: new THREE.Vector3(), root: new THREE.Vector3() });
     });
     for (const name of ['Hips', 'Spine1', 'Neck']) {

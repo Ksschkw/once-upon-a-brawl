@@ -18,18 +18,26 @@ const opening = (sky: Shot['sky'], colour: string, extra: Partial<Shot> = {}): S
   ...extra,
 });
 
-/** A rain of blows: the attacker hops between moves, the victim jolts, a spark for each. */
+/** A rain of blows with a beat to it: two quick ones and a heavy, the last held longest. Each one winds up, lands,
+ *  freezes both fighters a moment on the contact (longer for a heavy), then follows through. */
 function flurry(len: number, moves: string[], every: number, sky: Shot['sky'], words: string[] = []): Shot[] {
+  const beat = moves.map((_, i) => (i === moves.length - 1 ? 1.6 : i % 3 === 2 ? 1.3 : 0.85));
+  const sum = beat.reduce((a, b) => a + b, 0);
+  let used = 0;
   return moves.map((clip, i): Shot => {
-    const low = i % 3 === 1, far = i % 2;
+    const low = i % 3 === 1, far = i % 2, last = i === moves.length - 1, heavy = last || i % 3 === 2;
+    const n = last ? len - used : Math.round((len * beat[i]!) / sum);
+    used += n;
+    const hit = Math.max(3, Math.round(n * 0.3));
     return {
-      len: Math.round(len / moves.length), sky, speed: 0.35, ease: 'out',
+      len: n, sky, speed: 0.35, ease: 'out', stop: last ? 9 : heavy ? 6 : 3,
       roll: (far ? 0.09 : -0.09) * (low ? 1.6 : 1),
       eye: low ? [1.9, 0.35, 3.0] : [far ? -0.7 : 1.9, 1.35, far ? 3.4 : 3.0], eye2: low ? [1.3, 0.45, 2.7] : [far ? -0.2 : 1.5, 1.25, far ? 3.0 : 2.7],
       look: [0.55, 1.05, 0], look2: [0.7, 1.1, 0],
-      a: p([-0.05 + i * 0.02, 0, 0.05], clip, [every - 4, every + 8], { face: MAD, paint: i === moves.length - 1 ? '#14070b' : undefined }),
-      v: p([0.95, far ? 0.12 : 0, -0.05], i % 2 ? 'hitHeavy' : 'hit', [2, 18], { to: [1.12, far ? 0.3 : 0, -0.05], face: OUCH, spin: [far ? -0.25 : 0.1, far ? -0.4 : 0.22], paint: i === moves.length - 1 ? '#fbf4e2' : undefined }),
-      cues: [[2, 'hit', 0.8, low ? 0.7 : 1.15 + (far ? 0.2 : 0), i === moves.length - 1], [2, 'shake', 0.05], ...(words[i] ? [[3, 'word', words[i]!, 0.8, 1.9] as Cue] : [])],
+      // played at its own pace: the wind-up before the contact frame, the follow-through after it
+      a: p([-0.05 + i * 0.02, 0, 0.05], clip, [every - 6, every + 14], { ease: 'lin', face: MAD, paint: last ? '#14070b' : undefined }),
+      v: p([0.95, far ? 0.12 : 0, -0.05], i % 2 || heavy ? 'hitHeavy' : 'hit', [2, 18], { from: hit, to: [heavy ? 1.2 : 1.1, far ? 0.3 : 0, -0.05], face: OUCH, spin: [far ? -0.25 : 0.1, far ? -0.4 : 0.22], paint: last ? '#fbf4e2' : undefined }),
+      cues: [[hit, 'hit', 0.8, low ? 0.7 : 1.15 + (far ? 0.2 : 0), last], [hit, 'shake', heavy ? 0.09 : 0.04], ...(words[i] ? [[hit + 1, 'word', words[i]!, 0.8, 1.9] as Cue] : [])],
     };
   });
 }

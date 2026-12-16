@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, hurtbox, MAX_HP, moveOf, STAGE_HALF, step, SUPER_FREEZE, world } from '../sim/game';
 import { Box, CharId, ROSTER } from '../sim/moves';
-import { playAnnouncer, playDeathAudio, playVoice } from './audio';
+import { playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
 import { Director } from './cinema';
 import { Effects, sound } from './effects';
 import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
@@ -164,6 +164,11 @@ export class Arena {
   boxes = false;
   /** Frames of the walk-on left before the fight starts; inputs are ignored meanwhile. */
   intro = 0;
+  /** How many of the two have said their opening line. */
+  spoken = 0;
+  /** Whether this opening has the two lines, and how long it has waited on them. */
+  talk = false;
+  held = 0;
   /** Set for the second round on: they open on a taunt rather than the full walk-on. */
   encore = false;
   koTime = 0;
@@ -287,13 +292,16 @@ export class Arena {
   }
 
   /** A fresh fight. */
-  setup(picks: [CharId, CharId], training: boolean, intro = 0) {
+  setup(picks: [CharId, CharId], training: boolean, intro = 0, talk = false) {
     this.picks = picks;
     this.drawn = false;
     this.dress(0, picks[0]);
     this.dress(1, picks[1]);
     this.game = createGame(training, picks[0], picks[1]);
     this.intro = intro;
+    this.spoken = 0;
+    this.talk = talk;
+    this.held = 0;
     this.koTime = 0;
     this.finale = null;
     this.stopScene();
@@ -462,9 +470,17 @@ export class Arena {
     }
     this.drawn = false;
     if (this.intro > 0) {
-      if (this.intro === 120) playVoice(this.picks[0], 'taunt', 2000);
-      else if (this.intro === 55) playVoice(this.picks[1], 'taunt', 2000);
-      this.intro--;
+      // the opening lines (first round only), one at a time: the second waits until the first has finished,
+      // and the count holds just before BRAWL until both have had their say
+      if (this.talk && this.intro === 120) { playVoice(this.picks[0], 'taunt', 0); this.spoken = 1; }
+      else if (this.talk && this.spoken === 1 && this.intro <= 100 && !speaking(this.picks[0])) {
+        if (this.picks[1] === this.picks[0]) setTimeout(() => playVoice(this.picks[1], 'taunt', 0), 250);   // a mirror match shares one voice
+        else playVoice(this.picks[1], 'taunt', 0);
+        this.spoken = 2;
+      }
+      const talking = this.talk && (this.spoken < 2 || speaking(this.picks[0]) || speaking(this.picks[1]));
+      if (this.intro === 36 && talking && this.held < 480) this.held++;   // after the entrance, in their stance
+      else this.intro--;
       mine = theirs = 0;
     }
     const g = this.game;
@@ -493,7 +509,8 @@ export class Arena {
           this.overlay.special(i, fresh.name, AURA[p.char], p.char);
           playVoice(p.char, 'special', 1800);
         } else if (fresh && !fresh.isSuper && (p.move === '5H' || p.move === '2H' || p.move === 'jH' || p.move === 'jD' || p.move === 'runH')) {
-          playVoice(p.char, 'grunt', 1200);
+          // the effort lines are whole shouts ("Break!"), so they come now and then, not on every heavy
+          if (Math.random() < 0.35) playVoice(p.char, 'grunt', 9000);
         }
       }
       if (p.state !== was.state) {

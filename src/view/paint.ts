@@ -1,6 +1,7 @@
-// Spray paint on canvas for the lettering, and the generated pictures (tools/art) the scenes are built from.
+// Spray paint on canvas for the lettering, and the pictures the scenes are built from, painted in code (painted.ts).
 import * as THREE from 'three';
 import { asset } from './assets';
+import { paintCut, paintSky } from './painted';
 
 type G = CanvasRenderingContext2D;
 
@@ -64,12 +65,15 @@ export function drips(g: G, x0: number, x1: number, y: number, colour: string, s
 }
 
 const images = new Map<string, HTMLImageElement>();
-/** A picture from public/art, loading from the first time it is asked for. */
+/** A picture by name: painted in code the first time it is asked for, or for a name with no painting, a file in
+ *  public/art (where the author can drop in their own). */
 export function art(path: string) {
   let image = images.get(path);
   if (!image) {
     images.set(path, (image = new Image()));
-    image.src = asset(`art/${path}.webp`);
+    const [shelf, name] = path.split('/') as [string, string];
+    const painted = shelf === 'sky' ? paintSky(name) : shelf === 'cut' ? paintCut(name) : null;
+    image.src = painted ? painted.toDataURL(shelf === 'sky' ? 'image/jpeg' : 'image/png', 0.92) : asset(`art/${path}.webp`);
   }
   return image;
 }
@@ -110,5 +114,12 @@ const mineReady = () => Promise.all(MINE.map(async (name) => {
 }));
 
 /** Ask for everything the screens and scenes draw with; resolves once it has arrived. */
-export const artReady = () =>
-  Promise.all([mineReady(), ...[...SKIES.map(sky), ...CUTS.map(cut), art('cut/scythe'), art('cut/spoon_skin'), ...EXTRAS.map(art)].map((i) => i.decode().catch(() => {}))]);
+export async function artReady() {
+  const mineDone = mineReady(), all: Promise<void>[] = [];
+  // painted one at a time with a breath between, so the loading screen keeps moving
+  for (const ask of [...SKIES.map((k) => () => sky(k)), ...CUTS.map((k) => () => cut(k)), () => art('cut/scythe'), () => art('cut/spoon_skin'), ...EXTRAS.map((n) => () => art(n))]) {
+    all.push(ask().decode().catch(() => {}));
+    await new Promise((done) => setTimeout(done, 0));
+  }
+  await Promise.all([mineDone, ...all]);
+}

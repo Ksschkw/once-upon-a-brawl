@@ -70,12 +70,20 @@ export class Banter {
     const known = a !== b && TO[`${a}:${b}`] && TO[`${b}:${a}`];
     this.lines = known ? [TO[`${a}:${b}`]!, TO[`${b}:${a}`]!] : [pick(OPENERS[a]), pick(OPENERS[b])];
     this.who = [a, b];
+    this.told = [false, false];
   }
   private who: [CharId, CharId] = ['goldilocks', 'goldilocks'];
 
-  /** One speaker's balloon. */
+  private told = [false, false];
+  /** Whether this side has had their balloon this opening. */
+  said(side: 0 | 1) { return this.told[side]; }
+
+  /** One speaker's balloon; the other one's goes, so they take turns. */
   say(side: 0 | 1) {
     this.bubbles[side]?.remove();
+    this.told[side] = true;
+    const other = this.bubbles[1 - side];
+    if (other) { other.classList.add('gone'); setTimeout(() => other.remove(), 250); delete this.bubbles[1 - side]; }
     const node = document.createElement('div');
     node.className = `speech p${side + 1}`;
     node.style.setProperty('--aura', AURA[this.who[side]]);

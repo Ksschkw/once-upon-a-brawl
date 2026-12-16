@@ -513,12 +513,14 @@ def snowwhite(src):
         "hurt": lambda f: mouth.clenched(f, y + 2, 20, 40, 0.86, ink=soft["ink"]),
         "kiss": lambda f: closed(f, 0, 0, width=0.6, upper=1.15, lower=1.1),
     }
+    # her painted art shows one eye, the model shows two: a painted blink or squint shut only one of them and read
+    # as a wink, so her eyes stay as modelled
     looks = {
         "base": None,
-        "shut": lambda f: [e.close(f, 0.62, 0.66) for e in eyes],
-        "angry": lambda f: [e.lower_lid(f, -0.02, 0.44) for e in eyes],
+        "shut": None,
+        "angry": None,
         "wide": None,
-        "squeeze": lambda f: [e.squeeze(f) for e in eyes],
+        "squeeze": None,
     }
     return looks, mouths, []
 

@@ -3,7 +3,7 @@
 ## 14 December 2026
 - Sleeping Beauty (Star): Mixamo rig, hair and pillow springs, head loll, hands clutching the pillow.
 - Longer cinematic supers and new ultras (down + L+K, three bars); move names sprayed, not boxed.
-- Graffiti storybook look. Cut-outs and skies are generated with agy (`tools/art/generate.py`, `key.py`).
+- Graffiti storybook look. Cut-outs and super skies are painted in code (`src/view/painted.ts`); the generated pictures they replaced are gone. A picture of the author's own in `public/art/mine` still wins where one is asked for.
 - Cover, emblem, pages and menu wall take the author's own pictures: drop them in `public/art/mine/`.
 - Twenty new typefaces, one per place in the game (`src/view/fonts.ts`); swap them in the UI lab (`/dev/lab.html`).
   Left out: Vinque Antique (desktop licence only) and F'Donkulous (no redistribution).

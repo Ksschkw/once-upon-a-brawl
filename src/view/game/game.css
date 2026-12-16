@@ -69,4 +69,20 @@
 .pause .sheet::before { left: -4vh; transform: rotate(-32deg); }
 .pause .sheet::after { right: -4vh; transform: rotate(32deg); }
 .pause h1 { margin: 0 0 1vh; font: 400 5vh var(--f-head); color: var(--blood); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
-.pause p { font: 2.4vh/1.6 var(--f-body); margin: 2vh 0 0; }
+/* the bookmark: the menu on the left, then the keys and this fighter's moves as lists that read at a glance */
+.pause .sheet { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.5fr); gap: 0 3vw; width: min(90vw, 160vh); padding: 3vh 3vw 3.4vh; text-align: left; align-items: start; }
+.pause .menu { display: flex; flex-direction: column; align-items: stretch; }
+.pause .menu .tab { min-width: 0; width: 100%; margin: 1vh 0; text-align: left; padding: .9vh 1.4vw 1.1vh; }
+.pause h2 { margin: .6vh 0 1.4vh; font: 400 3.4vh var(--f-head); letter-spacing: .04em; color: var(--ink); border-bottom: .45vh solid var(--ink); padding-bottom: .5vh; }
+.pause .moves h2 { color: var(--aura, var(--blood)); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.pause dl { display: grid; grid-template-columns: auto 1fr; gap: 1.1vh 1.2vw; margin: 0; align-items: center; }
+.pause dt { display: flex; gap: .4vw; justify-content: flex-end; }
+.pause dd { margin: 0; font: 2.5vh/1.25 var(--f-dev, system-ui, sans-serif); }
+.pause kbd { font: 700 2.2vh/1 var(--f-dev, system-ui, sans-serif); min-width: 2.4vh; text-align: center; padding: .5vh .6vw .55vh; box-shadow: .3vh .3vh 0 var(--ink); }
+.pause ol { list-style: none; margin: 0; padding: 0; }
+.pause li { display: flex; justify-content: space-between; align-items: center; gap: 1.2vw; padding: .85vh .3vw; border-bottom: 2px dashed #170a0c33; }
+.pause li b { font: 700 2.5vh/1.2 var(--f-dev, system-ui, sans-serif); }
+.pause li span { display: flex; align-items: center; gap: .35vw; white-space: nowrap; font: 2.1vh var(--f-dev, system-ui, sans-serif); }
+.pause li i { font-style: normal; font-weight: 700; opacity: .6; }
+.pause li small { font: 700 1.7vh var(--f-dev, system-ui, sans-serif); color: var(--blood); margin-left: .4vw; }
+.pause li.big b { color: var(--blood); }

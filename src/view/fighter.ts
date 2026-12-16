@@ -17,6 +17,151 @@ export interface FighterAsset {
   animations: THREE.AnimationClip[];
   clips: Record<string, ClipInfo>;
   face?: FaceArt;             // painted eyes and mouth, one cell per expression
+  name?: string;
+}
+
+/** A forward lean added to the chest in the standing clips (radians), where a fighter's own looked too upright; the legs stay put. */
+const IDLE_LEAN: Record<string, number> = { pan: 0.26 };
+
+/** Where a fighter's boots end (height in the modelled pose) and their leather: the model's texture has skin painted
+ * onto the boot shafts in places, so below that line any skin colour is painted over in leather. */
+const BOOTS: Record<string, { top: number; colour: [number, number, number] }> = { goldilocks: { top: 0.44, colour: [112, 76, 44] } };
+const booted = new WeakMap<THREE.Texture, THREE.Texture>();
+
+/** Fighters whose hair stays as modelled: Sleeping Beauty's long locks swung into her face in flat broken chunks. */
+const STILL_HAIR = new Set(['star']);
+
+/** How much of its modelled thickness a held cushion keeps. */
+const FLATTEN = 0.5;
+
+/**
+ * Something held against the body, flattened a little and dented wherever the hands press into it, so the fingers grip its surface instead of
+ * sinking through: every frame each vertex inside a ball round a joint of either hand, or along either sleeve, is
+ * pushed in toward the middle of the cushion, along its thin side, until it clears the hand.
+ */
+class Dents {
+  private rest: Float32Array;
+  private joints: { bone: THREE.Object3D; radius: number; along: number }[] = [];
+  private bone: THREE.Bone;
+  private boneInverse: THREE.Matrix4;
+  private centre = new THREE.Vector3();
+  private thin = new THREE.Vector3();
+  private reach = 0;
+  private dented = false;
+  constructor(private mesh: THREE.SkinnedMesh) {
+    // plain floats to write into (the stored positions may be packed integers)
+    const packed = mesh.geometry.getAttribute('position'), plain = new Float32Array(packed.count * 3);
+    for (let i = 0; i < packed.count; i++) { plain[i * 3] = packed.getX(i); plain[i * 3 + 1] = packed.getY(i); plain[i * 3 + 2] = packed.getZ(i); }
+    const position = new THREE.BufferAttribute(plain, 3);
+    mesh.geometry.setAttribute('position', position);
+    let box = new THREE.Box3().setFromBufferAttribute(position), size = box.getSize(new THREE.Vector3());
+    box.getCenter(this.centre);
+    this.thin.set(size.x <= size.y && size.x <= size.z ? 1 : 0, size.y < size.x && size.y <= size.z ? 1 : 0, size.z < size.x && size.z < size.y ? 1 : 0);
+    // flatter than modelled: as made, the cushion is so fat that her hands sit half inside it and her arms cut through
+    const axis = this.thin.x ? 0 : this.thin.y ? 1 : 2, mid = this.centre.getComponent(axis);
+    for (let i = axis; i < plain.length; i += 3) plain[i] = mid + (plain[i]! - mid) * FLATTEN;
+    this.rest = plain.slice();
+    box = new THREE.Box3().setFromBufferAttribute(position); size = box.getSize(new THREE.Vector3());
+    this.reach = Math.min(size.x, size.y, size.z) * 0.45;              // never pushed in further than nearly halfway through
+    const bones = mesh.skeleton.bones;
+    this.bone = bones.find((b) => b.name === 'Pillow') ?? bones[0]!;
+    this.boneInverse = mesh.skeleton.boneInverses[bones.indexOf(this.bone)]!;
+    for (const side of ['Left', 'Right']) {
+      for (const [name, radius] of [['Hand', 0.035], ['HandThumb2', 0.017], ['HandThumb3', 0.015], ['HandIndex1', 0.016], ['HandIndex2', 0.015], ['HandIndex3', 0.014],
+        ['HandMiddle1', 0.016], ['HandMiddle2', 0.015], ['HandMiddle3', 0.014], ['HandRing1', 0.016], ['HandRing2', 0.015], ['HandRing3', 0.014],
+        ['HandPinky1', 0.015], ['HandPinky2', 0.014], ['HandPinky3', 0.013], ['ForeArm', 0.048], ['ForeArm', 0.05], ['ForeArm', 0.052], ['ForeArm', 0.055]] as const) {
+        const bone = bones.find((b) => b.name === side + name);
+        if (bone) this.joints.push({ bone, radius, along: name === 'ForeArm' ? [0.85, 0.6, 0.35, 0.12][this.joints.filter((j) => j.bone === bone).length] : 0 });
+      }
+    }
+  }
+
+  update() {
+    if (!this.joints.length) return;
+    const position = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, out = position.array as Float32Array;
+    out.set(this.rest);
+    this.mesh.skeleton.bones[0]!.parent?.updateMatrixWorld(true);
+    // from the world into the mesh's own modelled frame, as the cushion's bone carries it
+    const toMesh = new THREE.Matrix4().copy(this.bone.matrixWorld).multiply(this.boneInverse).multiply(this.mesh.bindMatrix).invert();
+    const scale = new THREE.Vector3().setFromMatrixScale(toMesh), grow = (scale.x + scale.y + scale.z) / 3;
+    const balls: [THREE.Vector3, number][] = [];
+    const world = new THREE.Vector3();
+    for (const { bone, radius, along } of this.joints) {
+      bone.getWorldPosition(world);
+      if (along) {                                               // along the forearm toward the wrist, where the sleeve is
+        const hand = bone.children.find((c) => c.name.endsWith('Hand'));
+        if (hand) world.lerp(hand.getWorldPosition(new THREE.Vector3()), along);
+      }
+      balls.push([world.clone().applyMatrix4(toMesh), radius * grow]);
+    }
+    let moved = false;
+    const p = new THREE.Vector3(), towards = new THREE.Vector3();
+    for (let i = 0; i < out.length; i += 3) {
+      p.set(out[i]!, out[i + 1]!, out[i + 2]!);
+      for (const [c, r] of balls) {
+        const d2 = p.distanceToSquared(c);
+        if (d2 >= r * r) continue;
+        // in along the thin side, toward the middle, until clear of the ball
+        const side = Math.sign(p.clone().sub(this.centre).dot(this.thin)) || 1;
+        towards.copy(this.thin).multiplyScalar(-side);
+        const f = p.clone().sub(c), b = f.dot(towards), q = f.lengthSq() - r * r;
+        const t = -b + Math.sqrt(Math.max(0, b * b - q));     // the step along `towards` that leaves the ball
+        const already = Math.abs((p.x - this.rest[i]!) * this.thin.x + (p.y - this.rest[i + 1]!) * this.thin.y + (p.z - this.rest[i + 2]!) * this.thin.z);
+        p.addScaledVector(towards, Math.max(0, Math.min(t, this.reach - already)));
+        moved = true;
+      }
+      out[i] = p.x; out[i + 1] = p.y; out[i + 2] = p.z;
+    }
+    if (moved || this.dented) position.needsUpdate = true;     // the modelled normals are kept: the dents are shallow
+    this.dented = moved;
+  }
+}
+
+function repaintBoots(mesh: THREE.SkinnedMesh, map: THREE.Texture, boots: { top: number; colour: [number, number, number] }) {
+  const done = booted.get(map);
+  if (done) return done;
+  const image = map.image as CanvasImageSource & { width: number; height: number };
+  if (!image?.width) return map;
+  const W = image.width, H = image.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d')!;
+  g.drawImage(image, 0, 0);
+  const pixels = g.getImageData(0, 0, W, H), px = pixels.data;
+  const geo = mesh.geometry, uv = geo.getAttribute('uv'), index = geo.index;
+  if (!uv) return map;
+  mesh.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), height = new Float32Array(uv.count);
+  for (let i = 0; i < uv.count; i++) { mesh.getVertexPosition(i, v); height[i] = v.applyMatrix4(mesh.matrixWorld).y; }
+  const [br, bg, bb] = boots.colour, count = index ? index.count : uv.count;
+  const corner = (t: number) => (index ? index.getX(t) : t);
+  for (let t = 0; t < count; t += 3) {
+    const a = corner(t), b = corner(t + 1), c = corner(t + 2);
+    if (Math.min(height[a], height[b], height[c]) > boots.top) continue;
+    // the triangle in texels (glTF textures are not flipped)
+    const ax = uv.getX(a) * W, ay = uv.getY(a) * H, bx = uv.getX(b) * W, by = uv.getY(b) * H, cx = uv.getX(c) * W, cy = uv.getY(c) * H;
+    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(area) < 1e-6) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)) - 1), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx)) + 1);
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy)) - 1), y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by, cy)) + 1);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const px_ = x + 0.5, py = y + 0.5, pad = 1.5 * Math.abs(area) / Math.max(1, Math.hypot(bx - ax, by - ay) + Math.hypot(cx - bx, cy - by) + Math.hypot(ax - cx, ay - cy));
+      const w0 = ((bx - px_) * (cy - py) - (cx - px_) * (by - py)) / area, w1 = ((cx - px_) * (ay - py) - (ax - px_) * (cy - py)) / area;
+      const slack = pad / Math.abs(area) * 2;
+      if (w0 < -slack || w1 < -slack || 1 - w0 - w1 < -slack) continue;
+      if (w0 * height[a] + w1 * height[b] + (1 - w0 - w1) * height[c] > boots.top) continue;     // up to the line, through the rim
+      const k = (y * W + x) * 4, R = px[k], G = px[k + 1], B = px[k + 2];
+      if (!(R > 170 && G > 120 && B > 120 && R >= G && G >= B - 10 && R - B > 35)) continue;   // skin, not leather or its shine
+      const shade = Math.min(1.15, Math.max(0.75, (R + G + B) / 3 / 200));
+      px[k] = br * shade; px[k + 1] = bg * shade; px[k + 2] = bb * shade;
+    }
+  }
+  g.putImageData(pixels, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = map.flipY; texture.colorSpace = map.colorSpace; texture.wrapS = map.wrapS; texture.wrapT = map.wrapT;
+  texture.minFilter = map.minFilter; texture.magFilter = map.magFilter; texture.anisotropy = map.anisotropy;
+  booted.set(map, texture);
+  return texture;
 }
 
 export async function loadGltf(url: string) {
@@ -31,7 +176,7 @@ export async function loadFighterAsset(name: string): Promise<FighterAsset> {
     fetch(asset(`fighters/${name}.json`)).then((r) => r.json()),
     loadFace(name.replace('-mixamo', '')),
   ]);
-  return { scene: gltf.scene, animations: gltf.animations, clips, face };
+  return { scene: gltf.scene, animations: gltf.animations, clips, face, name: name.replace('-mixamo', '') };
 }
 
 const gradient = (() => {
@@ -190,8 +335,8 @@ function faceFrame(mesh: THREE.SkinnedMesh) {
 }
 
 /**
- * A scarf pulled up over the nose, mouth and chin: a plain sheet of cloth laid round the lower face, wrapped about an
- * upright line through the head. It stands off the skin everywhere and is drawn tight, so it bridges the nose and
+ * A scarf pulled up over the nose, mouth and chin and tied round the back of the head: a closed ring of cloth laid
+ * round the head about an upright line through it. It stands off the skin everywhere and is drawn tight, so it bridges the nose and
  * lips without taking their shape, and is worn in the colour of the scarf round the neck. It is skinned like the skin
  * it covers, so it rides every turn of the head.
  */
@@ -200,9 +345,13 @@ function veiling(mesh: THREE.SkinnedMesh, veil: Veil) {
   const pos = g.getAttribute('position'), skinIndex = g.getAttribute('skinIndex'), skinWeight = g.getAttribute('skinWeight');
   if (!toFace || !skinIndex || !skinWeight) return null;
   const fromFace = toFace.clone().invert();
-  const middle = -0.01, top = (x: number) => veil.top + veil.rise * Math.abs(x);
+  const middle = -0.01, TAU = Math.PI * 2;
+  // its top edge: over the bridge of the nose in front, rising a little toward the cheeks, then sloping down past the
+  // ears to the knot at the nape, so it goes all the way round the head like a real scarf tied behind
+  const cheek = veil.top + veil.rise * veil.side, nape = veil.top - 0.045;
+  const wrap = (a: number) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
   // the skin round the lower face, as angle round the upright line, height and distance out from it
-  // only the head's own skin holds the cloth out: the scarf bundled round the neck is left to swallow its lower edge
+  // only the head's own skin (and hair) holds the cloth out: the scarf bundled round the neck is left to swallow its lower edge
   const headBones = new Set<number>();
   const headBone = mesh.skeleton.bones.find((b) => b.name === 'Head');
   headBone?.traverse((b) => headBones.add(mesh.skeleton.bones.indexOf(b as THREE.Bone)));
@@ -211,41 +360,51 @@ function veiling(mesh: THREE.SkinnedMesh, veil: Veil) {
   const f = new THREE.Vector3();
   for (let v = 0; v < pos.count; v++) {
     f.fromBufferAttribute(pos, v).applyMatrix4(toFace);
-    if (f.z < -0.03 || Math.abs(f.x) > veil.side + 0.015 || f.y < veil.bottom - 0.015 || f.y > top(f.x) + 0.015) continue;
-    skin.push({ a: Math.atan2(f.x, f.z - middle), y: f.y, r: Math.hypot(f.x, f.z - middle), v, held: onHead(v) > 0.5 });
+    const r = Math.hypot(f.x, f.z - middle);
+    if (f.y < veil.bottom - 0.015 || f.y > cheek + 0.015 || r > 0.24) continue;
+    skin.push({ a: Math.atan2(f.x, f.z - middle), y: f.y, r, v, held: onHead(v) > 0.5 });
   }
   if (skin.length < 30) return null;
-  const sorted = skin.filter((s) => s.held).map((s) => s.r).sort((x, y) => x - y), radius = sorted[sorted.length >> 1];
-  const reach = Math.min(Math.asin(Math.min(1, veil.side / radius)), Math.max(...skin.filter((s) => s.held).map((s) => Math.abs(s.a))));
-  const cols = 41, rows = 29, near = 0.011;
-  const angle = (c: number) => -reach + (2 * reach * c) / (cols - 1);
-  const height = (c: number, w: number) => { const x = radius * Math.sin(angle(c)); return veil.bottom + (top(x) - veil.bottom) * (w / (rows - 1)); };
-  // how far out the skin stands under each point of the sheet: the furthest of anything near it
+  const front = skin.filter((s) => s.held && Math.abs(s.a) < 0.6).map((s) => s.r).sort((x, y) => x - y), radius = front[front.length >> 1] ?? 0.1;
+  const cols = 72, rows = 29, near = 0.011, BACK = [1.4, 2.4];
+  const angle = (c: number) => -Math.PI + (TAU * c) / cols;              // a closed ring: c = 0 meets c = cols - 1 at the back
+  const topAt = (a: number) => {
+    const t = Math.abs(a);
+    if (t <= Math.PI / 2) return veil.top + veil.rise * Math.min(veil.side, radius * Math.sin(t));
+    const k = (t - Math.PI / 2) / (Math.PI / 2), e = k * k * (3 - 2 * k);
+    return cheek + (nape - cheek) * e;
+  };
+  const height = (c: number, w: number) => veil.bottom + (topAt(angle(c)) - veil.bottom) * (w / (rows - 1));
+  // how far out the skin and hair stand under each point of the ring: the furthest of anything near it; round the
+  // back it stands a little further off the hair, which swings
   const floor: number[] = [], nearest: number[] = [];
   for (let w = 0; w < rows; w++) for (let c = 0; c < cols; c++) {
     const a = angle(c), y = height(c, w);
     let most = NaN, best = Infinity, who = -1;
     for (const s of skin) {
-      const da = (s.a - a) * radius, dy = s.y - y, d = da * da + dy * dy;
+      const da = wrap(s.a - a) * radius, dy = s.y - y, d = da * da + dy * dy;
       if (s.held && d < near * near && !(s.r <= most)) most = s.r;
       if (d < best) { best = d; who = s.v; }
     }
-    floor.push(most); nearest.push(who);
+    const k = Math.min(1, Math.max(0, (Math.abs(a) - BACK[0]) / (BACK[1] - BACK[0])));
+    floor.push(most + 0.03 * k * k * (3 - 2 * k)); nearest.push(who);
   }
-  for (let pass = 0; pass < 60 && floor.some(Number.isNaN); pass++) floor.forEach((r, i) => {
+  const at = (c: number, w: number) => w * cols + ((c % cols) + cols) % cols;
+  for (let pass = 0; pass < 80 && floor.some(Number.isNaN); pass++) floor.forEach((r, i) => {
     if (!Number.isNaN(r)) return;
     const c = i % cols, w = (i / cols) | 0, ring = [[c - 1, w], [c + 1, w], [c, w - 1], [c, w + 1]]
-      .filter(([x, y]) => x >= 0 && x < cols && y >= 0 && y < rows).map(([x, y]) => floor[y * cols + x]).filter((v) => !Number.isNaN(v));
+      .filter(([, y]) => y >= 0 && y < rows).map(([x, y]) => floor[at(x, y)]).filter((v) => !Number.isNaN(v));
     if (ring.length) floor[i] = ring.reduce((x, y) => x + y) / ring.length;
   });
-  // drawn tight: held at its edges where it meets the skin, smoothed over and over between them, but never let
-  // nearer the skin than it stands off
+  for (let i = 0; i < floor.length; i++) if (Number.isNaN(floor[i])) floor[i] = radius;
+  // drawn tight: smoothed over and over round the ring, so it bridges the nose and lips and lies across the hair at
+  // the back, but never nearer than it stands off; only its bottom edge is held where it tucks into the neck scarf
   let out = floor.map((r) => r + veil.off);
   for (let pass = 0; pass < 400; pass++) out = out.map((r, i) => {
     const c = i % cols, w = (i / cols) | 0;
-    if (c === 0 || c === cols - 1 || w === 0) return r;
-    const ring = [[c - 1, w], [c + 1, w], [c, w - 1], [c, w + 1]].filter(([x, y]) => x >= 0 && x < cols && y >= 0 && y < rows);
-    const mean = ring.reduce((t, [x, y]) => t + out[y * cols + x], 0) / ring.length;
+    if (w === 0) return r;
+    const ring = [[c - 1, w], [c + 1, w], [c, w - 1], [c, w + 1]].filter(([, y]) => y >= 0 && y < rows);
+    const mean = ring.reduce((t, [x, y]) => t + out[at(x, y)], 0) / ring.length;
     return Math.max(floor[i] + veil.off, r + 0.6 * (mean - r));
   });
   const count = rows * cols, position = new Float32Array(count * 3), index: number[] = [];
@@ -255,9 +414,9 @@ function veiling(mesh: THREE.SkinnedMesh, veil: Veil) {
     f.set(out[i] * Math.sin(a), height(c, w), middle + out[i] * Math.cos(a)).applyMatrix4(fromFace).toArray(position, i * 3);
     for (let k = 0; k < 4; k++) { index4[i * 4 + k] = skinIndex.getComponent(nearest[i], k); weight4[i * 4 + k] = skinWeight.getComponent(nearest[i], k); }
   }
-  for (let w = 0; w + 1 < rows; w++) for (let c = 0; c + 1 < cols; c++) {
-    const p = w * cols + c;
-    index.push(p, p + 1, p + cols, p + 1, p + cols + 1, p + cols);
+  for (let w = 0; w + 1 < rows; w++) for (let c = 0; c < cols; c++) {
+    const p = at(c, w), q = at(c + 1, w);
+    index.push(p, q, p + cols, q, q + cols, p + cols);
   }
   const sheet = new THREE.BufferGeometry();
   sheet.setAttribute('position', new THREE.BufferAttribute(position, 3));
@@ -268,15 +427,15 @@ function veiling(mesh: THREE.SkinnedMesh, veil: Veil) {
   for (let i = 0; i < count; i++) {
     const c = i % cols, w = (i / cols) | 0;
     const hem = w === rows - 1 ? 0.18 : w === rows - 2 ? 0.75 : 1;
-    const edge = c === 0 || c === cols - 1 ? 0.55 : 1;
     const low = 0.82 + 0.18 * Math.min(1, w / (rows * 0.4));
-    shade.fill(hem * edge * low, i * 3, i * 3 + 3);
+    const behind = 0.86 + 0.14 * Math.cos(angle(c));           // a touch darker round the back, where the light seldom reaches
+    shade.fill(hem * low * behind, i * 3, i * 3 + 3);
   }
   sheet.setAttribute('color', new THREE.BufferAttribute(shade, 3));
   sheet.setIndex(index);
   sheet.computeVertexNormals();
   // face the normals out from the head, whichever way round the model's frame turns the triangles
-  const mid = (rows >> 1) * cols + (cols >> 1), outward = new THREE.Vector3(0, 0, 1).transformDirection(fromFace);
+  const mid = at(cols >> 1, rows >> 1), outward = new THREE.Vector3(0, 0, 1).transformDirection(fromFace);
   if (new THREE.Vector3().fromBufferAttribute(sheet.getAttribute('normal'), mid).dot(outward) < 0) {
     for (let t = 0; t < index.length; t += 3) [index[t + 1], index[t + 2]] = [index[t + 2], index[t + 1]];
     sheet.setIndex(index);
@@ -288,7 +447,11 @@ function veiling(mesh: THREE.SkinnedMesh, veil: Veil) {
   // ink only round its upper part: lower down it turns in under the scarf round the neck, and its inside would
   // show through as smudges
   const inked = sheet.clone();
-  inked.setIndex(index.slice((rows >> 1) * (cols - 1) * 6));
+  // and round the back only along its top hem, where the shell of the ring would otherwise show through itself
+  const hemmed: number[] = [];
+  for (let w = rows >> 1; w + 1 < rows; w++) for (let c = 0; c < cols; c++)
+    if (w >= rows - 3 || Math.abs(angle(c)) < Math.PI / 2) hemmed.push(...index.slice((w * cols + c) * 6, (w * cols + c) * 6 + 6));
+  inked.setIndex(hemmed);
   cloth.userData.inkGeometry = inked;
   cloth.position.copy(mesh.position); cloth.quaternion.copy(mesh.quaternion); cloth.scale.copy(mesh.scale);
   cloth.bind(mesh.skeleton, mesh.bindMatrix);
@@ -331,12 +494,17 @@ export class Fighter {
   private aimAt = new THREE.Vector3();
   private aimWant = 0;
   private aimNow = 0;
+  private leanBy = 0;
+  private dents: Dents[] = [];
+  private leanNow = 0;
+  private leaned: [THREE.Object3D, THREE.Quaternion][] = [];
 
   constructor(asset: FighterAsset, tint = 0xffffff) {
     this.keep = asset.face?.keep ?? null;
+    this.leanBy = IDLE_LEAN[asset.name ?? ''] ?? 0;
     const model = SkeletonUtils.clone(asset.scene) as THREE.Group;
     this.root.add(model);
-    this.springs = new Springs(model);
+    this.springs = new Springs(model, STILL_HAIR.has(asset.name ?? ''));
     this.clips = asset.clips;
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
@@ -344,13 +512,20 @@ export class Fighter {
     model.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) this.meshes.push(o);
     });
+    for (const mesh of this.meshes) if (mesh.name === 'pillow') {
+      mesh.geometry = mesh.geometry.clone();                       // its own copy: each fighter dents their own
+      this.dents.push(new Dents(mesh));
+    }
     const veil = asset.face?.veil;
     if (veil) for (const mesh of [...this.meshes]) {
       const cloth = veiling(mesh, veil);
       if (cloth) { mesh.parent!.add(cloth); this.meshes.push(cloth); }
     }
+    const boots = BOOTS[asset.name ?? ''];
+    if (boots) model.updateMatrixWorld(true);
     for (const mesh of this.meshes) {
       const source = mesh.material as THREE.MeshStandardMaterial;
+      if (boots && source.map && !mesh.userData.veil && mesh.name === 'body') source.map = repaintBoots(mesh, source.map, boots);
       const head = mesh.skeleton.bones.findIndex((b) => b.name === 'Head');
       let ink: ReturnType<typeof paintedFace> | undefined;
       if (asset.face && head >= 0 && !mesh.userData.veil) {
@@ -408,6 +583,24 @@ export class Fighter {
       this.aimGoal = local;
     }
     this.aimWant = target ? weight : 0;
+  }
+
+  /** Bend the chest forward from the waist, shared up the spine, easing in and out as the clip changes; the hips and legs keep the clip's pose. */
+  private lean(want: number, passed: number) {
+    this.leanNow += (want - this.leanNow) * (1 - Math.pow(0.88, passed));
+    if (Math.abs(this.leanNow) < 1e-3) return;
+    const inverse = this.root.matrixWorld.clone().invert(), toRoot = new THREE.Matrix4();
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    for (const [name, share] of [['Spine', 0.4], ['Spine1', 0.35], ['Spine2', 0.25]] as const) {
+      const bone = this.bone(name);
+      if (!bone?.parent) continue;
+      bone.parent.updateWorldMatrix(true, false);
+      toRoot.multiplyMatrices(inverse, bone.parent.matrixWorld).decompose(p, q, s);
+      const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q.invert());     // the fighter's own left-right, in the parent's frame
+      this.leaned.push([bone, bone.quaternion.clone()]);
+      bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(side, this.leanNow * share));
+      bone.updateMatrixWorld(true);
+    }
   }
 
   private aim(passed: number, hold = false) {
@@ -495,9 +688,13 @@ export class Fighter {
     this.shown = shown; this.shownAction = this.current;
     // Stay a hair short of the end: the mixer would wrap the last frame back to the first.
     action.time = Math.min(shown / 60, action.getClip().duration - 1e-4);
+    for (const [bone, q] of this.leaned) bone.quaternion.copy(q);   // take last frame's lean off: a held frame would add it again
+    this.leaned = [];
     this.mixer.update(0);
+    if (this.leanBy) this.lean(clip === 'idle' || clip.startsWith('idle~') ? this.leanBy : 0, moved ? passed + this.held : 0);
     if (moved) { this.aim(passed + this.held); this.held = 0; } else { this.aim(0, true); this.held += passed; }
     this.stepMoved = moved;
+    if (moved) for (const d of this.dents) d.update();
   }
 
   /** Light up for a moment: hit flashes and power-ups. */
@@ -536,6 +733,7 @@ export class Fighter {
       for (; dt > 1 / 60 + 1e-6; dt -= 1 / 60) this.springs.update(1 / 60, /S|super|win|taunt/.test(this.clip));
     }
     this.springs.update(dt, /S|super|win|taunt/.test(this.clip));
+    for (const d of this.dents) d.update();
   }
 
   /** Expression weights written for this clip at the current frame. */

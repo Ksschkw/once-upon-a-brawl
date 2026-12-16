@@ -240,7 +240,7 @@ function startMatch() {
 
 function startRound() {
   screen = 'fight';
-  arena.setup([picks[0], picks[1]], false, INTRO);
+  arena.setup([picks[0], picks[1]], false, INTRO, round === 1 && wins[0] + wins[1] === 0);
   arena.encore = round > 1;
   arena.game.f.forEach((p, i) => (p.meter = meter[i]));
   hud.setup(arena.picks, faces);
@@ -258,7 +258,7 @@ function fightFrame() {
   hud.tick(g);
   if (round === 1) {                                 // they size each other up while the camera opens on them
     if (arena.intro === INTRO - 14) banter.say(0);
-    else if (arena.intro === INTRO - 74) banter.say(1);
+    else if (arena.spoken === 2 && !banter.said(1)) banter.say(1);   // the second balloon comes with the second voice
     else if (arena.intro <= 6) banter.end();
   }
   const live = arena.intro === 0 && g.over === 0;
@@ -343,12 +343,18 @@ const PAUSE: [string, () => void][] = [['Keep reading', () => unpause()], ['Choo
 function pause() {
   pauseChoice = 0;
   const moves = ROSTER[picks[0]].moves;
+  const caps = (command: string) => command.replace(/\s*\((\d) bars\)/, ' <small>$1 bars</small>').replace(/forward/g, '<kbd>→</kbd>').replace(/back/g, '<kbd>←</kbd>')
+    .replace(/down/g, '<kbd>S</kbd>').replace(/\bL\b/g, '<kbd>L</kbd>').replace(/\bK\b/g, '<kbd>K</kbd>').replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>');
   const list = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'super', 'ultra'].filter((id) => moves[id])
-    .map((id) => `<b>${moves[id].name}</b> ${COMMANDS[id]}`).join(' · ');
+    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(COMMANDS[id])}</span></li>`).join('');
+  const keys: [string, string][] = [['<kbd>A</kbd><kbd>D</kbd>', 'Walk; tap twice to dash'], ['<kbd>W</kbd>', 'Jump'], ['<kbd>S</kbd>', 'Crouch'], ['<kbd>J</kbd>', 'Light'],
+    ['<kbd>K</kbd>', 'Heavy'], ['<kbd>L</kbd>', 'Special'], ['<kbd>U</kbd>', 'Throw'], ['<kbd>Esc</kbd>', 'Back to the fight']];
   paused = document.createElement('div');
   paused.className = 'screen pause';
-  paused.innerHTML = `<div class="sheet"><h1>A bookmark</h1>${PAUSE.map(([label]) => `<button class="tab">${label}</button>`).join('')}
-    <p>A D walk · W jump · S crouch · J light · K heavy · L special · U throw<br>${ROSTER[picks[0]].name}: ${list}</p></div>`;
+  paused.innerHTML = `<div class="sheet">
+    <div class="menu"><h1>A bookmark</h1>${PAUSE.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div>
+    <section class="keys"><h2>Controls</h2><dl>${keys.map(([k, what]) => `<dt>${k}</dt><dd>${what}</dd>`).join('')}</dl></section>
+    <section class="moves" style="--aura:${AURA[picks[0]]}"><h2>${ROSTER[picks[0]].name}</h2><ol>${list}</ol></section></div>`;
   document.body.append(paused);
   paused.querySelectorAll('button').forEach((b, i) => {
     b.onmouseenter = () => choosePause(i);

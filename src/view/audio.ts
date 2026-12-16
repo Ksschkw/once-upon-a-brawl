@@ -389,6 +389,9 @@ export function playAnnouncer(idOrContext?: string, cooldownMs = 12000): boolean
 }
 
 const activeVoice = new Map<string, AudioBufferSourceNode>();
+const waitingVoice = new Set<string>();   // asked for, still loading
+/** Whether this fighter is talking, or about to: their line is loading or still playing. */
+export const speaking = (char: string) => waitingVoice.has(char) || activeVoice.has(char);
 const lastVoiceAt = new Map<string, number>();
 const lastPitch = new Map<string, number>();
 const lastClip = new Map<string, string>();
@@ -402,6 +405,7 @@ export function playVoiceFile(path: string, charKey = 'preview', playbackRate = 
   const audioCtx = ensureCtx();
   if (!audioCtx || !voiceBus) return false;
   const playBuf = (buf: AudioBuffer | null) => {
+    waitingVoice.delete(charKey);
     if (!buf || !ctx || !voiceBus) return;
     try { activeVoice.get(charKey)?.stop(); } catch { /* ignore */ }
     const src = ctx.createBufferSource();
@@ -420,7 +424,8 @@ export function playVoiceFile(path: string, charKey = 'preview', playbackRate = 
   };
   const cached = buffers.get(path);
   if (cached) { playBuf(cached); return true; }
-  void loadBuffer(path).then(playBuf);
+  waitingVoice.add(charKey);
+  void loadBuffer(path).then(playBuf, () => waitingVoice.delete(charKey));
   return true;
 }
 
@@ -481,7 +486,7 @@ export function playDeathAudio(char: string): boolean {
     ?? VOICE_CLIPS.find((v) => v.char === char && v.slot === 'grunt');
   if (!entry) return false;
   lastVoiceAt.set(char, performance.now());
-  return playVoiceFile(entry.path, char, 0.82);
+  return playVoiceFile(entry.path, char);   // at the voice's own pitch: slowed down it sounded like someone else
 }
 
 // ---------- Music player with smooth fade-in / fade-out ----------
