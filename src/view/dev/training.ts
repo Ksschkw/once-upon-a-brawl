@@ -10,6 +10,7 @@ import { Cpu } from '../cpu';
 import { Hud } from '../hud';
 import { endFrame, read } from '../keys';
 import { STAGES, StageId } from '../stages';
+import { look, LOOKS, setLook } from '../looks';
 import { Tutorial } from '../tutorial';
 
 const query = new URLSearchParams(location.search);
@@ -86,6 +87,10 @@ button(() => 'Move list (H)', () => options.help, () => (options.help = !options
 button(() => `Goldilocks: ${goldSet === 'goldilocks' ? 'my' : 'Mixamo'} moves ⇄`, () => false, () => {
   query.set('gold', goldSet === 'goldilocks' ? 'mixamo' : 'mine');
   location.search = query.toString();
+});
+button(() => `Fighter look: ${look('fighters')} ⇄`, () => false, () => {
+  setLook('fighters', after(Object.keys(LOOKS.fighters.options), look('fighters') as string));
+  location.reload();                       // the fighters are drawn with the look they were built in
 });
 const home = add('a', 'home', 'tab home', '← desk');
 home.href = page('dev/');

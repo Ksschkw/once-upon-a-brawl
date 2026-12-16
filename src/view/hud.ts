@@ -3,6 +3,8 @@ import './ui.css';
 import { art, ready } from './paint';
 import { Game, MAX_HP, MAX_TIME } from '../sim/game';
 import { CharId, ROSTER } from '../sim/moves';
+import { face } from './fonts';
+import { namePlate } from './plate';
 
 export const AURA: Record<CharId, string> = { goldilocks: '#ffb524', snowwhite: '#49c6f2', pan: '#4fe06a', redhood: '#e8323c', star: '#8f7bff' };
 
@@ -51,7 +53,13 @@ export class Hud {
   setup(picks: [CharId, CharId], faces: Partial<Record<CharId, string>>) {
     picks.forEach((id, i) => {
       const s = this.el.querySelector<HTMLElement>(`.side.p${i + 1}`)!;
-      s.querySelector('b')!.textContent = ROSTER[id].name;
+      const plate = s.querySelector<HTMLElement>('.plate')!, paint = () => {
+        const c = namePlate(ROSTER[id].name, AURA[id]);
+        c.setAttribute('aria-label', ROSTER[id].name);
+        plate.replaceChildren(c);
+      };
+      paint();
+      document.fonts?.load(`40px ${face('hud')}`).then(paint, () => undefined);   // again once its letters are in
       s.querySelector('img')!.src = faces[id] ?? '';
       s.style.setProperty('--aura', AURA[id]);
       this.sides[i].plot.style.setProperty('--aura', AURA[id]);

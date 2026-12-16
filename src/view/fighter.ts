@@ -41,24 +41,69 @@ const gradient = (() => {
   return t;
 })();
 
+/**
+ * How the fighters are drawn, from the "Fighter look": `inked` gives bold ink and comic shading (a hard-edged
+ * shadow with halftone dots in it), `stepped` holds each pose for STEP frames like hand-drawn sprites instead of
+ * flowing through every frame. Only the drawing changes; the fight underneath runs the same.
+ */
+const STEP = 3;
+const lookNow = () => { const s = look('fighters'); return { inked: s === 'inked' || s === 'both', stepped: s === 'sprite' || s === 'both' }; };
+let style = lookNow();
+if (typeof window !== 'undefined') window.addEventListener('looks', () => { style = lookNow(); inkBold.value = style.inked ? 2.6 : 1; });
+const inkBold = { value: style.inked ? 2.6 : 1 };
+/** The comic shading's two flat tones: lit, and one hard step down into a deep shadow that reaches well round. */
+const comicGradient = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([92, 92, 92, 92, 92, 255, 255, 255]), 8, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+})();
+
+/** Comic shading over whatever the material already does: halftone dots printed into the shadow side. */
+function comic(material: THREE.Material) {
+  const before = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey.bind(material);
+  material.userData.comic = true;
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `{
+  #if NUM_DIR_LIGHTS > 0
+  float facing_ = dot(normalize(normal), directionalLights[0].direction);
+  #else
+  float facing_ = 1.0;
+  #endif
+  float dark_ = 1.0 - smoothstep(0.21, 0.29, facing_);
+  vec2 cell_ = mat2(0.7071, -0.7071, 0.7071, 0.7071) * gl_FragCoord.xy / 5.0;
+  float dot_ = 1.0 - smoothstep(0.31, 0.37, length(fract(cell_) - 0.5));
+  // a brush contour where the surface turns away from us, as an inker would draw round the forms inside the outline
+  float turn_ = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+  float line_ = smoothstep(0.74, 0.8, turn_);
+  outgoingLight *= (1.0 - 0.45 * dark_ * dot_) * (1.0 - 0.85 * line_);
+}
+#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => key() + '-comic';
+}
+
 /** Ink line: the back faces again, pushed outwards on screen by a constant number of pixels. */
 export const outlineUniforms = { uWidth: { value: 0.0035 }, uAspect: { value: 1 } };
 
 /** `painted`: the head's uniforms; no ink is drawn across a painted mouth or eyes, where creases would catch it. */
 function outlineMaterial(painted?: Record<string, THREE.IUniform>) {
   const m = new THREE.MeshBasicMaterial({ color: 0x2a140d, side: THREE.BackSide });
+  m.userData.bold = inkBold;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, outlineUniforms, painted ?? {});
+    Object.assign(shader.uniforms, outlineUniforms, { uBold: inkBold }, painted ?? {});
     const hide = painted
       ? `vec3 f = (uFaceMatrix * vec4(position, 1.0)).xyz;
       if (f.z > 0.055 && ((all(greaterThan(f.xy, uMouthRect.xy)) && all(lessThan(f.xy, uMouthRect.zw)))
         || (all(greaterThan(f.xy, uEyesRect.xy)) && all(lessThan(f.xy, uEyesRect.zw))))) gl_Position.z += 0.004 * gl_Position.w;`
       : '';
-    shader.vertexShader = (painted ? 'uniform mat4 uFaceMatrix;\nuniform vec4 uEyesRect, uMouthRect;\n' : '') + 'uniform float uWidth;\nuniform float uAspect;\n' + shader.vertexShader.replace(
+    shader.vertexShader = (painted ? 'uniform mat4 uFaceMatrix;\nuniform vec4 uEyesRect, uMouthRect;\n' : '') + 'uniform float uWidth;\nuniform float uAspect;\nuniform float uBold;\n' + shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
       vec2 inkDir = -transformedNormal.xy;
-      gl_Position.xy += normalize(inkDir + 1e-5) * vec2(1.0 / uAspect, 1.0) * uWidth * min(gl_Position.w, 4.0);
+      gl_Position.xy += normalize(inkDir + 1e-5) * vec2(1.0 / uAspect, 1.0) * uWidth * uBold * min(gl_Position.w, 4.0);
       ${hide}`,
     );
   };
@@ -145,84 +190,106 @@ function faceFrame(mesh: THREE.SkinnedMesh) {
 }
 
 /**
- * A scarf pulled up over the nose, mouth and chin: the skin there copied, stood off it a little and worn with the
- * colour of the scarf round the neck. It is skinned to the same bones, so it rides every turn of the head.
+ * A scarf pulled up over the nose, mouth and chin: a plain sheet of cloth laid round the lower face, wrapped about an
+ * upright line through the head. It stands off the skin everywhere and is drawn tight, so it bridges the nose and
+ * lips without taking their shape, and is worn in the colour of the scarf round the neck. It is skinned like the skin
+ * it covers, so it rides every turn of the head.
  */
 function veiling(mesh: THREE.SkinnedMesh, veil: Veil) {
   const toFace = faceFrame(mesh), g = mesh.geometry;
-  const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), uv = g.getAttribute('uv');
-  if (!toFace || !nor || !uv || !g.getAttribute('skinIndex')) return null;
-  const fromFace = toFace.clone().invert(), turn = new THREE.Matrix3().setFromMatrix4(toFace);
-  const f = new THREE.Vector3(), n = new THREE.Vector3();
-  const at = (i: number) => f.fromBufferAttribute(pos, i).applyMatrix4(toFace);
-  const under = (i: number) => {
-    const p = at(i);
-    return p.z > -0.02 && Math.abs(p.x) < veil.side && p.y > veil.bottom && p.y < veil.top + veil.rise * Math.abs(p.x);
-  };
-  const index = g.index, tris = index ? index.count / 3 : pos.count / 3, kept: number[] = [];
-  for (let t = 0; t < tris; t++) {
-    const ids = [0, 1, 2].map((k) => (index ? index.getX(t * 3 + k) : t * 3 + k));
-    if (ids.every(under)) kept.push(...ids);
+  const pos = g.getAttribute('position'), skinIndex = g.getAttribute('skinIndex'), skinWeight = g.getAttribute('skinWeight');
+  if (!toFace || !skinIndex || !skinWeight) return null;
+  const fromFace = toFace.clone().invert();
+  const middle = -0.01, top = (x: number) => veil.top + veil.rise * Math.abs(x);
+  // the skin round the lower face, as angle round the upright line, height and distance out from it
+  // only the head's own skin holds the cloth out: the scarf bundled round the neck is left to swallow its lower edge
+  const headBones = new Set<number>();
+  const headBone = mesh.skeleton.bones.find((b) => b.name === 'Head');
+  headBone?.traverse((b) => headBones.add(mesh.skeleton.bones.indexOf(b as THREE.Bone)));
+  const onHead = (v: number) => { let t = 0; for (let k = 0; k < 4; k++) if (headBones.has(skinIndex.getComponent(v, k))) t += skinWeight.getComponent(v, k); return t; };
+  const skin: { a: number; y: number; r: number; v: number; held: boolean }[] = [];
+  const f = new THREE.Vector3();
+  for (let v = 0; v < pos.count; v++) {
+    f.fromBufferAttribute(pos, v).applyMatrix4(toFace);
+    if (f.z < -0.03 || Math.abs(f.x) > veil.side + 0.015 || f.y < veil.bottom - 0.015 || f.y > top(f.x) + 0.015) continue;
+    skin.push({ a: Math.atan2(f.x, f.z - middle), y: f.y, r: Math.hypot(f.x, f.z - middle), v, held: onHead(v) > 0.5 });
   }
-  if (!kept.length) return null;
-  const used = [...new Set(kept)], remap = new Map(used.map((v, i) => [v, i]));
-  // work in the head's frame on welded points (the model splits them along its seams)
-  const weld = new Map<string, number>(), point: THREE.Vector3[] = [], skin: THREE.Vector3[] = [], up: THREE.Vector3[] = [];
-  const of = used.map((v) => {
-    const p = at(v).clone(), key = p.toArray().map((x) => Math.round(x * 1e5)).join();
-    let w = weld.get(key);
-    if (w === undefined) {
-      weld.set(key, (w = point.length));
-      n.fromBufferAttribute(nor, v).applyMatrix3(turn).normalize();
-      skin.push(p.clone()); up.push(n.clone()); point.push(p.addScaledVector(n, veil.off));
+  if (skin.length < 30) return null;
+  const sorted = skin.filter((s) => s.held).map((s) => s.r).sort((x, y) => x - y), radius = sorted[sorted.length >> 1];
+  const reach = Math.min(Math.asin(Math.min(1, veil.side / radius)), Math.max(...skin.filter((s) => s.held).map((s) => Math.abs(s.a))));
+  const cols = 41, rows = 29, near = 0.011;
+  const angle = (c: number) => -reach + (2 * reach * c) / (cols - 1);
+  const height = (c: number, w: number) => { const x = radius * Math.sin(angle(c)); return veil.bottom + (top(x) - veil.bottom) * (w / (rows - 1)); };
+  // how far out the skin stands under each point of the sheet: the furthest of anything near it
+  const floor: number[] = [], nearest: number[] = [];
+  for (let w = 0; w < rows; w++) for (let c = 0; c < cols; c++) {
+    const a = angle(c), y = height(c, w);
+    let most = NaN, best = Infinity, who = -1;
+    for (const s of skin) {
+      const da = (s.a - a) * radius, dy = s.y - y, d = da * da + dy * dy;
+      if (s.held && d < near * near && !(s.r <= most)) most = s.r;
+      if (d < best) { best = d; who = s.v; }
     }
-    return w;
+    floor.push(most); nearest.push(who);
+  }
+  for (let pass = 0; pass < 60 && floor.some(Number.isNaN); pass++) floor.forEach((r, i) => {
+    if (!Number.isNaN(r)) return;
+    const c = i % cols, w = (i / cols) | 0, ring = [[c - 1, w], [c + 1, w], [c, w - 1], [c, w + 1]]
+      .filter(([x, y]) => x >= 0 && x < cols && y >= 0 && y < rows).map(([x, y]) => floor[y * cols + x]).filter((v) => !Number.isNaN(v));
+    if (ring.length) floor[i] = ring.reduce((x, y) => x + y) / ring.length;
   });
-  const near: Set<number>[] = point.map(() => new Set()), edges = new Map<string, number>();
-  for (let t = 0; t < kept.length; t += 3) for (let k = 0; k < 3; k++) {
-    const a = of[remap.get(kept[t + k])!], b = of[remap.get(kept[t + (k + 1) % 3])!];
-    near[a].add(b); near[b].add(a);
-    const e = a < b ? a + ':' + b : b + ':' + a;
-    edges.set(e, (edges.get(e) ?? 0) + 1);
-  }
-  const rim = new Set<number>();
-  for (const [e, c] of edges) if (c === 1) e.split(':').forEach((x) => rim.add(+x));
-  // a clean hem along the top, then cloth drawn tight: smoothed, but never sunk nearer the skin than it stands off
-  const top = (x: number) => veil.top + veil.rise * Math.abs(x);
-  for (const i of rim) if (point[i].y > top(point[i].x) - 0.014) point[i].y = top(point[i].x);
-  const sum = new THREE.Vector3();
-  for (let pass = 0; pass < 40; pass++) {
-    const next = point.map((p, i) => {
-      if (rim.has(i) || !near[i].size) return p;
-      sum.set(0, 0, 0);
-      near[i].forEach((j) => sum.add(point[j]));
-      return p.clone().lerp(sum.divideScalar(near[i].size), 0.6);
-    });
-    next.forEach((p, i) => {
-      const away = p.clone().sub(skin[i]).dot(up[i]);
-      if (away < veil.off) p.addScaledVector(up[i], veil.off - away);
-      point[i] = p;
-    });
-  }
-  const out = new THREE.BufferGeometry();
-  const position = new Float32Array(used.length * 3), normal = new Float32Array(used.length * 3), uvs = new Float32Array(used.length * 2);
-  used.forEach((v, i) => {
-    point[of[i]].clone().applyMatrix4(fromFace).toArray(position, i * 3);
-    n.fromBufferAttribute(nor, v).toArray(normal, i * 3);
-    uvs[i * 2] = uv.getX(v); uvs[i * 2 + 1] = uv.getY(v);
+  // drawn tight: held at its edges where it meets the skin, smoothed over and over between them, but never let
+  // nearer the skin than it stands off
+  let out = floor.map((r) => r + veil.off);
+  for (let pass = 0; pass < 400; pass++) out = out.map((r, i) => {
+    const c = i % cols, w = (i / cols) | 0;
+    if (c === 0 || c === cols - 1 || w === 0) return r;
+    const ring = [[c - 1, w], [c + 1, w], [c, w - 1], [c, w + 1]].filter(([x, y]) => x >= 0 && x < cols && y >= 0 && y < rows);
+    const mean = ring.reduce((t, [x, y]) => t + out[y * cols + x], 0) / ring.length;
+    return Math.max(floor[i] + veil.off, r + 0.6 * (mean - r));
   });
-  out.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  for (const name of ['skinIndex', 'skinWeight']) {
-    const a = g.getAttribute(name) as THREE.BufferAttribute, arr = new Float32Array(used.length * 4);
-    used.forEach((v, i) => { for (let k = 0; k < 4; k++) arr[i * 4 + k] = a.getComponent(v, k); });   // read as plain numbers
-    out.setAttribute(name, new THREE.BufferAttribute(arr, 4));
+  const count = rows * cols, position = new Float32Array(count * 3), index: number[] = [];
+  const index4 = new Float32Array(count * 4), weight4 = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const c = i % cols, w = (i / cols) | 0, a = angle(c);
+    f.set(out[i] * Math.sin(a), height(c, w), middle + out[i] * Math.cos(a)).applyMatrix4(fromFace).toArray(position, i * 3);
+    for (let k = 0; k < 4; k++) { index4[i * 4 + k] = skinIndex.getComponent(nearest[i], k); weight4[i * 4 + k] = skinWeight.getComponent(nearest[i], k); }
   }
-  out.setIndex(kept.map((v) => remap.get(v)!));
-  const cloth = new THREE.SkinnedMesh(out, mesh.material);
+  for (let w = 0; w + 1 < rows; w++) for (let c = 0; c + 1 < cols; c++) {
+    const p = w * cols + c;
+    index.push(p, p + 1, p + cols, p + 1, p + cols + 1, p + cols);
+  }
+  const sheet = new THREE.BufferGeometry();
+  sheet.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  sheet.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  sheet.setAttribute('skinIndex', new THREE.BufferAttribute(index4, 4));
+  sheet.setAttribute('skinWeight', new THREE.BufferAttribute(weight4, 4));
+  const shade = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const c = i % cols, w = (i / cols) | 0;
+    const hem = w === rows - 1 ? 0.18 : w === rows - 2 ? 0.75 : 1;
+    const edge = c === 0 || c === cols - 1 ? 0.55 : 1;
+    const low = 0.82 + 0.18 * Math.min(1, w / (rows * 0.4));
+    shade.fill(hem * edge * low, i * 3, i * 3 + 3);
+  }
+  sheet.setAttribute('color', new THREE.BufferAttribute(shade, 3));
+  sheet.setIndex(index);
+  sheet.computeVertexNormals();
+  // face the normals out from the head, whichever way round the model's frame turns the triangles
+  const mid = (rows >> 1) * cols + (cols >> 1), outward = new THREE.Vector3(0, 0, 1).transformDirection(fromFace);
+  if (new THREE.Vector3().fromBufferAttribute(sheet.getAttribute('normal'), mid).dot(outward) < 0) {
+    for (let t = 0; t < index.length; t += 3) [index[t + 1], index[t + 2]] = [index[t + 2], index[t + 1]];
+    sheet.setIndex(index);
+    sheet.computeVertexNormals();
+  }
+  const cloth = new THREE.SkinnedMesh(sheet, mesh.material);
   cloth.name = mesh.name + '-veil';
   cloth.userData.veil = true;
+  // ink only round its upper part: lower down it turns in under the scarf round the neck, and its inside would
+  // show through as smudges
+  const inked = sheet.clone();
+  inked.setIndex(index.slice((rows >> 1) * (cols - 1) * 6));
+  cloth.userData.inkGeometry = inked;
   cloth.position.copy(mesh.position); cloth.quaternion.copy(mesh.quaternion); cloth.scale.copy(mesh.scale);
   cloth.bind(mesh.skeleton, mesh.bindMatrix);
   return cloth;
@@ -248,6 +315,11 @@ export class Fighter {
   private previous?: THREE.AnimationAction;
   private mixed = 0;
   private mixFrames = 0;
+  private shown = -1;          // the frame on show, held on sprite-like steps
+  private held = 0;            // sim frames gone by while it was held
+  private heldTime = 0;        // and seconds, for the loose parts
+  private shownAction?: THREE.AnimationAction;
+  private stepMoved = true;
   private drawn: ReturnType<typeof paintedFace>[] = [];
   private keep: string[] | null = null;       // which shape keys a painted face still lets through
   private span?: { bone: THREE.Object3D; ends: [THREE.Vector3, THREE.Vector3] };
@@ -291,10 +363,10 @@ export class Fighter {
         ink.show({});
       }
       const cloth = mesh.userData.veil ? new THREE.Color(veil!.colour).multiply(new THREE.Color(tint)) : null;
-      const toon = new THREE.MeshToonMaterial({ map: cloth ? null : source.map, gradientMap: gradient, color: cloth ?? tint, side: THREE.DoubleSide });
+      const toon = new THREE.MeshToonMaterial({ map: cloth ? null : source.map, gradientMap: style.inked ? comicGradient : gradient, color: cloth ?? tint, side: THREE.DoubleSide, vertexColors: !!cloth, polygonOffset: !!cloth, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
       mesh.material = toon;
       this.toon.push(toon);
-      const plain = new THREE.MeshBasicMaterial({ map: cloth ? null : source.map, color: cloth ?? tint, side: THREE.DoubleSide });
+      const plain = new THREE.MeshBasicMaterial({ map: cloth ? null : source.map, color: cloth ?? tint, side: THREE.DoubleSide, vertexColors: !!cloth, polygonOffset: !!cloth, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
       if (mesh.name.startsWith('weapon')) {                        // the model has no grain to speak of: wear the painted spoon
         projectAlong(mesh.geometry);
         toon.map = plain.map = textureOf(art('cut/spoon_skin'));
@@ -302,9 +374,10 @@ export class Fighter {
       this.plain.push(plain);
       if (ink) { patchFace(toon, ink.uniforms); patchFace(plain, ink.uniforms); }
       if (look('faces') === 'clean') cleanSkin(toon);
+      if (style.inked) comic(toon);
       mesh.frustumCulled = false;
 
-      const line = new THREE.SkinnedMesh(mesh.geometry, outlineMaterial(ink?.uniforms));
+      const line = new THREE.SkinnedMesh(mesh.userData.inkGeometry ?? mesh.geometry, outlineMaterial(ink?.uniforms));
       line.bind(mesh.skeleton, mesh.bindMatrix);
       line.position.copy(mesh.position);
       line.quaternion.copy(mesh.quaternion);
@@ -337,12 +410,13 @@ export class Fighter {
     this.aimWant = target ? weight : 0;
   }
 
-  private aim(passed: number) {
-    const step = 1 - Math.pow(0.86, Math.max(1, passed));
+  private aim(passed: number, hold = false) {
+    const frames = hold ? 0 : Math.max(1, passed);          // held on a sprite-like step: the look holds too
+    const step = 1 - Math.pow(0.86, frames);
     this.aimNow += (this.aimWant - this.aimNow) * step;
     const head = this.bone('Head');
     if (!this.aimGoal || this.aimNow < 0.01 || !head) return;
-    this.aimAt.lerp(this.aimGoal, 1 - Math.pow(0.8, Math.max(1, passed)));
+    this.aimAt.lerp(this.aimGoal, 1 - Math.pow(0.8, frames));
     const toRoot = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), parent = new THREE.Quaternion(), s = new THREE.Vector3();
     const inverse = this.root.matrixWorld.clone().invert();
     const facingNow = () => {
@@ -385,6 +459,7 @@ export class Fighter {
    * many frames from the pose before it; `passed` is how many sim frames went by since the last call.
    */
   pose(clip: string, frame: number, passed = 0, blend = 0) {
+    if (style.stepped) blend = 0;                 // drawn poses cut, they never cross-fade
     const info = this.clips[clip];
     const action = this.actions.get(clip);
     if (!info || !action) return;
@@ -413,10 +488,16 @@ export class Fighter {
     action.setEffectiveWeight(weight);
     this.clip = clip;
     this.frame = info.loop ? ((frame % info.frames) + info.frames) % info.frames : Math.max(0, Math.min(frame, info.frames));
+    // Sprite-like: the pose only changes every STEP frames (and with every change of clip); in between it holds,
+    // the head's look and the hair with it
+    const shown = style.stepped ? Math.floor(this.frame / STEP) * STEP : this.frame;
+    const moved = !style.stepped || shown !== this.shown || this.current !== this.shownAction;
+    this.shown = shown; this.shownAction = this.current;
     // Stay a hair short of the end: the mixer would wrap the last frame back to the first.
-    action.time = Math.min(this.frame / 60, action.getClip().duration - 1e-4);
+    action.time = Math.min(shown / 60, action.getClip().duration - 1e-4);
     this.mixer.update(0);
-    this.aim(passed);
+    if (moved) { this.aim(passed + this.held); this.held = 0; } else { this.aim(0, true); this.held += passed; }
+    this.stepMoved = moved;
   }
 
   /** Light up for a moment: hit flashes and power-ups. */
@@ -448,6 +529,12 @@ export class Fighter {
 
   /** Swing hair and other loose parts; call after pose(). Specials and showing off swing more. */
   physics(dt: number) {
+    if (style.stepped) {                          // the loose parts move on the drawn steps too
+      this.heldTime += dt;
+      if (!this.stepMoved) return;
+      dt = this.heldTime; this.heldTime = 0;
+      for (; dt > 1 / 60 + 1e-6; dt -= 1 / 60) this.springs.update(1 / 60, /S|super|win|taunt/.test(this.clip));
+    }
     this.springs.update(dt, /S|super|win|taunt/.test(this.clip));
   }
 

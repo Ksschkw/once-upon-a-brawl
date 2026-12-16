@@ -52,6 +52,15 @@ export const LOOKS = {
       clean: 'Clean: flat shapes with a solid ink edge',
     },
   },
+  fighters: {
+    label: 'Fighter look',
+    options: {
+      original: 'Original: smooth 3D animation with the usual ink and toon shading',
+      inked: 'Inked: bold ink lines and comic shading, a hard shadow edge with halftone dots',
+      sprite: 'Sprite-like: poses step frame by frame like hand-drawn sprites, held on threes',
+      both: 'Both: inked and sprite-like together',
+    },
+  },
   fidgets: {
     label: 'Idle fidgets',
     options: {
