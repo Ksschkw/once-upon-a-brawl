@@ -31,6 +31,13 @@ export const LOOKS = {
       classic: 'Classic: polaroid strip',
     },
   },
+  stages: {
+    label: 'Stages',
+    options: {
+      built: 'Built: 3D sets with ground, trees and moving things, where a stage has one',
+      painted: 'Painted: flat paper layers',
+    },
+  },
   versus: {
     label: 'Versus splash',
     options: {

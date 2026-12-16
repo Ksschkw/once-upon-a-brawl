@@ -19,6 +19,8 @@ import { Ballroom } from './ball/hall';
 import { band } from './ball/band';
 import { stopMusic } from './audio';
 import { cut, textureOf } from './paint';
+import { builtSet } from './sets';
+import type { Scenery } from './sets/kit';
 
 export const HIPS = 0.95, FACING_ANGLE = THREE.MathUtils.degToRad(72);
 export const hexOf = (colour: string) => new THREE.Color(colour).getHex();
@@ -204,8 +206,12 @@ export class Arena {
   ballroom: Ballroom | null = null;
   stage: StageId | 'training' = 'training';
 
+  /** The built set on show, if the stage has one. */
+  private set: Scenery | null = null;
+
   setStage(id: StageId | 'training') {
     if (this.backdrop) this.scene.remove(this.backdrop);
+    this.set = null;
     if (this.stage === 'ball' && id !== 'ball') band.end();
     this.stage = id;
     if (id === 'ball') {
@@ -220,6 +226,10 @@ export class Arena {
       this.backdrop = trainingStage();
       this.scene.background = new THREE.Color(0x2b3346);
       this.scene.fog = new THREE.Fog(0x2b3346, 12, 30);
+    } else if ((this.set = builtSet(id))) {
+      this.backdrop = this.set.group;
+      this.scene.background = this.set.sky;
+      this.scene.fog = this.set.fog ?? null;
     } else {
       const { group, sky } = paintedStage(id);
       this.backdrop = group;
@@ -660,6 +670,7 @@ export class Arena {
     this.drawStep = THREE.MathUtils.clamp((now - (this.lastDraw || now - 16.7)) / 1000, 1 / 240, 1 / 20);
     this.lastDraw = now;
     if (this.stage === 'ball') this.ballroom?.tick(this.drawStep);
+    this.set?.tick(this.drawStep);
     if (!this.drawn) for (const s of this.sides) s.to.copy(s.holder.position);
     this.drawn = true;
     const smooth = !this.shot && !this.director.running;

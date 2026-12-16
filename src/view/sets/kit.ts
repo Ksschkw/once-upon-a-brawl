@@ -1,0 +1,186 @@
+// The set builder's kit: what every built stage shares. Toon paint, ink outlines like the fighters wear,
+// canvas textures, soft glows, ground that stays flat where they fight, and a seeded dice so a set looks
+// the same every visit.
+import * as THREE from 'three';
+
+/** A built stage: its pieces, what's behind it, and what moves each drawn frame. */
+export interface Scenery {
+  group: THREE.Group;
+  sky: THREE.Color | THREE.Texture;
+  fog?: THREE.Fog | null;
+  tick(dt: number): void;
+  reset?(): void;
+}
+
+export const INK = 0x1d0f14;
+
+let ramp: THREE.DataTexture | null = null;
+/** Three-step toon paint, the same steps the fighters use. */
+export function toon(color: THREE.ColorRepresentation, extra: THREE.MeshToonMaterialParameters = {}) {
+  if (!ramp) {
+    ramp = new THREE.DataTexture(new Uint8Array([120, 200, 255]), 3, 1, THREE.RedFormat);
+    ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
+    ramp.needsUpdate = true;
+  }
+  return new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...extra });
+}
+
+/** An ink line around a mesh: its back faces, pushed out along the normals and painted dark. */
+export function outline<T extends THREE.Mesh>(mesh: T, width = 0.03, color: THREE.ColorRepresentation = INK): T {
+  const mat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uInk = { value: width };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uInk;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(objectNormal) * uInk;');
+  };
+  mat.customProgramCacheKey = () => `ink${width}`;
+  const line = (mesh as unknown as THREE.InstancedMesh).isInstancedMesh
+    ? new THREE.InstancedMesh(mesh.geometry, mat, (mesh as unknown as THREE.InstancedMesh).count)
+    : new THREE.Mesh(mesh.geometry, mat);
+  if ((line as THREE.InstancedMesh).isInstancedMesh) (line as THREE.InstancedMesh).instanceMatrix = (mesh as unknown as THREE.InstancedMesh).instanceMatrix;
+  line.position.copy(mesh.position);
+  line.quaternion.copy(mesh.quaternion);
+  line.scale.copy(mesh.scale);
+  line.frustumCulled = mesh.frustumCulled;
+  return line as unknown as T;
+}
+
+/** A mesh with its ink line, together in one group. */
+export function inked(geo: THREE.BufferGeometry, mat: THREE.Material, width = 0.03) {
+  const g = new THREE.Group(), m = new THREE.Mesh(geo, mat);
+  g.add(m, outline(m, width));
+  return g;
+}
+
+export function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+export const glowTex = canvas(128, 128, (g) => {
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.25, 'rgba(255,240,210,0.55)');
+  r.addColorStop(1, 'rgba(255,220,170,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+});
+
+/** A soft additive glow, for flames, lamps, eyes and moons. */
+export function glow(color: THREE.ColorRepresentation, size: number, opacity = 1) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
+  s.scale.setScalar(size);
+  return s;
+}
+
+/** Steady pseudo-randomness. */
+export function dice(seed: number) {
+  return (lo = 0, hi = 1) => {
+    seed = (seed * 16807) % 2147483647;
+    return lo + (seed / 2147483647) * (hi - lo);
+  };
+}
+
+/** Smooth value noise in two dimensions, for hills and dunes. */
+export function noise2(seed = 1) {
+  const r = dice(seed * 7919 + 13), table = Array.from({ length: 256 }, () => r());
+  const at = (x: number, y: number) => table[((x * 57 + y * 131) & 255 + 256) % 256] ?? table[0];
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  return (x: number, y: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = smooth(x - xi), yf = smooth(y - yi);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
+  };
+}
+
+/** A sky as a tall gradient, with an optional moon or sun drawn in. */
+export function skyTexture(stops: string[], body?: { x: number; y: number; r: number; color: string; halo: string }) {
+  return canvas(1024, 1024, (g) => {
+    const fill = g.createLinearGradient(0, 0, 0, 1024);
+    stops.forEach((c, i) => fill.addColorStop(i / (stops.length - 1), c));
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 1024, 1024);
+    if (!body) return;
+    const halo = g.createRadialGradient(body.x, body.y, body.r * 0.5, body.x, body.y, body.r * 4);
+    halo.addColorStop(0, body.halo);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = halo;
+    g.fillRect(0, 0, 1024, 1024);
+    g.fillStyle = body.color;
+    g.beginPath();
+    g.arc(body.x, body.y, body.r, 0, Math.PI * 2);
+    g.fill();
+  });
+}
+
+/**
+ * Ground: flat where the fight happens (from `flatFront` forward), rising into `height` behind it.
+ * Coloured per vertex by `paint`, and toon-lit.
+ */
+export function ground(width: number, depth: number, centreZ: number, height: (x: number, z: number) => number, paint: (x: number, z: number, h: number) => THREE.Color, flatFront = -2.6) {
+  const geo = new THREE.PlaneGeometry(width, depth, Math.round(width * 2), Math.round(depth * 2)).rotateX(-Math.PI / 2).translate(0, 0, centreZ);
+  const p = geo.getAttribute('position'), colours: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    const rise = THREE.MathUtils.smoothstep(flatFront - z, 0, 6);
+    const h = height(x, z) * rise;
+    p.setY(i, h);
+    const c = paint(x, z, h);
+    colours.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true }));
+}
+
+/** Puts `count` copies of a shape about with a placing function, into one instanced mesh. */
+export function scatter(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, place: (i: number, m: THREE.Matrix4) => THREE.Color | void) {
+  const mesh = new THREE.InstancedMesh(geo, mat, count), m = new THREE.Matrix4();
+  for (let i = 0; i < count; i++) {
+    m.identity();
+    const c = place(i, m);
+    mesh.setMatrixAt(i, m);
+    if (c) mesh.setColorAt(i, c);
+  }
+  return mesh;
+}
+
+/** Drifting motes of light (fireflies, embers, dust), as additive points. */
+export class Motes {
+  readonly points: THREE.Points;
+  private base: Float32Array;
+  private seeds: Float32Array;
+  constructor(count: number, box: [number, number, number, number, number, number], color: THREE.ColorRepresentation, size = 0.12, seed = 3) {
+    const r = dice(seed), pos = new Float32Array(count * 3);
+    this.seeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = r(box[0], box[1]);
+      pos[i * 3 + 1] = r(box[2], box[3]);
+      pos[i * 3 + 2] = r(box[4], box[5]);
+      this.seeds[i] = r(0, 100);
+    }
+    this.base = pos.slice();
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ map: glowTex, color, size, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+    this.points.frustumCulled = false;
+  }
+  /** Wanders each mote around its home; `fall` drops them and loops them to the top. */
+  tick(t: number, wander = 0.4, fall = 0, top = 6) {
+    const p = this.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < this.seeds.length; i++) {
+      const s = this.seeds[i];
+      let y = this.base[i * 3 + 1] + Math.sin(t * 0.7 + s) * wander;
+      if (fall) y = top - ((top - this.base[i * 3 + 1] + t * fall * (0.6 + (s % 1))) % top);
+      p.setXYZ(i, this.base[i * 3] + Math.sin(t * 0.5 + s * 1.3) * wander + (fall ? Math.sin(t + s) * 0.5 : 0), y, this.base[i * 3 + 2] + Math.cos(t * 0.6 + s) * wander * 0.5);
+    }
+    p.needsUpdate = true;
+  }
+}
