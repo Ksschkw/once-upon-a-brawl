@@ -2,7 +2,7 @@
 // embers in the air and eyes between the trunks. The fighting ground in front stays flat and clear.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Motes, canvas, dice, glow, ground, noise2, outline, scatter, skyTexture, toon, type Scenery } from './kit';
+import { Motes, canvas, dice, glow, ground, groundDetail, noise2, outline, scatter, skyTexture, toon, type Scenery } from './kit';
 
 const BARK = 0x2a1016, FAR_BARK = 0x3a1018, LEAVES = ['#8d2f24', '#a3502a', '#5a3b2a', '#6e1f20', '#c0652f', '#7a1c1c'];
 const FOG = 0x5a1620;
@@ -162,34 +162,42 @@ export class Wolfwood implements Scenery {
       g.add(c);
     }
 
-    // the ground: flat where they fight, rolling up into the wood, a path winding off to Grandma's
+    // the ground: flat where they fight, low mounds and roots behind, the wood floor climbing away into the haze,
+    // a path winding off to Grandma's. Broad colour comes from the vertices, the grain from a painted sheet.
     const hills = noise2(4), path = (z: number) => Math.sin(z * 0.16) * 2.4 + Math.max(0, -z - 8) * 0.28;
-    const height = (x: number, z: number) => hills(x * 0.18, z * 0.18) * 2.4 + hills(x * 0.6 + 9, z * 0.6) * 0.5 - Math.max(0, 1 - Math.abs(x - path(z)) / 1.4) * 0.6;
-    const soil = new THREE.Color(0x3d2620), dark = new THREE.Color(0x24120f), leafy = new THREE.Color(0x6e2a1e), trail = new THREE.Color(0x6b4a36), c = new THREE.Color();
-    const floor = ground(80, 56, -18, height, (x, z) => {
+    const height = (x: number, z: number) => {
+      const back = THREE.MathUtils.smoothstep(-z, 9, 30);                     // gentle near, rising far back
+      const rut = Math.max(0, 1 - Math.abs(x - path(z)) / 1.4) * 0.35;
+      return hills(x * 0.22, z * 0.22) * (0.7 + back * 2.2) + hills(x * 0.7 + 9, z * 0.7) * 0.25 + back * 2.4 - rut;
+    };
+    const soil = new THREE.Color(0x4a2c24), dark = new THREE.Color(0x2a1512), leafy = new THREE.Color(0x7a2e20), moss = new THREE.Color(0x4a2a22);
+    const trail = new THREE.Color(0x8a6248), trodden = new THREE.Color(0x6a4636), c = new THREE.Color();
+    const floor = ground(80, 56, -18, height, (x, z, h) => {
       const patch = hills(x * 0.9 + 3, z * 0.9 - 5);
-      c.copy(soil).lerp(patch > 0.55 ? leafy : dark, Math.abs(patch - 0.5) * 1.4);
+      c.copy(soil).lerp(patch > 0.55 ? leafy : dark, Math.min(1, Math.abs(patch - 0.5) * 1.8));
+      c.lerp(moss, THREE.MathUtils.smoothstep(h, 0.6, 2.2) * 0.5);           // the high ground is darker, mossier
       const off = Math.abs(x - path(z));
-      if (off < 1.1 && z < -1) c.lerp(trail, 0.75 * (1 - off / 1.1));
+      if (off < 1.1 && z < -1) c.lerp(trail, 0.7 * (1 - off / 1.1));
+      if (z > -2.4 && z < 2.2) c.lerp(trodden, 0.45 * (1 - Math.abs(z + 0.1) / 2.3));   // the fighting ground, worn bare
       return c.clone();
-    });
+    }, -2.6, { map: groundDetail(21, { blotches: 320, scratches: 110, pebbles: 60 }), tile: 4.5 });
     g.add(floor);
     const groundAt = (x: number, z: number) => (z > -2.6 ? 0 : height(x, z) * THREE.MathUtils.smoothstep(-2.6 - z, 0, 6));
 
     // fallen leaves on the ground, thickest where nobody walks
     const r = dice(77), leaf = leafGeometry(), leafPaint = toon(0xffffff, { side: THREE.DoubleSide });
-    g.add(scatter(leaf, leafPaint, 900, (i, m) => {
-      const x = r(-14, 14), z = r(-14, 4.5), y = groundAt(x, z) + 0.004 + i * 0.000004;
+    g.add(scatter(leaf, leafPaint, 1700, (i, m) => {
+      const x = r(-14, 14), z = i < 700 ? r(-3, 4.5) : r(-14, 4.5), y = groundAt(x, z) + 0.004 + i * 0.000004;
       this.e.set(r(-0.15, 0.15), r(0, 6.3), r(-0.15, 0.15));
-      m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e), this.s.setScalar(r(0.8, 1.6)));
+      m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e), this.s.setScalar(r(0.9, 1.9)));
       return new THREE.Color(LEAVES[i % LEAVES.length]).multiplyScalar(r(0.75, 1.1));
     }));
 
     // the trees: three shapes, used many times over, nearest kept off to the sides
     const shapes = [tree(1, 5.5), tree(2, 6.5), tree(3, 4.6)];
     const spots: [number, number, number, number][] = [];                     // x, z, size, turn
-    const near: [number, number][] = [[-6.4, -3.6], [6.9, -4.1], [-8.8, -5.3], [9.2, -6.0], [-4.4, -7.2], [4.9, -8.1]];
-    for (const [x, z] of near) spots.push([x, z, r(0.95, 1.25), r(0, 6.3)]);
+    const near: [number, number, number][] = [[-6.2, -3.4, 1.7], [6.6, -3.8, 1.8], [-9.4, -4.2, 2], [9.8, -5.0, 1.9], [-4.2, -7.4, 1.25], [4.6, -8.3, 1.3], [-12.5, -3.2, 2.2], [13, -3.6, 2.1]];
+    for (const [x, z, size] of near) spots.push([x, z, size, r(0, 6.3)]);
     for (let z = -9.5; z > -34; z -= r(1.4, 2.4)) {
       for (let x = -22 + r(0, 3); x < 22; x += r(2.6, 4.6)) {
         if (Math.abs(x - path(z)) < 1.6) continue;
@@ -228,6 +236,49 @@ export class Wolfwood implements Scenery {
       this.smoke.push(puff);
       g.add(puff);
     }
+
+    // roots crawling out from the big trees across the edge of the clearing, and stones half sunk in the earth
+    const roots: THREE.BufferGeometry[] = [];
+    for (const [x, z, dir] of [[-6.2, -3.4, 1], [6.6, -3.8, -1], [-9.4, -4.2, 1], [9.8, -5.0, -1]] as const) {
+      for (let k = 0; k < 3; k++) {
+        const len = r(1.6, 3), spread = r(-0.9, 0.6), pts: THREE.Vector3[] = [];
+        for (let i = 0; i <= 4; i++) {
+          const t = i / 4, px = x + dir * len * t, pz = z + spread * len * t + Math.sin(t * 5 + k) * 0.25;
+          pts.push(new THREE.Vector3(px, groundAt(px, pz) + 0.09 * (1 - t) + Math.sin(t * Math.PI * 2 + k) * 0.05, pz));
+        }
+        roots.push(limb(pts, 0.17, 0.025, 6, 0.12, 300 + k * 17 + x * 3));
+      }
+    }
+    const rootMesh = new THREE.Mesh(mergeGeometries(roots)!, toon(BARK));
+    rootMesh.geometry.computeVertexNormals();
+    g.add(rootMesh, outline(rootMesh, 0.025));
+    const stone = new THREE.IcosahedronGeometry(0.35, 0);
+    const stones = scatter(stone, toon(0x6e5a56), 26, (i, m) => {
+      const side = i % 2 ? 1 : -1, x = side * r(3.2, 13), z = i < 8 ? r(-3.4, -2.7) : r(-12, -3);
+      this.e.set(r(0, 3), r(0, 6.3), r(0, 3));
+      const size = r(0.4, 1.3);
+      m.compose(this.v.set(x, groundAt(x, z) - 0.06 * size, z), this.q.setFromEuler(this.e), this.s.set(size * r(1, 1.6), size * r(0.45, 0.7), size));
+      return new THREE.Color().setHSL(0.03, 0.22, r(0.26, 0.38));
+    });
+    g.add(stones, outline(stones, 0.03));
+
+    // tufts of dead grass: a few blades bent outward, along the back of the clearing and low along the front edge
+    const blades: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2, lean = 0.35 + (k % 3) * 0.12;
+      blades.push(new THREE.ConeGeometry(0.03, 0.42 - (k % 3) * 0.08, 3).translate(0, 0.2, 0).rotateZ(lean).rotateY(a));
+    }
+    const tuft = mergeGeometries(blades)!;
+    const tufts = scatter(tuft, toon(0xffffff), 140, (i, m) => {
+      let x: number, z: number;
+      if (i < 70) { x = r(-14, 14); z = r(-3.6, -2.6); }
+      else if (i < 100) { x = r(-14, 14); z = r(-12, -3.6); }
+      else { x = (i % 2 ? 1 : -1) * r(1.5, 12); z = r(2.6, 4.6); }
+      const size = z > 2 ? r(0.5, 0.8) : r(0.7, 1.4);
+      m.compose(this.v.set(x, groundAt(x, z), z), this.q.setFromAxisAngle(this.v.clone().set(0, 1, 0).normalize(), r(0, 6.3)), this.s.set(size, size * r(0.8, 1.3), size));
+      return new THREE.Color(['#5a2a1e', '#7a3a22', '#4a1c18', '#8a4a2a'][i % 4]);
+    });
+    g.add(tufts);
 
     // toadstools by the path, red with white spots
     const capGeo = new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1);

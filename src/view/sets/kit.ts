@@ -124,20 +124,75 @@ export function skyTexture(stops: string[], body?: { x: number; y: number; r: nu
  * Ground: flat where the fight happens (from `flatFront` forward), rising into `height` behind it.
  * Coloured per vertex by `paint`, and toon-lit.
  */
-export function ground(width: number, depth: number, centreZ: number, height: (x: number, z: number) => number, paint: (x: number, z: number, h: number) => THREE.Color, flatFront = -2.6) {
+export function ground(width: number, depth: number, centreZ: number, height: (x: number, z: number) => number, paint: (x: number, z: number, h: number) => THREE.Color, flatFront = -2.6, detail?: { map: THREE.Texture; tile: number }) {
   const geo = new THREE.PlaneGeometry(width, depth, Math.round(width * 2), Math.round(depth * 2)).rotateX(-Math.PI / 2).translate(0, 0, centreZ);
-  const p = geo.getAttribute('position'), colours: number[] = [];
+  const p = geo.getAttribute('position'), uv = geo.getAttribute('uv'), colours: number[] = [];
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i);
     const rise = THREE.MathUtils.smoothstep(flatFront - z, 0, 6);
     const h = height(x, z) * rise;
     p.setY(i, h);
+    if (detail) uv.setXY(i, x / detail.tile, -z / detail.tile);           // the detail paint tiles in metres, not stretched
     const c = paint(x, z, h);
     colours.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true }));
+  return new THREE.Mesh(geo, toon(0xffffff, { vertexColors: true, map: detail?.map ?? null }));
+}
+
+/**
+ * A tiling sheet of painted ground detail, near white so the ground's own colours show through: soft
+ * blotches, hatched scratches and pebbles, drawn wrapped so the tiles meet without a seam.
+ */
+export function groundDetail(seed: number, opts: { blotches?: number; scratches?: number; pebbles?: number; ink?: string; size?: number } = {}) {
+  const S = opts.size ?? 1024, r = dice(seed);
+  const tex = canvas(S, S, (g) => {
+    g.fillStyle = '#e4e0dc';
+    g.fillRect(0, 0, S, S);
+    const wrapped = (draw: (ox: number, oy: number) => void) => {
+      for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) draw(ox, oy);
+    };
+    for (let i = 0; i < (opts.blotches ?? 260); i++) {                     // light and dark patches of earth
+      const x = r(0, S), y = r(0, S), rad = r(14, 70), light = r() > 0.42, a = light ? r(0.1, 0.24) : r(0.05, 0.13);
+      const rx = rad * r(0.9, 2), ry = rad * r(0.3, 0.6), turn = r(-0.4, 0.4);
+      wrapped((ox, oy) => {
+        g.fillStyle = light ? `rgba(255,250,244,${a})` : `rgba(70,50,46,${a})`;
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, rx, ry, turn, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+    g.lineCap = 'round';
+    for (let i = 0; i < (opts.scratches ?? 90); i++) {                     // little hatched strokes, as if inked
+      const x = r(0, S), y = r(0, S), len = r(10, 34), turn = r(-0.5, 0.5), lines = 2 + Math.floor(r(0, 3));
+      g.strokeStyle = opts.ink ?? 'rgba(40,22,24,0.55)';
+      g.lineWidth = r(1.2, 2.6);
+      wrapped((ox, oy) => {
+        for (let k = 0; k < lines; k++) {
+          const dx = Math.cos(turn) * len, dy = Math.sin(turn) * len, sx = x + ox + k * 6, sy = y + oy + k * 4;
+          g.beginPath();
+          g.moveTo(sx, sy);
+          g.quadraticCurveTo(sx + dx * 0.5, sy + dy * 0.5 - 3, sx + dx, sy + dy);
+          g.stroke();
+        }
+      });
+    }
+    for (let i = 0; i < (opts.pebbles ?? 70); i++) {                       // pebbles: a pale top and an ink rim
+      const x = r(0, S), y = r(0, S), rad = r(3, 9);
+      wrapped((ox, oy) => {
+        g.fillStyle = 'rgba(255,248,240,0.9)';
+        g.strokeStyle = 'rgba(40,22,24,0.8)';
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, rad, rad * 0.65, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      });
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 
 /** Puts `count` copies of a shape about with a placing function, into one instanced mesh. */
