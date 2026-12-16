@@ -111,4 +111,4 @@ const mineReady = () => Promise.all(MINE.map(async (name) => {
 
 /** Ask for everything the screens and scenes draw with; resolves once it has arrived. */
 export const artReady = () =>
-  Promise.all([mineReady(), ...[...SKIES.map(sky), ...CUTS.map(cut), art('cut/scythe'), art('cut/spoon_skin'), art('stage/wall'), ...EXTRAS.map(art)].map((i) => i.decode().catch(() => {}))]);
+  Promise.all([mineReady(), ...[...SKIES.map(sky), ...CUTS.map(cut), art('cut/scythe'), art('cut/spoon_skin'), ...EXTRAS.map(art)].map((i) => i.decode().catch(() => {}))]);

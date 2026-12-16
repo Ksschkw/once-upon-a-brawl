@@ -127,6 +127,96 @@ export function scuff(g: G, w: number, h: number, seed = 4, strength = 1) {
   g.restore();
 }
 
+/** The wall itself, painted here rather than loaded: old brick under damp plaster, buffed-over tags,
+ *  and dry-brush swipes of dark red left from somebody's last go at it. */
+export function bricks(g: G, w: number, h: number, seed = 5) {
+  const r = dice(seed * 977 + 31);
+  g.save();
+  g.fillStyle = '#1a121c';
+  g.fillRect(0, 0, w, h);
+  // the brick under it all, faint and uneven
+  const bh = h / 15, bw = bh * 2.3;
+  for (let row = 0, y = 0; y < h; row++, y += bh) {
+    for (let x = row % 2 ? -bw / 2 : 0; x < w; x += bw) {
+      const shade = r(-1, 1);
+      g.fillStyle = shade > 0 ? `rgba(70,40,52,${0.18 + shade * 0.22})` : `rgba(0,0,0,${0.1 - shade * 0.2})`;
+      g.fillRect(x + 2, y + 2, bw - 4 + r(-2, 2), bh - 4 + r(-2, 2));
+    }
+  }
+  // damp plaster over most of it, broken off in patches
+  for (let i = 0; i < 26; i++) {
+    const x = r(0, w), y = r(0, h), size = r(0.12, 0.42) * h;
+    const damp = g.createRadialGradient(x, y, size * 0.2, x, y, size);
+    const tone = r() < 0.6 ? '38,26,40' : r() < 0.5 ? '12,8,14' : '58,32,40';
+    damp.addColorStop(0, `rgba(${tone},${r(0.35, 0.7)})`);
+    damp.addColorStop(1, `rgba(${tone},0)`);
+    g.fillStyle = damp;
+    g.fillRect(x - size, y - size, size * 2, size * 2);
+  }
+  // squares of buffing paint where the council painted over the last lot, never quite matching
+  for (let i = 0; i < 7; i++) {
+    g.fillStyle = r() < 0.5 ? 'rgba(46,30,44,0.55)' : 'rgba(30,20,30,0.6)';
+    const x = r(-0.1, 0.9) * w, y = r(-0.1, 0.8) * h, ww = r(0.12, 0.35) * w, hh = r(0.15, 0.4) * h;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 1; k <= 6; k++) g.lineTo(x + (ww * k) / 6, y + r(-6, 6));
+    for (let k = 1; k <= 6; k++) g.lineTo(x + ww + r(-6, 6), y + (hh * k) / 6);
+    for (let k = 5; k >= 0; k--) g.lineTo(x + (ww * k) / 6, y + hh + r(-6, 6));
+    g.fill();
+  }
+  // swipes of a dry, wide brush: hundreds of bristle hairs, thick where it was loaded, breaking up at the tail
+  const paint = canvas(w, h), wall = g;
+  for (let i = 0; i < 5; i++) {
+    const g = paint.getContext('2d')!;          // each swipe on its own sheet, so scraping it never scrapes the wall
+    g.clearRect(0, 0, w, h);
+    const red = i < 3, x0 = r(-0.2, 0.7) * w, y0 = r(0.05, 0.95) * h, len = r(0.35, 0.8) * w, tilt = r(-0.35, 0.35), thick = r(0.05, 0.13) * h;
+    g.save();
+    g.translate(x0, y0);
+    g.rotate(tilt);
+    // the body of the stroke: a ragged band, thinning to a tail where the brush ran dry
+    const ink = red ? `rgba(${Math.round(r(96, 140))},${Math.round(r(16, 28))},${Math.round(r(28, 40))},` : 'rgba(6,3,8,';
+    g.fillStyle = `${ink}${r(0.35, 0.55)})`;
+    g.beginPath();
+    const steps = 24;
+    for (let k = 0; k <= steps; k++) {
+      const u = k / steps, half = thick * 0.5 * (1 - u * u * 0.85);
+      g.lineTo(u * len, -half + r(-0.12, 0.12) * thick);
+    }
+    for (let k = steps; k >= 0; k--) {
+      const u = k / steps, half = thick * 0.5 * (1 - u * u * 0.85);
+      g.lineTo(u * len, half + r(-0.12, 0.12) * thick);
+    }
+    g.fill();
+    // bristle gaps scraped through it, more toward the tail
+    g.globalCompositeOperation = 'destination-out';
+    for (let k = 0; k < 60; k++) {
+      const off = r(-0.5, 0.5) * thick, from = len * r(0.05, 0.6);
+      g.strokeStyle = `rgba(0,0,0,${r(0.3, 0.9)})`;
+      g.lineWidth = r(0.6, 2.4);
+      g.beginPath();
+      g.moveTo(from, off);
+      g.lineTo(from + len * r(0.2, 0.6), off + r(-2, 2));
+      g.stroke();
+    }
+    g.globalCompositeOperation = 'source-over';
+    // loose hairs past the end of the paint
+    for (let k = 0; k < 50; k++) {
+      const off = r(-0.4, 0.4) * thick, reach = len * r(0.8, 1.12), bend = r(-1, 1) * thick * 0.2;
+      g.strokeStyle = `${ink}${r(0.15, 0.4)})`;
+      g.lineWidth = r(0.7, 2.2);
+      g.beginPath();
+      g.moveTo(len * r(0.4, 0.7), off);
+      g.bezierCurveTo(reach * 0.8, off + bend, reach * 0.9, off - bend, reach, off + bend * 1.5);
+      g.stroke();
+    }
+    g.restore();
+    wall.drawImage(paint, 0, 0);
+  }
+  drips(g, 0, w, -10, 'rgba(10,6,12,0.55)', seed + 3, 22, h * 0.32);
+  drips(g, w * 0.1, w * 0.9, h * r(0.3, 0.6), 'rgba(110,22,34,0.35)', seed + 9, 7, h * 0.2);
+  g.restore();
+}
+
 export interface Wall { width?: number; height?: number; seed?: number; clouds?: [number, number, number, string][]; words?: [string, number, number, number, string, number?][] }
 
 const walls = new Map<string, HTMLCanvasElement>();
@@ -138,10 +228,9 @@ export function wall(o: Wall = {}): HTMLCanvasElement {
   const w = o.width ?? 1600, h = o.height ?? 900, seed = o.seed ?? 5;
   walls.set(key, (c = canvas(w, h)));
   const g = c.getContext('2d')!;
-  const brick = mine.wall ?? art('stage/wall'), fit = Math.max(w / brick.naturalWidth, h / brick.naturalHeight);
-  g.fillStyle = '#140e16';
-  g.fillRect(0, 0, w, h);
-  if (brick.naturalWidth) g.drawImage(brick, (w - brick.naturalWidth * fit) / 2, (h - brick.naturalHeight * fit) / 2, brick.naturalWidth * fit, brick.naturalHeight * fit);
+  const brick = mine.wall, fit = brick ? Math.max(w / brick.naturalWidth, h / brick.naturalHeight) : 1;
+  if (brick?.naturalWidth) g.drawImage(brick, (w - brick.naturalWidth * fit) / 2, (h - brick.naturalHeight * fit) / 2, brick.naturalWidth * fit, brick.naturalHeight * fit);
+  else bricks(g, w, h, seed);
   o.clouds?.forEach(([x, y, size, colour], i) => {
     g.globalAlpha = 0.6;
     stamp(g, cut('blob'), colour, x * w, y * h, size * h * 2.4, seed + i * 2.1);
