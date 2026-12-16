@@ -1,12 +1,14 @@
 // Painted storybook stages: flat inked paper layers at different depths, so the camera gets parallax without scenery models.
 import * as THREE from 'three';
 
-export type StageId = 'cottage' | 'lagoon' | 'wood' | 'hall';
+export type StageId = 'cottage' | 'lagoon' | 'wood' | 'hall' | 'ball';
+export type PaintedId = Exclude<StageId, 'ball'>;
 export const STAGES: Record<StageId, { name: string; home: string }> = {
   cottage: { name: "The Bears' Cottage", home: 'goldilocks' },
   hall: { name: "The Queen's Hall", home: 'snowwhite' },
   lagoon: { name: 'Neverland Lagoon', home: 'pan' },
   wood: { name: 'The Wolfwood', home: 'redhood' },
+  ball: { name: 'The Midnight Ball', home: 'star' },
 };
 
 type G = CanvasRenderingContext2D;
@@ -111,7 +113,7 @@ function sheet(width: number, height: number, draw: (g: G) => void): THREE.Canva
   return t;
 }
 
-const DEFS: Record<StageId, Stage> = {
+const DEFS: Record<PaintedId, Stage> = {
   cottage: {
     sky: ['#f7b267', '#f9d58f', '#fcefc4'], floorBase: '#8fae4c', light: 0xfff2dc,
     floor: (g) => {                                        // 8 m square of meadow with a trodden path
@@ -297,10 +299,10 @@ const DEFS: Record<StageId, Stage> = {
   },
 };
 
-const built = new Map<StageId, THREE.Group>();
+const built = new Map<PaintedId, THREE.Group>();
 
 /** The stage as a group of planes plus its lights; the sky is the scene background. */
-export function paintedStage(id: StageId): { group: THREE.Group; sky: THREE.Texture } {
+export function paintedStage(id: PaintedId): { group: THREE.Group; sky: THREE.Texture } {
   const def = DEFS[id];
   const sky = sheet(8, 512, (g) => {
     const fill = g.createLinearGradient(0, 0, 0, 512);

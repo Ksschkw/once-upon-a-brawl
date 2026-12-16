@@ -12,7 +12,7 @@ import { AURA } from '../hud';
 import { Particles } from '../juice';
 import { Overlay } from '../overlay';
 import { blobShadow } from '../stage';
-import { paintedStage, StageId } from '../stages';
+import { paintedStage, PaintedId } from '../stages';
 
 type V = [number, number, number];
 /** From frame `t` an actor plays this clip at this place. turn: 0 faces us, 1 faces right, -1 faces left. */
@@ -21,7 +21,7 @@ interface Cue { t: number; clip: string; from?: number; rate?: number; at?: V; t
 interface Shot { t: number; eye: V; look: V; fov?: number; roll?: number; cut?: boolean }
 interface Line { t: number; for: number; who?: CharId; text: string }
 interface Scene {
-  title: string; stage: StageId; length: number;
+  title: string; stage: PaintedId; length: number;
   cast: Partial<Record<CharId, Cue[]>>;
   camera: Shot[];
   lines: Line[];

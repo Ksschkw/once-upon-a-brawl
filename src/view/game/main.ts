@@ -16,6 +16,7 @@ import { STAGES, StageId } from '../stages';
 import { Book, CHOICES } from './book';
 import { brushBand, ringSplat, seam, seamBurst, sparks } from './clash';
 import { look } from '../looks';
+import { band } from '../ball/band';
 
 const ROUND_FRAMES = 99 * 60, TO_WIN = 2;
 const PARTING: Record<CharId, string> = {
@@ -93,6 +94,7 @@ function close() {
 // ---------- the book ----------
 function toBook(menu = true) {
   screen = 'book';
+  band.end();
   close();
   unpause();
   hud.show(false);
@@ -118,6 +120,7 @@ function chapter(i: number) {
 let cursor = [0, 1], locked = [false, false];
 function toSelect() {
   screen = 'select';
+  band.end();
   cursor = picks.map((id) => Math.max(0, roster.ids.indexOf(id)));
   locked = [false, false];
   const clash = look('select') === 'clash';
@@ -204,7 +207,8 @@ function toVersus() {
   screen = 'versus';
   const home = (Object.keys(STAGES) as StageId[]).find((s) => STAGES[s].home === picks[1]);
   const all = Object.keys(STAGES) as StageId[];
-  stage = home ?? all[Math.floor(Math.random() * all.length)];
+  const asked = new URLSearchParams(location.search).get('stage') as StageId | null;   // ?stage=ball, for trying one out
+  stage = asked && asked in STAGES ? asked : home ?? all[Math.floor(Math.random() * all.length)];
   const split = look('versus') === 'split';
   const side = (p: number) => `<div class="half p${p + 1}" style="--aura:${AURA[picks[p]]}"><strong>${ROSTER[picks[p]].name}</strong></div>`;
   const view = split
@@ -229,10 +233,10 @@ function startMatch() {
   round = 1;
   meter = [0, 0];
   close();
-  arena.setStage(stage);
+  arena.setStage(stage);                       // the ballroom strikes up its own band
   hud.show(true);
   resetMatchVoices();
-  onFightStart();
+  if (stage !== 'ball') onFightStart();
   startRound();
 }
 
@@ -256,6 +260,13 @@ function fightFrame() {
   const live = arena.intro === 0 && g.over === 0;
   if (live && ended === 0 && !g.cinema) clock--;          // the story stops while a super is told
   hud.time(clock / 60, `ROUND ${round}`);
+  if (stage === 'ball' && arena.ballroom) {
+    // the night wears on with the match: every round won and every bit of health lost brings midnight closer
+    const hurt = 1 - Math.min(g.f[0].hp, g.f[1].hp) / MAX_HP, done = wins[0] + wins[1] - (ended > 0 ? 1 : 0);
+    const late = Math.min(1, (done + hurt) / 2.1 + (1 - clock / ROUND_FRAMES) * 0.12);
+    arena.ballroom.drive(late);
+    band.turn(late >= 0.8 ? 2 : late >= 0.28 ? 1 : 0);
+  }
 
   const [a, b] = g.f;
   if (ended === 0 && (g.over > 0 || clock <= 0)) {
@@ -414,14 +425,17 @@ renderer.setAnimationLoop((now) => {
 // for screenshots and tests
 (window as unknown as Record<string, unknown>).brawl = {
   book, chapter, toSelect, toResult, arena,
-  fight(a: CharId, b: CharId, frames = 0) {
+  fight(a: CharId, b: CharId, frames = 0, where?: StageId) {
     picks[0] = a;
     picks[1] = b;
+    if (where) stage = where;
     startMatch();
     for (let i = 0; i < frames; i++) fightFrame();
     arena.draw();
   },
   get screen() { return screen; },
+  /** The ballroom's hour, for trying the three styles: 0 waltz, 1 disco, 2 midnight. */
+  ball(mood: 0 | 1 | 2) { band.turn(mood); arena.ballroom?.drive([0, 0.5, 1][mood]); },
   /** Stops the clock without the pause menu, for stills: `step` then runs frames by hand. */
   hold(on: boolean) { held = on; },
   step(frames = 1, mine = 0, theirs = 0) { for (let i = 0; i < frames; i++) { arena.tick(mine, theirs); hud.tick(arena.game); } arena.draw(); },

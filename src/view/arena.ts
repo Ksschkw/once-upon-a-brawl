@@ -15,6 +15,9 @@ import { look } from './looks';
 import { fonts, Overlay, type Title } from './overlay';
 import { blobShadow, trainingStage } from './stage';
 import { paintedStage, StageId } from './stages';
+import { Ballroom } from './ball/hall';
+import { band } from './ball/band';
+import { stopMusic } from './audio';
 import { cut, textureOf } from './paint';
 
 export const HIPS = 0.95, FACING_ANGLE = THREE.MathUtils.degToRad(72);
@@ -197,9 +200,23 @@ export class Arena {
     this.setStage('training');
   }
 
+  /** The ballroom, built the first time someone goes dancing. */
+  ballroom: Ballroom | null = null;
+  stage: StageId | 'training' = 'training';
+
   setStage(id: StageId | 'training') {
     if (this.backdrop) this.scene.remove(this.backdrop);
-    if (id === 'training') {
+    if (this.stage === 'ball' && id !== 'ball') band.end();
+    this.stage = id;
+    if (id === 'ball') {
+      this.ballroom ??= new Ballroom();
+      this.ballroom.reset();
+      this.backdrop = this.ballroom.group;
+      this.scene.background = this.ballroom.sky;
+      this.scene.fog = null;
+      stopMusic(0.8);
+      band.begin();
+    } else if (id === 'training') {
       this.backdrop = trainingStage();
       this.scene.background = new THREE.Color(0x2b3346);
       this.scene.fog = new THREE.Fog(0x2b3346, 12, 30);
@@ -642,6 +659,7 @@ export class Arena {
     const now = performance.now();
     this.drawStep = THREE.MathUtils.clamp((now - (this.lastDraw || now - 16.7)) / 1000, 1 / 240, 1 / 20);
     this.lastDraw = now;
+    if (this.stage === 'ball') this.ballroom?.tick(this.drawStep);
     if (!this.drawn) for (const s of this.sides) s.to.copy(s.holder.position);
     this.drawn = true;
     const smooth = !this.shot && !this.director.running;

@@ -547,6 +547,12 @@ function stopActive(fadeSec = 1.0) {
   notify();
 }
 
+/** The music bus, for music made live (the ballroom band) rather than played from a file. */
+export function musicPort(): { ctx: AudioContext; bus: GainNode } | null {
+  const c = ensureCtx();
+  return c && musicBus ? { ctx: c, bus: musicBus } : null;
+}
+
 export function stopMusic(fadeSec = 1.0) {
   wantMode = 'idle';
   pendingOpening = false;
