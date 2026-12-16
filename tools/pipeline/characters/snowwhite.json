@@ -1,0 +1,95 @@
+{
+ "name": "snowwhite",
+ "source": "assets/source/snowwhite/snowwhite_meshy.glb",
+ "height": 1.76,
+ "textureSize": 2048,
+ "triangles": 60000,
+ "detail": [
+  {
+   "name": "face",
+   "triangles": 11000,
+   "center": [
+    0.0,
+    -0.065,
+    1.585
+   ],
+   "radius": [
+    0.095,
+    0.095,
+    0.11
+   ]
+  },
+  {
+   "name": "handL",
+   "triangles": 7000,
+   "center": [
+    0.545,
+    -0.005,
+    0.8
+   ],
+   "radius": [
+    0.16,
+    0.16,
+    0.17
+   ]
+  },
+  {
+   "name": "handR",
+   "triangles": 7000,
+   "center": [
+    -0.545,
+    -0.005,
+    0.8
+   ],
+   "radius": [
+    0.16,
+    0.16,
+    0.17
+   ]
+  },
+  {
+   "name": "armL",
+   "triangles": 5000,
+   "radius": 0.11,
+   "capsule": [
+    [
+     0.2,
+     0.03,
+     1.345
+    ],
+    [
+     0.264,
+     0.035,
+     1.197
+    ],
+    [
+     0.444,
+     0.01,
+     0.944
+    ]
+   ]
+  },
+  {
+   "name": "armR",
+   "triangles": 5000,
+   "radius": 0.11,
+   "capsule": [
+    [
+     -0.2,
+     0.03,
+     1.345
+    ],
+    [
+     -0.264,
+     0.035,
+     1.197
+    ],
+    [
+     -0.444,
+     0.01,
+     0.944
+    ]
+   ]
+  }
+ ]
+}

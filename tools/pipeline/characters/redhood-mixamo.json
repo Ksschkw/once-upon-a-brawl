@@ -1,0 +1,30 @@
+{
+ "name": "redhood-mixamo",
+ "base": "redhood",
+ "motions": "assets/source/redhood/mixamo",
+ "direct": true,
+ "declip": false,
+ "twist": false,
+ "drawnFace": {
+  "mouth": {
+   "x": -0.0013,
+   "seam": 1.4335,
+   "upper": 1.4425,
+   "lower": 1.4165,
+   "half": 0.026,
+   "front": -0.066
+  },
+  "brows": {
+   "x": [
+    0.0347,
+    -0.0334
+   ],
+   "z": 1.5215,
+   "front": -0.062,
+   "base": [
+    -0.0055,
+    -0.0008
+   ]
+  }
+ }
+}

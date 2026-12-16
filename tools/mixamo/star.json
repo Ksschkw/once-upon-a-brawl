@@ -1,0 +1,826 @@
+[
+ {
+  "clip": "idle",
+  "file": "idle__drunk-idle",
+  "id": "c9ce58e5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Idle",
+  "description": "Drunken Basic Idle",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__drunk-idle-variation",
+  "id": "c9ce60d0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Idle Variation",
+  "description": "Drunk Idle Variation Hiccup",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__drunk-idle-variation-1",
+  "id": "c9ce6196-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Idle Variation",
+  "description": "Drunk Idle Variation Stumble",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__bored",
+  "id": "c9c79d1f-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Bored",
+  "description": "Standing Around Bored Idle",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__sleeping-idle",
+  "id": "c9ccd46a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Sleeping Idle",
+  "description": "Sleeping Deeply",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__sleeping-idle-1",
+  "id": "c9ccd3a9-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Sleeping Idle",
+  "description": "Restless Sleeping",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__injured-stumble-idle",
+  "id": "c9ce53ae-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Injured Stumble Idle",
+  "description": "Injured Stumbling Idle",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__zombie-idle",
+  "id": "c9cbd649-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Idle",
+  "description": "Zombie Standing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__drunk-walk",
+  "id": "c9ce59ae-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Walk",
+  "description": "Drunk Walk Forward",
+  "inplace": true
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__walking",
+  "id": "c9c607e0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking",
+  "description": "Male Drunk Walk - Two Cycle Loop",
+  "inplace": true
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__zombie-walk",
+  "id": "c9cbd4d9-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Walk",
+  "description": "Zombie Walking",
+  "inplace": true
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__walking-1",
+  "id": "c9c61776-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking",
+  "description": "Creeping Zombie Walk",
+  "inplace": true
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__catwalk-walk-forward",
+  "id": "009b2b9b-2974-40f2-8825-feb4db36a6b2",
+  "name": "Catwalk Walk Forward",
+  "description": "Female Walk Forward",
+  "inplace": true
+ },
+ {
+  "clip": "walkB",
+  "file": "walkB__drunk-walk-backwards",
+  "id": "c9ce5b5a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Walk Backwards",
+  "description": "Walking While Drunk Backwards",
+  "inplace": true
+ },
+ {
+  "clip": "walkB",
+  "file": "walkB__walking-backwards",
+  "id": "c9ccf998-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking Backwards",
+  "description": "Female Walk Backwards",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__drunk-run-forward",
+  "id": "c9ce5ce4-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Run Forward",
+  "description": "Running Forward While Drunk",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__run-forward",
+  "id": "c9ccfb22-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Run Forward",
+  "description": "Female Run Forward",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__run-forward-1",
+  "id": "c9ccf1f8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Run Forward",
+  "description": "Happy Run Forward",
+  "inplace": true
+ },
+ {
+  "clip": "backdash",
+  "file": "backdash__dodging-back",
+  "id": "c9c8f3f4-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dodging Back",
+  "description": "Jumping Backwards Dodge",
+  "inplace": false
+ },
+ {
+  "clip": "backdash",
+  "file": "backdash__drunk-run-backward",
+  "id": "c9ce5e71-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Run Backward",
+  "description": "Running Backward While Drunk",
+  "inplace": false
+ },
+ {
+  "clip": "backdash",
+  "file": "backdash__backflip",
+  "id": "c9c9ea58-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Backflip",
+  "description": "Standing Backflip",
+  "inplace": false
+ },
+ {
+  "clip": "crouch",
+  "file": "crouch__crouch-idle",
+  "id": "c284106c-698e-40df-acb0-f89e764e5ba0",
+  "name": "Crouch Idle",
+  "description": "Crouch Idle",
+  "inplace": false
+ },
+ {
+  "clip": "crouch",
+  "file": "crouch__crouching-idle",
+  "id": "c9cc08cf-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Crouching Idle",
+  "description": "Low Crouching Idle",
+  "inplace": false
+ },
+ {
+  "clip": "jump",
+  "file": "jump__jump",
+  "id": "c9ccee21-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Jump",
+  "description": "Jump In Place",
+  "inplace": false
+ },
+ {
+  "clip": "jump",
+  "file": "jump__standing-jump",
+  "id": "c9ccffb1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Standing Jump",
+  "description": "Female Standing Jump In Place",
+  "inplace": false
+ },
+ {
+  "clip": "jump",
+  "file": "jump__joyful-jump",
+  "id": "c9c6cbcb-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Joyful Jump",
+  "description": "Ecstatic Jumping With Both Legs And Arms",
+  "inplace": false
+ },
+ {
+  "clip": "airborne",
+  "file": "airborne__falling-idle",
+  "id": "c9c991b1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling Idle",
+  "description": "Mid-Air Falling Idle",
+  "inplace": false
+ },
+ {
+  "clip": "airborne",
+  "file": "airborne__falling",
+  "id": "c9c797ea-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling",
+  "description": "Falling In The Air Idle",
+  "inplace": false
+ },
+ {
+  "clip": "land",
+  "file": "land__falling-to-landing",
+  "id": "c9c9a7e8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling To Landing",
+  "description": "Landing From Falling Idle",
+  "inplace": false
+ },
+ {
+  "clip": "land",
+  "file": "land__hard-landing",
+  "id": "c9c99c82-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hard Landing",
+  "description": "Mid-Air Falling To A Hard Landing",
+  "inplace": false
+ },
+ {
+  "clip": "5L",
+  "file": "5L__lead-jab",
+  "id": "c9cb1733-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Lead Jab",
+  "description": "Short Head Jab",
+  "inplace": false
+ },
+ {
+  "clip": "5L",
+  "file": "5L__punching",
+  "id": "c9c5f7e1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Punching",
+  "description": "Jab Punch",
+  "inplace": false
+ },
+ {
+  "clip": "2L",
+  "file": "2L__mma-kick",
+  "id": "c9cd28fc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mma Kick",
+  "description": "Mma Low Kick",
+  "inplace": false
+ },
+ {
+  "clip": "5H",
+  "file": "5H__zombie-attack",
+  "id": "c9c713dd-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Attack",
+  "description": "Zombie Overhead Two-Hand Attack",
+  "inplace": false
+ },
+ {
+  "clip": "5H",
+  "file": "5H__zombie-attack-1",
+  "id": "c9cbd7ad-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Attack",
+  "description": "Zombie Swipe Attack",
+  "inplace": false
+ },
+ {
+  "clip": "5H",
+  "file": "5H__baseball-strike",
+  "id": "c9cd452d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Baseball Strike",
+  "description": "Baseball Swinging Strike",
+  "inplace": false
+ },
+ {
+  "clip": "5H",
+  "file": "5H__great-sword-slash",
+  "id": "c9cc7d9c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Great Sword Slash",
+  "description": "Great Sword Downward Slash",
+  "inplace": false
+ },
+ {
+  "clip": "5H",
+  "file": "5H__right-hook",
+  "id": "c9c9b7c5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Right Hook",
+  "description": "Right Hook Punch From Idle",
+  "inplace": false
+ },
+ {
+  "clip": "2H",
+  "file": "2H__leg-sweep",
+  "id": "c9c7abe7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Leg Sweep",
+  "description": "360 Leg Sweep Kick",
+  "inplace": false
+ },
+ {
+  "clip": "2H",
+  "file": "2H__uppercut",
+  "id": "c9c9c626-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Uppercut",
+  "description": "Standing Left Uppercut Punch",
+  "inplace": false
+ },
+ {
+  "clip": "2H",
+  "file": "2H__leg-sweep-1",
+  "id": "c9c6436d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Leg Sweep",
+  "description": "Front Leg Sweep",
+  "inplace": false
+ },
+ {
+  "clip": "jL",
+  "file": "jL__flying-kick",
+  "id": "c9cd423b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flying Kick",
+  "description": "Flying Sidekick From A Run",
+  "inplace": false
+ },
+ {
+  "clip": "jL",
+  "file": "jL__flying-knee-punch-combo",
+  "id": "c9ca9a5a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flying Knee Punch Combo",
+  "description": "Jumping Knee Followed By A Punch",
+  "inplace": false
+ },
+ {
+  "clip": "jH",
+  "file": "jH__great-sword-jump-attack",
+  "id": "c9cc8bd6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Great Sword Jump Attack",
+  "description": "Great Sword Jump Attack From Run",
+  "inplace": false
+ },
+ {
+  "clip": "jH",
+  "file": "jH__mutant-jump-attack",
+  "id": "c9c95db7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mutant Jump Attack",
+  "description": "Mutant Jump Attack To Idle",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__grab-and-slam",
+  "id": "c9ca9b8a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Grab And Slam",
+  "description": "Grabbing And Slamming Someone To The Ground",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__zombie-headbutt",
+  "id": "c9c68200-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Headbutt",
+  "description": "Zombie Headbutt With Hand Grab",
+  "inplace": false
+ },
+ {
+  "clip": "6S",
+  "file": "6S__headbutt",
+  "id": "c9c722ef-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Headbutt",
+  "description": "Illegal Headbutt With Step",
+  "inplace": false
+ },
+ {
+  "clip": "6S",
+  "file": "6S__tripping",
+  "id": "c9c77607-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Tripping",
+  "description": "Tripping Forward While Walking",
+  "inplace": false
+ },
+ {
+  "clip": "6S",
+  "file": "6S__zombie-stumbling",
+  "id": "c9c6b5d6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Stumbling",
+  "description": "Zombie Stumble To The Right And Fall",
+  "inplace": false
+ },
+ {
+  "clip": "6S",
+  "file": "6S__jogging-stumble",
+  "id": "c9cbf8c2-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Jogging Stumble",
+  "description": "Brief Stumble While Jogging",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__being-cocky",
+  "id": "c9c90e3c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Being Cocky",
+  "description": "Cocky Lean Back",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__esquiva-1",
+  "id": "c9cbde6b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Esquiva 1",
+  "description": "Capoeira Flip Escape",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__esquiva-2",
+  "id": "c9cbdfd3-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Esquiva 2",
+  "description": "Capoeira Escape",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__standing-dodge-backward",
+  "id": "c9ceb7c2-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Standing Dodge Backward",
+  "description": "Dodge Backward With Bow",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__scared",
+  "id": "c9c77b46-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Scared",
+  "description": "Surprised Jumping Out Of Seat",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__waking",
+  "id": "c9c82b61-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Waking",
+  "description": "Waking Up While Sitting",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__kip-up",
+  "id": "c9ca7e66-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Kip Up",
+  "description": "Male Kip Up To Standing",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__surprise-uppercut",
+  "id": "c9cd1318-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Surprise Uppercut",
+  "description": "Attacker Chase Down Give Surprise Uppercut",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__throwing",
+  "id": "c9c835e6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Throwing",
+  "description": "Throwing And Object",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__baseball-pitching",
+  "id": "c9cbdd1a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Baseball Pitching",
+  "description": "Pitching A Baseball",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__throw-in",
+  "id": "c9cb4db1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Throw In",
+  "description": "Soccer Sideline Throw In",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__goalie-throw",
+  "id": "c9cc31d6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Goalie Throw",
+  "description": "Goalie Overhand Throw",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__frisbee-throw",
+  "id": "c9c9d85a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Frisbee Throw",
+  "description": "Throwing Frisbee Forward",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__strangling",
+  "id": "c9c9e530-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Strangling",
+  "description": "Sneaking Up From Behind And Strangling",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__zombie-punching",
+  "id": "c9c68115-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Punching",
+  "description": "Zombie Attack With Right Hand",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__kiss",
+  "id": "c9c955c6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Kiss",
+  "description": "Kissing A Shorter Person For A Long Period",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__yawn",
+  "id": "c9c98361-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Yawn",
+  "description": "Big Yawn While Standing",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__neck-stretching",
+  "id": "c9c9113b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Neck Stretching",
+  "description": "Stretching Neck Rolling Side To Side",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__arm-stretching",
+  "id": "c9c90cbb-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Arm Stretching",
+  "description": "Stretching Arms By Pushing The Elbows",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__laying-sleeping",
+  "id": "c9ce6e3b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Laying Sleeping",
+  "description": "Laying Asleep On A Bed",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__northern-soul-spin",
+  "id": "c9cbe6de-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Northern Soul Spin",
+  "description": "Northern Soul Dance Spin",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__hurricane-kick",
+  "id": "c9c71cfd-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hurricane Kick",
+  "description": "Flying Hurricane Kick",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__standing-2h-magic-area-attack-02",
+  "id": "60e72547-b769-4191-a071-f9869d22828e",
+  "name": "Standing 2H Magic Area Attack 02",
+  "description": "Two Handed Casting Spell Pull In Blast Out",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__dancing",
+  "id": "c9c6eb62-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dancing",
+  "description": "Ballet Dance Variation One",
+  "inplace": false
+ },
+ {
+  "clip": "block",
+  "file": "block__body-block",
+  "id": "c9c72233-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Body Block",
+  "description": "Blocking Body With Arms",
+  "inplace": false
+ },
+ {
+  "clip": "block",
+  "file": "block__standing-block-idle",
+  "id": "460d707b-f0f0-4cea-9db1-c2eda13d8c1f",
+  "name": "Standing Block Idle",
+  "description": "Blocking With Both Arms Out",
+  "inplace": false
+ },
+ {
+  "clip": "block",
+  "file": "block__block",
+  "id": "c9c71e73-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Block",
+  "description": "Blocking The Chest Area With Both Arms",
+  "inplace": false
+ },
+ {
+  "clip": "crouchBlock",
+  "file": "crouchBlock__great-sword-crouching",
+  "id": "c9cc88df-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Great Sword Crouching",
+  "description": "Great Sword Crouching Block Idle",
+  "inplace": false
+ },
+ {
+  "clip": "crouchBlock",
+  "file": "crouchBlock__ducking",
+  "id": "c9c8de59-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Ducking",
+  "description": "Ducking For Cover From Standing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "hit",
+  "file": "hit__hit-reaction",
+  "id": "c9c947d0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hit Reaction",
+  "description": "Hit Reaction",
+  "inplace": false
+ },
+ {
+  "clip": "hit",
+  "file": "hit__stomach-hit",
+  "id": "c9cafd3d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stomach Hit",
+  "description": "Receiving A Hit In The Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "hitHeavy",
+  "file": "hitHeavy__big-hit-to-head",
+  "id": "c9cb0637-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Big Hit To Head",
+  "description": "Receiving A Big Hit From A Straight Punch",
+  "inplace": false
+ },
+ {
+  "clip": "hitHeavy",
+  "file": "hitHeavy__big-stomach-hit",
+  "id": "c9cafc81-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Big Stomach Hit",
+  "description": "Receiving A Big Hit In The Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "airHit",
+  "file": "airHit__stumble-backwards",
+  "id": "c9c8fe6e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stumble Backwards",
+  "description": "Slip And Fall Backwards",
+  "inplace": false
+ },
+ {
+  "clip": "airHit",
+  "file": "airHit__getting-hit-backwards",
+  "id": "c9cacc74-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Getting Hit Backwards",
+  "description": "Getting Hit And Flipping Backwards",
+  "inplace": false
+ },
+ {
+  "clip": "airHit",
+  "file": "airHit__slipping",
+  "id": "c9c8d0fc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Slipping",
+  "description": "Frantically Slip And Fall To Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "down",
+  "file": "down__knocked-out",
+  "id": "c9c725f7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Knocked Out",
+  "description": "Knocked Out Falling To Back",
+  "inplace": false
+ },
+ {
+  "clip": "down",
+  "file": "down__sweep-fall",
+  "id": "c9c7f722-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Sweep Fall",
+  "description": "Getting Feet Swept Out From Underneath And Falling",
+  "inplace": false
+ },
+ {
+  "clip": "getup",
+  "file": "getup__getting-up",
+  "id": "c9c7276e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Getting Up",
+  "description": "Getting Up From Back",
+  "inplace": false
+ },
+ {
+  "clip": "getup",
+  "file": "getup__zombie-stand-up",
+  "id": "c9c6b165-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Stand Up",
+  "description": "Zombie Laying On Back To Standing Up",
+  "inplace": false
+ },
+ {
+  "clip": "getup",
+  "file": "getup__kip-up",
+  "id": "c9ca7e66-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Kip Up",
+  "description": "Male Kip Up To Standing",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__falling-back-death",
+  "id": "c9cdb40b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling Back Death",
+  "description": "Dying Falling Backward",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__laying",
+  "id": "c9c83d6c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Laying",
+  "description": "Laying On Back Idle",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__laying-idle",
+  "id": "c9ce6355-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Laying Idle",
+  "description": "Laying On A Bed Idle",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__zombie-stand-up",
+  "id": "c9c6b22d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Stand Up",
+  "description": "Zombie Laying On Side To Standing Up",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__getting-up",
+  "id": "c9c71f39-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Getting Up",
+  "description": "Getting Up From Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__waking",
+  "id": "c9c82b61-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Waking",
+  "description": "Waking Up While Sitting",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__female-laying-pose",
+  "id": "20d24be0-b948-477b-9a24-4b562d83687c",
+  "name": "Female Laying Pose",
+  "description": "On Right Side, Right Hand Supporting Head",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__yawn",
+  "id": "c9c98361-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Yawn",
+  "description": "Big Yawn While Standing",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__sleeping-idle",
+  "id": "c9ccd3a9-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Sleeping Idle",
+  "description": "Restless Sleeping",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__female-laying-pose",
+  "id": "d7386b89-a82f-4253-853d-4207b969e203",
+  "name": "Female Laying Pose",
+  "description": "On Stomach, Elbows Supporting",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__arm-stretching",
+  "id": "c9c90cbb-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Arm Stretching",
+  "description": "Stretching Arms By Pushing The Elbows",
+  "inplace": false
+ }
+]

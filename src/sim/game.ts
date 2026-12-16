@@ -1,0 +1,504 @@
+// Deterministic fight logic: integers only, no clock, no randomness, no DOM.
+import { ASSISTS, Assist, drift, summon } from './assists';
+import { DOWN, H, HISTORY, L, M, S, UP, downDown, motion, numpad, specialFor } from './input';
+import { APPLE, Box, CharId, Move, RIPOSTE, ROSTER } from './moves';
+
+export type State =
+  | 'idle' | 'walkF' | 'walkB' | 'crouch' | 'run' | 'backdash' | 'prejump' | 'air' | 'land'
+  | 'attack' | 'hit' | 'airHit' | 'block' | 'down' | 'getup' | 'ko';
+
+export interface Fighter {
+  char: CharId; armorUsed: boolean; bounced: boolean;
+  x: number; y: number; vx: number; vy: number;
+  facing: 1 | -1;
+  hp: number; meter: number; maxTimer: number;
+  state: State; frame: number;
+  move: string; moveHit: boolean;
+  stun: number; crouching: boolean; heavy: boolean;
+  combo: number; comboDamage: number; juggle: number;
+  dirs: number[]; lastInput: number; buffer: number; bufferAge: number;
+  floated: number;
+}
+
+export interface GameEvent {
+  type: 'hit' | 'block' | 'sweet' | 'super' | 'max' | 'ko' | 'throw' | 'armor' | 'counter' | 'trap' | 'bounce' | 'cinema';
+  who: number; x: number; y: number; heavy: boolean;
+  damage?: number; scaling?: number; tag?: 'COUNTER' | 'PUNISH';
+}
+export interface Apple { owner: number; x: number; age: number }
+/** A super that connected: both fighters are out of the players' hands until it has played. */
+export interface Cinema { who: number; move: string; char: CharId; frame: number; length: number; damage: number; launch: { vx: number; vy: number } }
+
+export interface Game {
+  frame: number; hitstop: number; training: boolean; over: number;
+  f: [Fighter, Fighter];
+  events: GameEvent[];
+  apples: Apple[];
+  assists: Assist[];
+  cinema: Cinema | null;
+}
+
+export const STAGE_HALF = 6000;
+export const MAX_SEPARATION = 4600;
+export const MAX_METER = 3000;
+export const MAX_HP = 1000;
+export const MAX_TIME = 300;
+
+const GRAVITY = 11, PREJUMP = 4;
+/** The stage holds still this long when a super is unleashed: room for the fighter's performance. */
+export const SUPER_FREEZE = 66;
+export const APPLE_ARM = 24, APPLE_LIFE = 600;
+const PUSH_WIDTH = 460;
+
+function fighter(x: number, facing: 1 | -1, char: CharId): Fighter {
+  return {
+    char, armorUsed: false, bounced: false,
+    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false,
+    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, floated: 0,
+  };
+}
+
+export function createGame(training = true, p1: CharId = 'goldilocks', p2: CharId = 'goldilocks'): Game {
+  return { frame: 0, hitstop: 0, training, over: 0, f: [fighter(-1300, 1, p1), fighter(1300, -1, p2)], events: [], apples: [], assists: [], cinema: null };
+}
+
+export const moveOf = (p: Fighter): Move | undefined => (p.state === 'attack' ? ROSTER[p.char].moves[p.move] : undefined);
+
+function set(p: Fighter, state: State) {
+  p.state = state;
+  p.frame = 0;
+}
+
+const free = (p: Fighter) => ['idle', 'walkF', 'walkB', 'crouch', 'run'].includes(p.state);
+
+export function hurtbox(p: Fighter): Box | null {
+  if (p.state === 'down' || p.state === 'getup' || p.state === 'ko') return null;
+  const move = moveOf(p);
+  if (move?.invuln && p.frame >= move.invuln[0] && p.frame <= move.invuln[1]) return null;
+  if (p.state === 'airHit') return { x: -350, y: 100, w: 700, h: 1200 };
+  if (p.y > 0) return { x: -270, y: 250, w: 540, h: 1200 };
+  if (p.crouching) return { x: -300, y: 0, w: 600, h: 1100 };
+  return { x: -250, y: 0, w: 500, h: ROSTER[p.char].height };
+}
+
+export function hitbox(p: Fighter): Box | null {
+  const move = moveOf(p);
+  if (!move || p.moveHit || move.counter || move.trap) return null;
+  return p.frame > move.startup && p.frame <= move.startup + move.active ? move.box : null;
+}
+
+/** Turn a box relative to a fighter into stage coordinates. */
+export function world(p: Fighter, b: Box): Box {
+  return { x: p.facing === 1 ? p.x + b.x : p.x - b.x - b.w, y: p.y + b.y, w: b.w, h: b.h };
+}
+
+const overlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+function start(g: Game, i: number, id: string): boolean {
+  const p = g.f[i];
+  const move = ROSTER[p.char].moves[id];
+  if (!move) return false;
+  if (move.assist && g.assists.some((a) => a.owner === i)) return false;      // one helper at a time
+  if (move.cost) {
+    if (p.meter < move.cost && p.maxTimer === 0) return false;
+    if (p.maxTimer > 0) p.maxTimer = 0;          // a super spends the rest of MAX mode
+    else p.meter -= move.cost;
+    g.events.push({ type: 'super', who: i, x: p.x, y: p.y + 1100, heavy: true });
+    g.hitstop = SUPER_FREEZE;
+  }
+  set(p, 'attack');
+  p.move = id;
+  p.moveHit = false;
+  p.armorUsed = false;
+  p.crouching = !!move.crouch;
+  if (!move.air) p.vx = 0;
+  return true;
+}
+
+/** The move the buffered button press asks for, if any. */
+function wanted(p: Fighter): string {
+  if (p.bufferAge > 6) return '';
+  const b = p.buffer;
+  const down = (p.dirs[p.dirs.length - 1] ?? 5) <= 3;
+  if (p.y > 0) return b & H ? (down ? 'jD' : 'jH') : b & L ? 'jL' : '';
+  if (b & S && b & (M | H)) return down && p.meter >= MAX_METER ? 'ultra' : 'super';
+  if (b & L && b & H) return 'throw';
+  if (b & S) return specialFor(p.dirs);
+  if (b & H) return p.state === 'run' ? 'runH' : downDown(p.dirs) ? '22H' : down ? '2H' : '5H';
+  if (b & L) return down ? '2L' : '5L';
+  return '';
+}
+
+function act(g: Game, i: number, input: number) {
+  const p = g.f[i];
+  const other = g.f[1 - i];
+  const dir = p.dirs[p.dirs.length - 1];
+  const fwd = dir === 6 || dir === 9 || dir === 3;
+  const back = dir === 4 || dir === 7 || dir === 1;
+  const down = dir <= 3;
+  const up = dir >= 7;
+
+  if (free(p)) p.facing = other.x >= p.x ? 1 : -1;
+
+  // MAX mode
+  if (p.bufferAge <= 6 && p.buffer & M && !(p.buffer & S) && p.maxTimer === 0 && p.meter >= 2000 && p.y === 0 && (free(p) || p.moveHit)) {
+    p.meter -= 2000;
+    p.maxTimer = MAX_TIME;
+    p.bufferAge = 99;
+    set(p, 'idle');
+    g.events.push({ type: 'max', who: i, x: p.x, y: 900, heavy: true });
+    g.hitstop = 14;
+    return;
+  }
+
+  const id = wanted(p);
+  if (id) {
+    const current = moveOf(p);
+    const next = ROSTER[p.char].moves[id];
+    const canAct = !!next && (free(p) || p.state === 'prejump' || (p.state === 'air' && !!next.air));
+    const canCancel = !!next && !!current && p.moveHit && !next.air === !current.air &&
+      (p.maxTimer > 0 ? id !== current.id || !current.special : !!current.cancels?.includes(id));
+    if ((canAct || canCancel) && start(g, i, id)) {
+      p.bufferAge = 99;
+      return;
+    }
+  }
+
+  if (p.state === 'prejump') {
+    if (p.frame >= PREJUMP) {
+      p.vy = up ? ROSTER[p.char].jump : ROSTER[p.char].hop;
+      p.y = 1;
+      set(p, 'air');
+    }
+    return;
+  }
+  if (p.state === 'backdash') {
+    if (p.frame >= 18) set(p, 'idle');
+    return;
+  }
+  if (!free(p)) return;
+
+  const c = ROSTER[p.char];
+  if (p.state === 'run' && p.frame < 13 && !up) {      // a tapped dash still carries its whole distance
+    p.vx = p.facing * c.dash;
+    return;
+  }
+  p.crouching = down;
+  if (up) {
+    p.vx = fwd ? p.facing * (p.state === 'run' ? 70 : 38) : back ? -p.facing * 34 : 0;
+    set(p, 'prejump');
+  } else if (down) {
+    p.vx = 0;
+    if (p.state !== 'crouch') set(p, 'crouch');
+  } else if (fwd) {
+    const dash = p.state === 'run' || motion(p.dirs, [[6], [5], [6]], 12);
+    p.vx = p.facing * (dash ? (p.state === 'run' ? c.run : c.dash) : c.walkF);
+    if (p.state !== (dash ? 'run' : 'walkF')) set(p, dash ? 'run' : 'walkF');
+  } else if (back) {
+    if (motion(p.dirs, [[4], [5], [4]], 12) && !(input & (L | H | S))) {
+      p.vx = -p.facing * c.dash;
+      p.dirs.length = 0;
+      p.dirs.push(4);
+      set(p, 'backdash');
+      return;
+    }
+    p.vx = -p.facing * c.walkB;
+    if (p.state !== 'walkB') set(p, 'walkB');
+  } else {
+    p.vx = 0;
+    if (p.state !== 'idle') set(p, 'idle');
+  }
+}
+
+function physics(g: Game, p: Fighter) {
+  const move = moveOf(p);
+  if (move?.dive && p.frame === move.startup + 1) {
+    p.vx = p.facing * move.dive.vx;
+    p.vy = move.dive.vy;
+    if (p.y === 0) p.y = 1;
+  }
+  const float = ROSTER[p.char].float;
+  if (float && p.y > 0 && p.vy < -14 && p.floated < float && (p.state === 'air') && (p.dirs[p.dirs.length - 1] ?? 5) >= 7) {
+    p.vy = -14;
+    p.floated++;
+  }
+  if (move?.drive) p.vx = p.frame >= move.drive.from && p.frame <= move.drive.to ? p.facing * move.drive.vx : 0;
+  p.x += p.vx;
+  if (p.y > 0 || p.vy > 0) {
+    p.y += p.vy;
+    p.vy -= GRAVITY;
+    if (p.y <= 0) {
+      p.y = 0;
+      p.floated = 0;
+      if (p.state !== 'airHit') {
+        p.vx = 0;
+        p.vy = 0;
+        set(p, 'land');
+      } else if (!p.bounced && p.vy < -85) {       // a hard fall bounces once, still travelling
+        p.bounced = true;
+        p.y = 1;
+        p.vy = Math.trunc(-p.vy * 0.35);
+        p.vx = Math.trunc((p.vx * 80) / 100);
+        g.events.push({ type: 'bounce', who: g.f.indexOf(p), x: p.x, y: 0, heavy: true });
+      } else {
+        p.vy = 0;                                  // and skids to a stop
+        set(p, p.hp <= 0 ? 'ko' : 'down');
+      }
+    }
+  } else if (p.state === 'backdash') {
+    p.vx = Math.trunc((p.vx * 90) / 100);
+  } else if (p.state === 'hit' || p.state === 'block' || p.state === 'down' || p.state === 'ko') {
+    p.vx = Math.trunc((p.vx * 78) / 100);        // slide to a stop
+  }
+}
+
+function timers(p: Fighter) {
+  p.frame++;
+  if (p.maxTimer > 0) p.maxTimer--;
+  const move = moveOf(p);
+  if (move && p.frame > move.startup + move.active + move.recovery) set(p, p.y > 0 ? 'air' : p.crouching ? 'crouch' : 'idle');
+  else if ((p.state === 'hit' || p.state === 'block') && p.y === 0 && p.frame > p.stun) set(p, p.crouching ? 'crouch' : 'idle');
+  else if (p.state === 'land' && p.frame >= 3) set(p, 'idle');
+  else if (p.state === 'down' && p.frame >= 34) set(p, 'getup');
+  else if (p.state === 'getup' && p.frame >= 22) set(p, 'idle');
+}
+
+function resolveHits(g: Game) {
+  // Both players are tested before either is changed, so simultaneous hits trade.
+  const landed: [number, Move][] = [];
+  for (const i of [0, 1]) {
+    const a = g.f[i], d = g.f[1 - i];
+    const hb = hitbox(a), hurt = hurtbox(d);
+    if (!hb || !hurt || !overlap(world(a, hb), world(d, hurt))) continue;
+    const move = moveOf(a)!;
+    if (move.throwMove && (d.y > 0 || d.state === 'hit' || d.state === 'block' || d.state === 'airHit')) continue;
+    if (d.state === 'airHit' && d.juggle + move.juggle > 10) continue;
+    landed.push([i, move]);
+  }
+  for (const [i, move] of landed) {
+    if (g.cinema) break;
+    const a = g.f[i], d = g.f[1 - i];
+    const guard = moveOf(d);
+    const inside = (w?: [number, number]) => !!w && d.frame >= w[0] && d.frame <= w[1];
+    const x = Math.trunc((a.x + d.x) / 2), y = 1100;
+    if (!move.throwMove && inside(guard?.counter)) {
+      a.moveHit = true;
+      g.events.push({ type: 'counter', who: i, x, y, heavy: true });
+      apply(g, 1 - i, RIPOSTE);
+    } else if (!move.throwMove && inside(guard?.armor) && !d.armorUsed) {
+      a.moveHit = true;
+      d.armorUsed = true;
+      d.hp = Math.max(1, d.hp - (move.damage >> 1));
+      g.hitstop = Math.max(g.hitstop, move.hitstop);
+      g.events.push({ type: 'armor', who: 1 - i, x, y, heavy: true, damage: move.damage >> 1 });
+    } else apply(g, i, move);
+  }
+}
+
+function apply(g: Game, i: number, move: Move, at?: number) {
+  const a = g.f[i], d = g.f[1 - i];
+  a.moveHit = true;
+  const dir = d.dirs[d.dirs.length - 1] ?? 5;
+  const holdingBack = dir === 4 || dir === 1 || dir === 7;
+  const couldBlock = ['idle', 'walkB', 'walkF', 'crouch', 'block', 'air', 'run'].includes(d.state);
+  const height = d.y > 0 || (move.level === 'low' ? dir === 1 : move.level === 'overhead' ? dir === 4 : true);
+  const contactX = at ?? Math.trunc((a.x + d.x) / 2);
+  const contactY = d.y + Math.min(1500, Math.max(200, a.y + move.box.y + Math.trunc(move.box.h / 2) - d.y));
+  const heavy = move.damage >= 60;
+
+  if (!move.throwMove && holdingBack && couldBlock && height) {
+    d.crouching = dir <= 3;
+    set(d, 'block');
+    d.stun = move.blockstun;
+    d.vx = a.facing * move.push;
+    d.hp = Math.max(1, d.hp - (move.chip ?? 0));
+    d.meter = Math.min(MAX_METER, d.meter + move.damage);
+    a.meter = Math.min(MAX_METER, a.meter + move.damage);
+    g.hitstop = Math.max(g.hitstop, Math.max(6, move.hitstop - 3));
+    g.events.push({ type: 'block', who: 1 - i, x: contactX, y: contactY, heavy, damage: move.chip ?? 0 });
+    return;
+  }
+
+  const inCombo = d.state === 'hit' || d.state === 'airHit';
+  // hitting someone during their own attack: before it ends is a counter hit, after is a punish
+  const theirs = moveOf(d);
+  const tag = !theirs ? undefined : d.frame <= theirs.startup + theirs.active ? 'COUNTER' : 'PUNISH';
+  const bonus = tag === 'COUNTER' ? 1 : 0;
+  if (!inCombo) { d.combo = 0; d.comboDamage = 0; d.juggle = 0; }
+  d.combo++;
+
+  const distance = Math.abs(d.x - a.x);
+  const sweet = move.sweet && distance >= move.sweet.min && distance <= move.sweet.max ? move.sweet : undefined;
+  const scaling = Math.max(20, 100 - Math.max(0, d.combo - 2) * 10);   // no one-combo kills
+  const damage = Math.max(1, Math.trunc(((move.damage + (sweet?.bonus ?? 0)) * scaling * (a.maxTimer > 0 ? 85 : 100) * (bonus ? 115 : 100)) / 1000000));
+  if (move.cinema) {                                   // it connected: the rest is told as a scene
+    d.meter = Math.min(MAX_METER, d.meter + damage);
+    g.cinema = { who: i, move: move.id, char: a.char, frame: 0, length: move.cinema, damage, launch: move.launch ?? { vx: 40, vy: 140 } };
+    g.assists = [];
+    g.apples = [];
+    g.hitstop = 0;
+    g.events.push({ type: 'cinema', who: i, x: contactX, y: contactY, heavy: true });
+    return;
+  }
+  d.hp = Math.max(0, d.hp - damage);
+  d.comboDamage += damage;
+  d.meter = Math.min(MAX_METER, d.meter + damage);
+  if (!move.isSuper && a.maxTimer === 0) a.meter = Math.min(MAX_METER, a.meter + damage * 3);
+
+  const launch = sweet?.launch ?? move.launch;
+  d.heavy = heavy;
+  d.crouching = d.crouching && !launch;
+  d.facing = a.facing === 1 ? -1 : 1;
+  if (launch || d.y > 0 || d.hp === 0) {
+    if (d.state === 'airHit') d.juggle += move.juggle;
+    else d.bounced = false;
+    set(d, 'airHit');
+    d.vx = a.facing * (launch?.vx ?? 30);
+    d.vy = launch ? launch.vy - d.juggle * 6 : 95 - d.juggle * 5;
+    if (d.y === 0) d.y = 1;
+  } else {
+    set(d, 'hit');
+    d.stun = Math.max(8, move.hitstun + bonus * 4 - Math.max(0, d.combo - 4));   // hitstun shrinks in long combos
+    d.vx = a.facing * move.push;
+  }
+  g.hitstop = Math.max(g.hitstop, move.hitstop + (sweet ? 6 : 0) + bonus * 10 + (d.hp === 0 ? 12 : 0));
+  g.events.push({ type: d.hp === 0 ? 'ko' : sweet ? 'sweet' : move.throwMove ? 'throw' : 'hit', who: 1 - i, x: contactX, y: contactY, heavy, damage, scaling, tag });
+}
+
+function separate(g: Game) {
+  const [a, b] = g.f;
+  const gap = b.x - a.x;
+  if (Math.abs(gap) < PUSH_WIDTH && Math.abs(a.y - b.y) < 1100 && a.state !== 'down' && b.state !== 'down') {
+    const half = (PUSH_WIDTH - Math.abs(gap) + 1) >> 1;
+    const dir = gap >= 0 ? 1 : -1;
+    a.x -= dir * half;
+    b.x += dir * half;
+  }
+  if (Math.abs(b.x - a.x) > MAX_SEPARATION) {
+    const over = (Math.abs(b.x - a.x) - MAX_SEPARATION + 1) >> 1;
+    const dir = b.x > a.x ? 1 : -1;
+    a.x += dir * over;
+    b.x -= dir * over;
+  }
+  for (const p of g.f) p.x = Math.max(-STAGE_HALF, Math.min(STAGE_HALF, p.x));
+}
+
+function traps(g: Game) {
+  g.f.forEach((p, i) => {
+    const move = moveOf(p);
+    if (!move?.trap || p.frame !== move.startup) return;
+    const x = Math.max(-STAGE_HALF, Math.min(STAGE_HALF, p.x + p.facing * 700));
+    g.apples = g.apples.filter((apple) => apple.owner !== i);          // one apple each
+    g.apples.push({ owner: i, x, age: 0 });
+    g.events.push({ type: 'trap', who: i, x, y: 0, heavy: false });
+  });
+  g.apples = g.apples.filter((apple) => {
+    if (++apple.age > APPLE_LIFE) return false;
+    const foe = g.f[1 - apple.owner];
+    if (apple.age <= APPLE_ARM || foe.y > 0 || !hurtbox(foe) || Math.abs(foe.x - apple.x) > 320) return true;
+    const owner = g.f[apple.owner], had = owner.moveHit;
+    apply(g, apple.owner, APPLE, apple.x);
+    owner.moveHit = had;                                               // the apple is not her move
+    return false;
+  });
+}
+
+function helpers(g: Game) {
+  g.f.forEach((p, i) => {
+    const move = moveOf(p);
+    if (!move?.assist || p.frame !== move.startup) return;
+    g.assists.push(summon(i, move.assist, p, g.f[1 - i]));
+    g.events.push({ type: 'trap', who: i, x: p.x, y: 0, heavy: false });
+  });
+  g.assists = g.assists.filter((a) => {
+    const data = ASSISTS[a.kind], foe = g.f[1 - a.owner];
+    drift(a, foe);
+    const hurt = hurtbox(foe);
+    const box = { x: a.facing === 1 ? a.x + data.box.x : a.x - data.box.x - data.box.w, y: a.y + data.box.y, w: data.box.w, h: data.box.h };
+    if (!a.hit && a.age >= data.active[0] && a.age <= data.active[1] && hurt && overlap(box, world(foe, hurt))) {
+      a.hit = true;
+      const owner = g.f[a.owner], had = owner.moveHit, facing = owner.facing;
+      owner.facing = a.facing;                                          // knocked the way the helper was going
+      apply(g, a.owner, data.move, a.x);
+      owner.moveHit = had;
+      owner.facing = facing;
+    }
+    return a.age < data.life;
+  });
+  if (g.cinema) g.assists = [];
+}
+
+/** The scene is over: the whole price is paid at once and the victim is thrown out of it. */
+function finish(g: Game) {
+  const c = g.cinema!;
+  const a = g.f[c.who], d = g.f[1 - c.who];
+  g.cinema = null;
+  d.hp = Math.max(0, d.hp - c.damage);
+  d.combo++;
+  d.comboDamage += c.damage;
+  d.crouching = false;
+  d.bounced = false;
+  d.facing = a.facing === 1 ? -1 : 1;
+  d.x = Math.max(-STAGE_HALF, Math.min(STAGE_HALF, a.x + a.facing * 900));
+  set(d, 'airHit');
+  d.vx = a.facing * c.launch.vx;
+  d.vy = c.launch.vy;
+  d.y = 900;
+  set(a, 'idle');
+  a.y = 0;
+  a.vx = a.vy = 0;
+  a.move = '';
+  g.hitstop = 10;
+  g.events.push({ type: d.hp === 0 ? 'ko' : 'hit', who: 1 - c.who, x: d.x, y: 1000, heavy: true, damage: c.damage });
+}
+
+/** Advance exactly one frame. Same state + same inputs always gives the same result. */
+export function step(g: Game, inputs: [number, number]): Game {
+  g.frame++;
+  g.events = [];
+  for (const i of [0, 1]) {
+    const p = g.f[i];
+    const input = inputs[i];
+    const pressed = input & ~p.lastInput & (L | H | S | M);
+    if (pressed) {
+      // two buttons a frame or two apart still count as one chord
+      p.buffer = p.bufferAge <= 2 ? p.buffer | pressed : pressed;
+      p.bufferAge = 0;
+    } else p.bufferAge++;
+    p.lastInput = input;
+    const d = numpad(input & (UP | DOWN | 4 | 8), p.facing);
+    p.dirs.push(d);
+    if (p.dirs.length > HISTORY) p.dirs.shift();
+  }
+
+  if (g.cinema) {
+    if (++g.cinema.frame >= g.cinema.length) finish(g);
+    return g;
+  }
+  if (g.hitstop > 0) {          // inputs keep buffering while the hit freezes
+    g.hitstop--;
+    for (const p of g.f) if (p.bufferAge > 0) p.bufferAge--;
+    return g;
+  }
+
+  for (const i of [0, 1]) if (g.f[i].hp > 0 && g.over === 0) act(g, i, inputs[i]);
+  for (const p of g.f) { timers(p); physics(g, p); }
+  separate(g);
+  resolveHits(g);
+  traps(g);
+  helpers(g);
+
+  for (const i of [0, 1]) {
+    const p = g.f[i];
+    if (g.training) {
+      // training: health returns once the combo is over
+      if (free(p) && p.frame > 45 && p.hp < MAX_HP) { p.hp = MAX_HP; p.combo = 0; p.comboDamage = 0; }
+      if (p.meter < MAX_METER && p.maxTimer === 0 && g.frame % 2 === 0) p.meter += 6;
+      p.meter = Math.min(MAX_METER, p.meter);
+    } else if (p.hp <= 0 && g.over === 0) g.over = 1;
+  }
+  if (g.over > 0) g.over++;
+  return g;
+}
+
+export const save = (g: Game): Game => structuredClone(g);

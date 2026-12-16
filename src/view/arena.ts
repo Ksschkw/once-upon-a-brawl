@@ -1,0 +1,646 @@
+// The fight as seen: runs the sim one frame at a time and dresses its state up. Shared by the game, the
+// training room and the move viewer; menus, clocks and rounds belong to whoever owns the arena.
+import * as THREE from 'three';
+import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, hurtbox, moveOf, STAGE_HALF, step, SUPER_FREEZE, world } from '../sim/game';
+import { Box, CharId, ROSTER } from '../sim/moves';
+import { playAnnouncer, playDeathAudio, playVoice } from './audio';
+import { Director } from './cinema';
+import { Effects, sound } from './effects';
+import { Fighter, FighterAsset, loadFighterAsset, outlineUniforms } from './fighter';
+import { HelperViews, Ride, loadHelpers } from './helpers';
+import { AURA } from './hud';
+import { illustrate, type Portrait } from './illustrate';
+import { Ghosts, Particles, Trail } from './juice';
+import { fonts, Overlay, type Title } from './overlay';
+import { blobShadow, trainingStage } from './stage';
+import { paintedStage, StageId } from './stages';
+import { cut, textureOf } from './paint';
+
+export const HIPS = 0.95, FACING_ANGLE = THREE.MathUtils.degToRad(72);
+export const hexOf = (colour: string) => new THREE.Color(colour).getHex();
+
+export interface Roster {
+  assets: Record<CharId, FighterAsset>;
+  helpers: Awaited<ReturnType<typeof loadHelpers>>;
+  ids: CharId[];
+}
+
+/** Everything the fight needs from disk. A fighter still in the workshop (no file yet) is simply left out. */
+export async function loadRoster(goldilocks = 'goldilocks-mixamo'): Promise<Roster> {
+  const files = [['goldilocks', goldilocks], ['snowwhite', 'snowwhite-mixamo'], ['pan', 'pan-mixamo'], ['redhood', 'redhood-mixamo'], ['star', 'star-mixamo']] as const;
+  const [pairs, helpers] = await Promise.all([
+    Promise.all(files.map(async ([id, file]) => [id, await loadFighterAsset(file).catch(() => null)] as const)),
+    loadHelpers(),
+    fonts(),
+  ]);
+  const assets = Object.fromEntries(pairs.filter(([, a]) => a)) as Record<CharId, FighterAsset>;
+  return { assets, helpers, ids: Object.keys(assets) as CharId[] };
+}
+
+/** Default portrait framing and expression for character select cards and HUD health bars. */
+export const CARD: Record<CharId, Partial<Portrait>> = {
+  goldilocks: { clip: 'idle~fighting-idle', frame: 20, turn: 0.22, high: 0.08, face: { smile: 1 } },
+  snowwhite: { clip: 'idle', frame: 0, turn: 0.26, high: 0.06, face: { smirk: 1 } },
+  pan: { clip: 'taunt~being-cocky', frame: 30, turn: 0.2, high: 0.06, face: { smirk: 1 } },
+  redhood: { clip: 'idle~angry', frame: 24, turn: 0.22, high: 0.06, face: { angry: 1 } },
+  star: { clip: 'idle', frame: 0, turn: 0.2, high: 0.08, face: { blink: 1, smile: 1 } },
+};
+
+/** Small head shots for the health bars. */
+export function faceCards(renderer: THREE.WebGLRenderer, roster: Roster) {
+  return Object.fromEntries(roster.ids.map((id) => [id, illustrate(renderer, roster.assets[id], {
+    width: 192, height: 208, crop: 'face', colour: AURA[id], ...CARD[id],
+  }).toDataURL()])) as Record<CharId, string>;
+}
+
+export function createRenderer() {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  document.body.prepend(renderer.domElement);
+  return renderer;
+}
+
+/** The frame of each super wind-up that faces us best. */
+const PORTRAIT: Partial<Record<CharId, number>> = { goldilocks: 62, redhood: 62, star: 60 };
+
+// ---------- sizes that swell past all sense: [bones, peak size] ----------
+const BIG: Record<string, [string[], number]> = {
+  'snowwhite:5H': [['RightHand'], 1.35], 'snowwhite:236S': [['RightHand'], 1.6], 'snowwhite:6S': [['RightHand'], 1.3],
+  'snowwhite:2H': [['RightHand'], 1.4], 'snowwhite:2S': [['RightHand', 'LeftHand'], 1.35], 'snowwhite:5S': [['RightHand', 'LeftHand'], 1.2],
+  'snowwhite:super': [['RightHand', 'LeftHand'], 1.6], 'snowwhite:jH': [['RightHand', 'LeftHand'], 1.3], 'snowwhite:5L': [['LeftHand'], 1.15],
+  'snowwhite:jD': [['RightFoot'], 1.35], 'pan:5H': [['LeftFoot'], 1.45], 'pan:jD': [['RightFoot'], 1.5], 'pan:2H': [['LeftFoot'], 1.35],
+  'pan:22H': [['LeftFoot', 'RightFoot'], 1.6], 'pan:super': [['LeftFoot', 'RightFoot', 'LeftHand', 'RightHand'], 1.4],
+  'redhood:5H': [['RightHand'], 1.45], 'redhood:5S': [['RightForeArm', 'RightHand'], 1.25], 'redhood:2H': [['RightLeg'], 1.25],
+  'redhood:2S': [['RightHand'], 1.6], 'redhood:236S': [['LeftHand', 'RightHand'], 1.4], 'redhood:63214S': [['LeftHand', 'RightHand'], 1.35],
+  'redhood:22S': [['LeftHand', 'RightHand'], 1.55], 'redhood:22H': [['RightFoot'], 1.5], 'redhood:jD': [['LeftFoot', 'RightFoot'], 1.4],
+  'goldilocks:5L': [['LeftHand'], 1.35], 'goldilocks:jL': [['LeftFoot'], 1.35],
+};
+
+// ---------- sim state -> animation ----------
+/** Knockouts keyed by us play through from the moment of the blow: [last frame in the air, frame to land on]. */
+const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: [32, 42], pan: [40, 50], redhood: [34, 42], star: [34, 42] };
+const STAND_IN: Record<string, string> = { ultra: 'super', jD: 'jH', runH: 'jH', '22H': 'taunt', '22S': 'taunt', '63214S': 'taunt' };
+export const INTRO = 150, INTRO_CLIP = 110;
+
+/** Which clip, at which frame, eased in over how many frames. */
+export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fighter['clips'], intro = 0): [string, number, number] {
+  const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
+  const ko = KO[p.char];
+  if (keyed && p.hp <= 0 && p.state === 'airHit') return ['ko', Math.min(p.frame, ko[0]), 3];
+  if (keyed && p.state === 'ko') return ['ko', ko[1] + p.frame, 4];
+  if (winner && g.over > 50 && p.y === 0 && p.state !== 'attack') return ['win', g.over - 50, 12];
+  if (intro > INTRO - INTRO_CLIP && clips.intro) return ['intro', INTRO - intro, 0];
+  if (g.hitstop > 0 && p.state === 'attack' && moveOf(p)?.isSuper && p.frame <= 1 && clips.superIntro) return ['superIntro', SUPER_FREEZE - g.hitstop, 4];
+  switch (p.state) {
+    case 'attack': return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', p.frame, p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
+    case 'hit': return [p.heavy ? 'hitHeavy' : 'hit', (p.frame * (p.heavy ? 34 : 30)) / Math.max(p.stun, 1), 2];
+    case 'block': return [p.crouching ? 'crouchBlock' : 'block', p.frame, 3];
+    case 'air': return p.vy < -35 && clips.fall ? ['fall', p.frame, 8] : ['jump', p.frame, 6];
+    case 'land': return ['land', p.frame * 2.5, 3];
+    case 'idle': return ['idle', g.frame, 12];
+    case 'walkF': case 'walkB': case 'run': return [p.state, p.frame, 9];
+    case 'crouch': return ['crouch', p.frame, 7];
+    // the fall is read off how fast the body rises or drops, so every launch height plays the whole performance
+    case 'airHit': return keyed ? ['airHit', p.frame <= 6 ? p.frame : THREE.MathUtils.clamp(28 - p.vy * 0.12, 8, 50), 2] : ['hitHeavy', 10 + Math.min(p.frame * 0.3, 8), 3];
+    case 'down': return keyed ? ['down', p.frame, 3] : ['down', 24 + Math.min(p.frame, 10), 0];
+    case 'ko': return ['ko', 42 + Math.min(p.frame, 18), 0];
+    case 'getup': return ['getup', p.frame, keyed ? 4 : 6];
+    default: return [p.state, p.frame, 4];                      // backdash, prejump
+  }
+}
+
+export function phase(p: SimFighter): string {
+  const move = moveOf(p);
+  if (move) {
+    const [from, to] = move.counter ?? [0, -1];
+    if (move.counter && p.frame >= from && p.frame <= to) return 'guard';
+    return p.frame <= move.startup ? 'startup' : p.frame <= move.startup + move.active ? 'active' : 'recovery';
+  }
+  if (p.state === 'hit' || p.state === 'block') return p.state;
+  return p.state === 'airHit' || p.state === 'down' || p.state === 'getup' || p.state === 'ko' ? 'down' : 'idle';
+}
+export const within = (frame: number, w?: [number, number]) => !!w && frame >= w[0] && frame <= w[1];
+
+interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number }
+
+export class Arena {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 80);
+  readonly overlay = new Overlay();
+  game!: Game;
+  sides: Side[] = [];
+  boxes = false;
+  /** Frames of the walk-on left before the fight starts; inputs are ignored meanwhile. */
+  intro = 0;
+  koTime = 0;
+  picks: [CharId, CharId] = ['goldilocks', 'snowwhite'];
+  /** Pictures for the super cut-in, made as needed. */
+  private art = new Map<CharId, HTMLCanvasElement>();
+
+  private effects = new Effects(this.scene);
+  private particles = new Particles();
+  private helpers: HelperViews;
+  private director: Director;
+  private titling: Title | null = null;                    // the super being performed, for its name card
+  private dim = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshBasicMaterial({ color: 0x0a0514, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+  private backdrop?: THREE.Group;
+  private shadows = [blobShadow(), blobShadow()];
+  private shields = [this.effects.shield(), this.effects.shield()];
+  private punch = 0; private kick = 0; private roll = 0;
+  private hitDim = 0; private hitSpeed = 0;
+  private superWho = 0; private superOn = false;
+  private shot?: ReturnType<Director['tick']>;          // set while a super scene is playing
+  private eye = new THREE.Vector3(0, 1.05, 6); private target = new THREE.Vector3(0, 0.76, 0);
+  private cameraX = 0; private cameraZ = 6;
+  private apples: { group: THREE.Group; glow: THREE.SpriteMaterial }[] = [];
+  private boxPool: { line: THREE.LineSegments; fill: THREE.Mesh }[] = [];
+  private boxGroup = new THREE.Group();
+
+  constructor(readonly renderer: THREE.WebGLRenderer, readonly roster: Roster) {
+    this.helpers = new HelperViews(roster.helpers, (x, n, spread) => this.particles.dust(x, n, spread));
+    this.director = new Director(this.scene, roster.helpers, this.helpers, {
+      hit: (x, y, big, dir) => {
+        this.effects.spark('hit', x, y, big, dir);
+        this.particles.streaks(x, y, dir, 0xffc56a, big ? 16 : 8, big ? 1.4 : 0.8);
+        sound(big ? 'heavy' : 'hit');
+      },
+      word: (text, x, y, colour) => {                      // tagged on the glass, so a close-up cannot blow it up
+        const at = new THREE.Vector3(x, y, 0.4).project(this.camera);
+        this.overlay.tag(text, (at.x + 1) / 2, (1 - at.y) / 2, colour);
+      },
+      card: (text, colour) => this.overlay.card(text, colour),
+      title: () => this.overlay.title(this.titling),
+      titleOff: () => this.overlay.title(null),
+      flash: (colour, strength) => this.overlay.screenFlash(colour, strength),
+      shake: (amount) => (this.effects.shake = Math.max(this.effects.shake, amount)),
+      ring: (x, y, colour, size) => this.particles.ring(x, y, hexOf(colour), size, y < 0.2),
+      burst: (x, y, colour, count) => this.particles.streaks(x, y, 1, hexOf(colour), count, 2),
+      dust: (x, count) => this.particles.dust(x, count, 0.9),
+      sound,
+      speed: (opacity) => this.overlay.speed(opacity),
+    }, FACING_ANGLE, HIPS);
+    this.dim.position.z = -0.9;
+    this.dim.renderOrder = -1;
+    this.scene.add(this.particles.group, this.helpers.group, this.dim, this.boxGroup, ...this.shadows);
+    const resize = () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      outlineUniforms.uAspect.value = this.camera.aspect;
+    };
+    window.addEventListener('resize', resize);
+    resize();
+    this.setStage('training');
+  }
+
+  setStage(id: StageId | 'training') {
+    if (this.backdrop) this.scene.remove(this.backdrop);
+    if (id === 'training') {
+      this.backdrop = trainingStage();
+      this.scene.background = new THREE.Color(0x2b3346);
+      this.scene.fog = new THREE.Fog(0x2b3346, 12, 30);
+    } else {
+      const { group, sky } = paintedStage(id);
+      this.backdrop = group;
+      this.scene.background = sky;
+      this.scene.fog = null;
+    }
+    this.scene.add(this.backdrop);
+  }
+
+  private dress(i: number, char: CharId) {
+    const old = this.sides[i];
+    if (old) this.scene.remove(old.holder, old.ghosts.group, old.trail.mesh);
+    const asset = this.roster.assets[char];
+    const view = new Fighter(asset, i === 1 && this.sides[0]?.char === char ? 0xbfd0ff : 0xffffff);      // mirror match: blue
+    view.root.rotation.y = FACING_ANGLE;
+    view.root.position.y = -HIPS;
+    const tumble = new THREE.Group();                                       // turns her about the hips when launched
+    tumble.position.y = HIPS;
+    tumble.add(view.root);
+    const holder = new THREE.Group();                                       // facing left is the mirror image, as in 2D fighters
+    holder.add(tumble);
+    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0 };
+    this.scene.add(holder, side.ghosts.group, side.trail.mesh);
+    this.sides[i] = side;
+  }
+
+  /** A fresh fight. */
+  setup(picks: [CharId, CharId], training: boolean, intro = 0) {
+    this.picks = picks;
+    this.dress(0, picks[0]);
+    this.dress(1, picks[1]);
+    this.game = createGame(training, picks[0], picks[1]);
+    this.intro = intro;
+    this.koTime = 0;
+    this.stopScene();
+    this.superOn = false;
+    this.punch = this.kick = this.roll = this.hitDim = this.hitSpeed = 0;
+    this.overlay.clear();
+    this.cameraZ = 6;
+    this.cameraX = 0;
+  }
+
+  private card(id: CharId) {
+    let art = this.art.get(id);
+    if (!art) this.art.set(id, (art = illustrate(this.renderer, this.roster.assets[id], { width: 520, height: 360, crop: 'face', colour: AURA[id], clip: 'superIntro', frame: PORTRAIT[id] ?? 40, face: { angry: 1, open: 1 } })));
+    return art;
+  }
+
+  // ---------- events -> juice ----------
+  private feel(e: GameEvent) {
+    const x = e.x / 1000, y = e.y / 1000, { effects, particles, overlay, game } = this;
+    const victim = this.sides[e.who], dir = game.f[1 - e.who].facing;
+    const light = (colour: number, frames: number) => { victim.flash = frames; victim.flashColour = colour; };
+    const hurt = (size: number) => {
+      this.punch = Math.max(this.punch, size);
+      this.kick += dir * size * 0.95;
+    };
+    switch (e.type) {
+      case 'bounce':
+        particles.dust(x, 16, 0.9);
+        particles.ring(x, 0, 0xffe2b0, 1.3, true);
+        effects.shake = Math.max(effects.shake, 0.06);
+        this.punch = Math.max(this.punch, 0.05);
+        sound('heavy');
+        return;
+      case 'block':
+        effects.block(x + dir * -0.05, y, e.heavy, dir);
+        effects.word('GUARD', x, y + 0.62, '#57c7ff', 1.15);
+        particles.ring(x, y, 0x8fe0ff, 0.6);
+        light(0x2f8cff, 16);
+        hurt(0.02);
+        sound('block');
+        return;
+      case 'armor':
+        effects.spark('hit', x, y, false, dir);
+        effects.burst(x, y, 0xff9a2a, 1.0);
+        particles.ring(x, y, 0xff9a2a, 0.8);
+        effects.word('ARMOUR!', x, y + 0.55, '#ffb347');
+        light(0xff8a1f, 14);
+        hurt(0.04);
+        sound('heavy');
+        return;
+      case 'counter':
+        effects.word('MIRRORED!', x, y + 0.7, '#8ff0ff');
+        effects.burst(x, y, 0x8ff0ff, 1.4);
+        particles.ring(x, y, 0x8ff0ff, 1.5);
+        overlay.screenFlash('#bff4ff', 0.7);
+        sound('super');
+        playVoice(game.f[e.who].char, 'comedy', 1200);
+        return;
+      case 'super': {
+        this.superWho = e.who;
+        this.superOn = true;
+        const p = game.f[e.who];
+        this.titling = { id: p.char, name: ROSTER[p.char].name, move: p.move === 'ultra' ? ROSTER[p.char].ultraName : ROSTER[p.char].superName, aura: AURA[p.char], art: this.card(p.char), right: e.who === 1 };
+        overlay.title(this.titling);
+        overlay.screenFlash('#ffffff', 0.85);
+        sound('super');
+        playVoice(p.char, p.move === 'ultra' ? 'ultra' : 'super', 300);
+        return;
+      }
+      case 'cinema': {
+        const c = game.cinema!, a = game.f[c.who];
+        for (const side of this.sides) { side.tilt = side.tumble.rotation.z = 0; side.trail.sample(side.view, null); side.ghosts.show(null); side.ghosts.group.visible = side.trail.mesh.visible = false; side.view.flash(0, 0); side.view.bulge([], 1); }
+        for (const guard of this.shields) guard.visible = false;
+        this.superOn = false;
+        this.overlay.clear();
+        this.overlay.screenFlash('#ffffff', 1);
+        this.director.start(c, a.x / 1000, a.facing, this.backdrop);
+        document.body.classList.add('scene');
+        sound('super');
+        return;
+      }
+      case 'max': {
+        const colour = AURA[game.f[e.who].char];
+        effects.word('MAX!', x, 2.1, colour);
+        particles.ring(x, 0.9, hexOf(colour), 1.6);
+        overlay.screenFlash(colour, 0.45);
+        this.punch = 0.07;
+        sound('super');
+        return;
+      }
+      case 'trap':
+        particles.dust(x, 5, 0.25);
+        sound('swing');
+        return;
+      default: break;
+    }
+    const big = e.heavy || e.type !== 'hit' || e.tag === 'COUNTER';
+    effects.spark(e.type === 'sweet' ? 'sweet' : 'hit', x, y, big, dir);
+    particles.streaks(x, y, dir, e.type === 'sweet' ? 0xfff2a0 : 0xffc56a, big ? 18 : 8, big ? 1.5 : 0.8);
+    if (big) {
+      const tint = e.type === 'sweet' ? 0xfff2a0 : e.tag === 'COUNTER' ? 0xff4438 : 0xff9e3a;
+      particles.rays(x, y, dir, tint, e.type === 'ko' ? 28 : 20, e.type === 'ko' ? 2.5 : 2.1);
+      particles.bolt(x, y, tint, e.type === 'sweet' ? 1.45 : 1.05);
+      this.hitDim = Math.max(this.hitDim, e.type === 'ko' ? 16 : e.type === 'sweet' || e.tag === 'COUNTER' ? 14 : 11);
+      this.hitSpeed = Math.max(this.hitSpeed, e.type === 'ko' ? 16 : e.type === 'sweet' || e.tag === 'COUNTER' ? 14 : 10);
+      this.roll = -dir * 0.032;
+    }
+    light(0xffffff, big ? 8 : 4);
+    hurt(big ? 0.135 : 0.038);
+    if (e.tag === 'COUNTER') {
+      effects.word('COUNTER!', x, y + 0.55, '#ff5a4a');
+      particles.bolt(x, y, 0xff4438, 1.5);
+      overlay.screenFlash('#ff3b2f', 0.38);
+      this.punch = Math.max(this.punch, 0.16);
+      this.kick += dir * 0.08;
+      this.roll = -dir * 0.075;
+      playVoice(game.f[1 - e.who].char, 'comedy', 3000);
+      playAnnouncer('counter', 12000);
+    } else if (e.tag === 'PUNISH') {
+      effects.word('PUNISH!', x, y + 0.55, '#c9a2ff');
+      playVoice(game.f[1 - e.who].char, 'comedy', 3500);
+    }
+    if (e.type === 'sweet') {
+      effects.word('JUST RIGHT!', x, y + 0.75);
+      particles.bolt(x, y, 0xffd83a, 1.65);
+      this.punch = Math.max(this.punch, 0.17);
+      this.roll = -dir * 0.055;
+      playAnnouncer('sweet', 12000);
+      playVoice(game.f[e.who].char, 'comedy', 6000);
+    }
+    if (e.type === 'ko') {
+      this.koTime = 100;
+      overlay.screenFlash('#ffffff', 1);
+      effects.burst(x, y, 0xffffff, 2.2);
+      particles.bolt(x, y, 0xffffff, 2.3);
+      particles.streaks(x, y, dir, 0xffffff, 30, 2.4);
+      this.punch = Math.max(this.punch, 0.2);
+      this.roll = -dir * 0.08;
+      sound('big');
+      playDeathAudio(game.f[e.who].char);
+      window.setTimeout(() => playAnnouncer('ko', 4000), 550);
+    } else if (big) {
+      playVoice(game.f[e.who].char, 'hurt', 2500);
+    }
+    sound(big ? 'heavy' : 'hit');
+  }
+
+  private swell(side: Side, p: SimFighter) {
+    const move = moveOf(p);
+    const big = move && BIG[`${p.char}:${p.move}`];
+    if (!move || !big) return side.view.bulge([], 1);
+    const out = move.startup + move.active + 3;
+    const t = p.frame <= move.startup ? Math.max(0, 1 - (move.startup - p.frame) / 6) : p.frame <= out ? 1 : Math.max(0, 1 - (p.frame - out) / 8);
+    side.view.bulge(big[0], 1 + (big[1] - 1) * t);
+  }
+
+  /** Advance one frame. */
+  tick(mine: number, theirs: number) {
+    if (this.intro > 0) {
+      if (this.intro === 120) playVoice(this.picks[0], 'taunt', 2000);
+      else if (this.intro === 55) playVoice(this.picks[1], 'taunt', 2000);
+      this.intro--;
+      mine = theirs = 0;
+    }
+    const g = this.game;
+    const before = g.f.map((p) => ({ state: p.state, move: p.state === 'attack' ? p.move : '', frame: p.frame }));
+    const frozen = g.hitstop > 0;
+    step(g, [mine, theirs]);
+    if (this.director.running) {
+      if (g.cinema) return this.perform();
+      this.stopScene();
+    }
+    if (this.superOn && g.hitstop === 0) {
+      this.superOn = false;
+      this.overlay.title(null);
+    }
+    const rides: Ride[] = g.f.flatMap((p, owner) => (moveOf(p)?.ride ? [{ owner, frame: p.frame, x: p.x, facing: p.facing }] : []));
+    const carried = this.helpers.update(g, rides);
+    for (const e of g.events) this.feel(e);
+    if (g.cinema && this.director.running) return this.perform();
+
+    g.f.forEach((p, i) => {
+      const side = this.sides[i], was = before[i], x = p.x / 1000, particles = this.particles;
+      if (p.state === 'attack' && (was.move !== p.move || p.frame < was.frame)) {
+        sound('swing');
+        const fresh = moveOf(p);
+        if (fresh?.special && !fresh.isSuper) {
+          this.overlay.special(i, fresh.name, AURA[p.char], p.char);
+          playVoice(p.char, 'special', 1800);
+        } else if (fresh && !fresh.isSuper && (p.move === '5H' || p.move === '2H' || p.move === 'jH' || p.move === 'jD' || p.move === 'runH')) {
+          playVoice(p.char, 'grunt', 1200);
+        }
+      }
+      if (p.state !== was.state) {
+        if (p.state === 'land') particles.dust(x, 6);
+        if (p.state === 'run' || p.state === 'backdash') particles.dust(x - p.facing * 0.2, 6, 0.3);
+        if (p.state === 'air' && was.state === 'prejump') particles.dust(x, 5, 0.3);
+        if (p.state === 'down' || p.state === 'ko') particles.dust(x, 10, 0.7);
+      }
+      const [clip, frame, blend] = animationFor(p, g, p.hp > 0 && g.over > 0, side.view.clips, this.intro);
+      const move = moveOf(p);
+      const struck = p.state === 'hit' || p.state === 'airHit';
+      const performing = clip === 'superIntro' || clip === 'intro';
+      const other = g.f[1 - i];
+      const heavyRecoil = p.state === 'attack' && (other.state === 'hit' || other.state === 'airHit') && other.heavy;
+      const jitter = g.hitstop > 0 ? (struck ? (g.hitstop % 2 ? 0.055 : -0.055) : heavyRecoil ? (g.hitstop % 2 ? 0.02 : -0.02) : 0) : 0;
+      side.view.pose(clip, frame, frozen && !performing ? 0 : 1, blend);
+      this.swell(side, p);
+      const face = side.view.faceAt();
+      if (struck) face.hurt = 1;                                         // whatever the clip says, a blow shows
+      else if (p.state === 'block') face.angry = Math.max(face.angry ?? 0, 1);
+      else if (move && !side.view.clips[clip]?.face.length && p.frame > move.startup - 3 && p.frame <= move.startup + move.active + 4) face.angry = face.open = 1;
+      const beat = (g.frame + i * 71) % 197;                             // a blink every three seconds or so, out of step
+      if (beat < 9 && p.hp > 0 && !struck) face.blink = Math.max(face.blink ?? 0, 1 - Math.abs(beat - 4) / 5);
+      side.view.setFace(face);
+      if ((p.state === 'down' || p.state === 'ko') && Math.abs(p.vx) > 8 && g.frame % 4 === 0) particles.dust(x, 2, 0.2);       // skid
+      // old rigs only: head goes away from the blow and the hips drop toward the floor
+      side.tilt = p.state === 'airHit' && clip === 'hitHeavy' ? side.tilt + (1.45 - side.tilt) * (frozen ? 0 : 0.09) : 0;
+      side.tumble.rotation.z = side.tilt;
+      side.tumble.position.y = HIPS - 0.8 * (side.tilt / 1.45) * Math.max(0, 1 - p.y / 1200);
+      // a victory walk really travels
+      const travel = side.view.clips[clip]?.travel;
+      const along = travel ? Math.min(1, side.view.frame / side.view.clips[clip].frames) * 0.85 : 0;
+      const [left, ahead] = travel ?? [0, 0];
+      const room = Math.max(0, Math.abs(g.f[1 - i].x - p.x) / 1000 - 0.95);       // she stops short of whoever is on the floor
+      side.view.root.position.set(Math.min(room, (left * Math.cos(FACING_ANGLE) + ahead * Math.sin(FACING_ANGLE)) * along), -HIPS,
+        (ahead * Math.cos(FACING_ANGLE) - left * Math.sin(FACING_ANGLE)) * along);
+      // hair and chest are simulated unmirrored, then the holder is flipped back
+      side.holder.scale.x = 1;
+      side.holder.position.set(x * p.facing, p.y / 1000 + carried[i], 0);
+      side.view.physics(frozen && !performing ? 0 : 1 / 60);
+      side.holder.scale.x = p.facing;
+      side.holder.position.set(x + jitter, p.y / 1000 + carried[i], p.state === 'attack' ? 0.03 : 0);
+      const guard = this.shields[i];                               // stays up for as long as the block does
+      guard.visible = p.state === 'block';
+      if (guard.visible) {
+        guard.position.set(x + p.facing * 0.34, p.crouching ? 0.6 : 1.05, 0.35);
+        const fresh = Math.max(0, 1 - p.frame / 10);
+        guard.scale.set(0.55 + fresh * 0.15, (p.crouching ? 0.75 : 1.15) + fresh * 0.15, 1);
+        guard.material.opacity = 0.2 + fresh * 0.35;
+      }
+      side.holder.updateWorldMatrix(true, true);
+      const stands = side.view.root.getWorldPosition(new THREE.Vector3());       // a victory walk leaves the sim's spot
+      this.shadows[i].position.set(travel ? stands.x : x, 0.004 + i * 0.001, travel ? stands.z : 0);
+      this.shadows[i].scale.setScalar(Math.max(0.55, 1 - p.y / 3500));
+
+      if (side.flash > 0) side.flash--;
+      const power = p.maxTimer > 0 ? 0.18 + 0.1 * Math.sin(g.frame / 4) : 0;
+      side.view.flash(side.flash ? side.flashColour : hexOf(AURA[p.char]), side.flash ? Math.min(0.45, side.flash / 16) : power);
+
+      if (frozen) return;
+      const swinging = !!move && !move.counter && !move.trap && !move.throwMove && p.frame >= move.startup - 4 && p.frame <= move.startup + move.active + 3;
+      side.trail.sample(side.view, !swinging ? null : move.special || move.dive ? hexOf(AURA[p.char]) : 0xfff0c8);
+      side.ghosts.record({ clip, frame: side.view.frame, x, y: p.y / 1000, facing: p.facing });
+      const dashing = p.state === 'run' || p.state === 'backdash';
+      side.ghosts.show(p.maxTimer > 0 || move?.isSuper || move?.dive || (move?.drive && p.vx !== 0) || dashing ? hexOf(AURA[p.char]) : null);
+    });
+
+    this.drawApples();
+    this.effects.update();
+    this.particles.update();
+    this.punch *= 0.86;
+    this.kick *= 0.82;
+    this.roll *= 0.88;
+    if (this.hitDim > 0) this.hitDim--;
+    if (this.hitSpeed > 0) this.hitSpeed--;
+    if (this.koTime > 0) this.koTime--;
+  }
+
+  /** One frame of a super scene: the director places everyone, and only the effects run on. */
+  private perform() {
+    const g = this.game;
+    for (const shadow of this.shadows) shadow.visible = false;
+    for (const { group } of this.apples) group.visible = false;
+    this.helpers.update({ ...g, assists: [] }, []);
+    this.shot = this.director.tick(g.cinema!, this.sides);
+    this.effects.update();
+    this.particles.update();
+  }
+
+  private stopScene() {
+    if (!this.director.running) return;
+    this.director.end(this.sides, this.backdrop);
+    this.shot = undefined;
+    document.body.classList.remove('scene');
+    this.overlay.clear();
+    for (const shadow of this.shadows) shadow.visible = true;
+    this.cameraZ = 6;
+    this.sides.forEach((s) => {
+      s.tilt = 0;
+      s.ghosts.group.visible = s.trail.mesh.visible = true;
+    });
+  }
+
+  private drawApples() {
+    const g = this.game;
+    while (this.apples.length < g.apples.length) {
+      const group = new THREE.Group();
+      const map = textureOf(cut('apple'));
+      const fruit = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, alphaTest: 0.4 }));
+      fruit.scale.setScalar(0.3);
+      const glow = new THREE.SpriteMaterial({ map, color: 0x8dff4a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const halo = new THREE.Sprite(glow);
+      halo.scale.setScalar(0.42);
+      group.add(halo, fruit);
+      this.scene.add(group);
+      this.apples.push({ group, glow });
+    }
+    this.apples.forEach(({ group, glow }, i) => {
+      const apple = g.apples[i];
+      group.visible = !!apple;
+      if (!apple) return;
+      group.position.set(apple.x / 1000, 0.1, 0.1);
+      glow.opacity = apple.age > APPLE_ARM ? 0.18 + 0.14 * Math.sin(apple.age / 6) : 0;       // glows once it is live
+    });
+  }
+
+  private drawBoxes() {
+    const g = this.game, pool = this.boxPool;
+    let n = 0;
+    const show = (p: SimFighter, b: Box | null, colour: number) => {
+      if (!b) return;
+      let box = pool[n];
+      if (!box) {
+        const face = new THREE.PlaneGeometry(1, 1);
+        const line = new THREE.LineSegments(new THREE.EdgesGeometry(face), new THREE.LineBasicMaterial({ depthTest: false }));
+        const fill = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, opacity: 0.16 }));
+        line.renderOrder = 20;
+        fill.renderOrder = 19;
+        this.boxGroup.add(line, fill);
+        pool.push((box = { line, fill }));
+      }
+      n++;
+      const w = world(p, b);
+      for (const part of [box.line, box.fill]) {
+        part.visible = true;
+        (part.material as THREE.MeshBasicMaterial).color.setHex(colour);
+        part.position.set((w.x + w.w / 2) / 1000, (w.y + w.h / 2) / 1000, 0.3);
+        part.scale.set(w.w / 1000, w.h / 1000, 1);
+      }
+    };
+    if (this.boxes) {
+      for (const p of g.f) {
+        const armoured = within(p.frame, moveOf(p)?.armor);
+        show(p, hurtbox(p), phase(p) === 'guard' ? 0xff7ad9 : armoured ? 0xff9a2a : 0x3dff7a);
+        const move = moveOf(p);
+        const live = !!move && !move.counter && !move.trap && p.frame > move.startup && p.frame <= move.startup + move.active;
+        show(p, hitbox(p) ?? (live ? move.box : null), 0xff3d3d);
+      }
+    }
+    for (let i = n; i < pool.length; i++) pool[i].line.visible = pool[i].fill.visible = false;
+  }
+
+  /** Where the camera wants to be, given what is happening. */
+  private direct(): { eye: THREE.Vector3; target: THREE.Vector3; snap: number; roll: number } {
+    const g = this.game, [a, b] = g.f, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    if (this.superOn && g.hitstop > 0) {                       // the performance: on the face, out to the waist, then back
+      const p = g.f[this.superWho], x = p.x / 1000, y = p.y / 1000, f = p.facing, t = SUPER_FREEZE - g.hitstop;
+      // the camera holds their head wherever the flourish takes it, and never drops below chest height
+      const head = this.sides[this.superWho].view.bone('Head')?.getWorldPosition(new THREE.Vector3()) ?? V(x, 1.45 + y, 0);
+      if (t < 24) return { eye: V(head.x + f * (0.85 - t * 0.008), head.y + 0.08, 2.1 - t * 0.01), target: V(head.x + f * 0.02, head.y - 0.07, 0), snap: t < 2 ? 1 : 0.4, roll: -f * 0.05 };
+      if (t < 50) return { eye: V(head.x + f * (1.7 - (t - 24) * 0.018), head.y - 0.12, 3.1), target: V(head.x, head.y - 0.3, 0), snap: t < 26 ? 1 : 0.35, roll: f * 0.06 };
+      return { eye: V(x + f * 0.9, 1.2 + y, 4.3), target: V(x + f * 0.45, 1.05 + y, 0), snap: 0.35, roll: 0 };
+    }
+    const spread = Math.abs(a.x - b.x) / 1000;
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
+    let wantZ = THREE.MathUtils.clamp((spread / 2 + 0.95) / half, 5.4, 9);
+    const rider = g.assists.some((s) => s.kind === 'hunter');
+    if (rider) wantZ = Math.max(wantZ, 7);                   // make room for a man on a horse
+    const limit = Math.max(0, STAGE_HALF / 1000 + 0.6 - half * wantZ);
+    const wantX = THREE.MathUtils.clamp((a.x + b.x) / 2000, -limit, limit);
+    this.cameraX += (wantX - this.cameraX) * 0.18;
+    this.cameraZ += (wantZ - this.cameraZ) * 0.14;
+    const lift = Math.max(a.y, b.y) / 1000, high = rider ? 0.3 : 0;
+    const champion = g.over > 60 ? g.f.findIndex((p) => p.hp > 0) : -1;
+    if (champion >= 0) {                   // push in on the winner and drift round them
+      const at = this.sides[champion].view.root.getWorldPosition(new THREE.Vector3()), f = g.f[champion].facing;
+      const sway = Math.sin((g.over - 60) / 90);
+      return { eye: V(at.x + f * (0.5 + sway * 0.7), 1.0, 4.3), target: V(at.x, 0.98, at.z), snap: 0.05, roll: 0 };
+    }
+    if (this.koTime > 30) return { eye: V((a.x + b.x) / 2000, 1.15 + lift * 0.4, Math.max(4, this.cameraZ * 0.74) + lift * 0.7), target: V((a.x + b.x) / 2000, 0.85 + lift * 0.45, 0), snap: 0.55, roll: 0 };
+    return { eye: V(this.cameraX, 1.05 + high + lift * 0.25, this.cameraZ * (1 - this.punch)), target: V(this.cameraX, 0.76 + high + lift * 0.3, 0), snap: rider ? 0.16 : 0.55, roll: 0 };
+  }
+
+  draw() {
+    const { camera, overlay } = this, scene = this.shot;
+    const fov = scene?.fov ?? 30;
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    const shot = scene ? { eye: scene.eye, target: scene.target, snap: 1, roll: scene.roll } : this.direct();
+    this.eye.lerp(shot.eye, shot.snap);
+    this.target.lerp(shot.target, shot.snap);
+    const shake = this.effects.shake;
+    camera.position.set(this.eye.x + this.kick + (Math.random() - 0.5) * shake, this.eye.y + (Math.random() - 0.5) * shake, this.eye.z);
+    camera.lookAt(this.target.x + this.kick, this.target.y, this.target.z);
+    camera.rotateZ(this.roll + shot.roll);
+
+    const performing = this.superOn && this.game.hitstop > 0;
+    const hitDark = this.hitDim > 0 ? Math.min(0.62, (this.hitDim / 12) * 0.58) : 0;
+    const dark = scene ? 0 : performing ? 0.72 : Math.max(this.koTime > 0 ? 0.55 : 0, hitDark);
+    this.dim.material.opacity += (dark - this.dim.material.opacity) * (scene ? 1 : hitDark > this.dim.material.opacity ? 0.65 : 0.25);
+    const hitSpd = this.hitSpeed > 0 ? Math.min(0.45, (this.hitSpeed / 12) * 0.42) : 0;
+    if (!scene) overlay.speed(Math.max(performing ? 0.45 : this.koTime > 60 ? 0.3 : 0, hitSpd));
+    overlay.cinema(performing || this.koTime > 0 || !!scene);
+    this.drawBoxes();
+    this.renderer.render(this.scene, camera);
+  }
+
+  /** How fast the sim should be run: the finish plays in slow motion. */
+  get pace() { return this.koTime > 30 ? 0.3 : 1; }
+}

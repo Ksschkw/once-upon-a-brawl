@@ -1,0 +1,1 @@
+{"eyes": {"rect": [-0.08359, 0.07609, 0.07578, 0.13078], "columns": 1, "rows": 4, "cells": {"base": 0, "shut": 1, "angry": 2, "wide": -1, "squeeze": 3}}, "mouth": {"rect": [-0.05156, 0.00578, 0.05156, 0.07609], "columns": 2, "rows": 4, "cells": {"base": 0, "smile": -1, "smirk": 1, "shut": 2, "grit": 3, "open": 4, "frown": 5, "hurt": 6, "kiss": 7}}, "keep": null}

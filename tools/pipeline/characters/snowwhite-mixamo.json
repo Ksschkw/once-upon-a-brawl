@@ -1,0 +1,62 @@
+{
+ "name": "snowwhite-mixamo",
+ "base": "snowwhite",
+ "motions": "assets/source/snowwhite/mixamo",
+ "direct": true,
+ "declip": false,
+ "twist": false,
+ "springs": {
+  "chest": {
+   "apex": [
+    0.072,
+    -0.118,
+    1.298
+   ],
+   "root": [
+    0.065,
+    -0.045,
+    1.308
+   ],
+   "inner": 0.025,
+   "outer": 0.068,
+   "weight": 0.85
+  },
+  "hair": {
+   "chains": 6,
+   "centre": [
+    0.0,
+    0.025
+   ],
+   "top": 1.66,
+   "tips": 1.5,
+   "floor": 1.47,
+   "weight": 0.9
+  }
+ },
+ "faceClosed": {
+  "seamZ": 1.5455,
+  "mouthHalfWidth": 0.025,
+  "lipY": -0.0805,
+  "lipBack": -0.055,
+  "chinZ": 1.508,
+  "eye": [
+   -0.0435,
+   1.6135
+  ],
+  "brow": [
+   -0.042,
+   1.634
+  ]
+ },
+ "paint": {
+  "z": [
+   0.55,
+   0.9
+  ],
+  "xmax": 0.22,
+  "face": [
+   0.042,
+   1.575
+  ]
+ }
+}

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Raw Meshy character -> game-ready fighter.  Usage (from anywhere): sh tools/pipeline/build.sh <name> [from-step]
+# Steps: prepare (slim) -> rig (skeleton, fingers, skirt) -> face (expressions) -> anim (weapon, clips) -> pack
+set -e
+cd "$(dirname "$0")/../.."
+NAME="$1"; FROM="${2:-prepare}"
+B="${BLENDER:-/c/Program Files/Blender Foundation/Blender 4.5/blender.exe}"
+CFG="tools/pipeline/characters/$NAME.json"
+run() { echo "== $1"; "$B" -b --factory-startup --python-exit-code 1 -P "tools/pipeline/$1.py" -- "$CFG" 2>&1 | grep -E "^\[|Error|Traceback|line [0-9]|tris|triangles" || true; }
+started=0
+# A "<name>-mixamo" fighter is built from the base fighter's rigged.blend plus Mixamo's rig and motions.
+STEPS="prepare rig face anim"
+case "$NAME" in *-mixamo) STEPS="mixamo_rig anim"; [ $# -lt 2 ] && FROM=mixamo_rig ;; esac
+for step in $STEPS; do
+  [ "$step" = "$FROM" ] && started=1
+  [ $started = 1 ] && run $step
+done
+echo "== pack"
+W="assets/work/$NAME"; G="npx gltf-transform"
+$G resample "$W/export.glb" "$W/c1.glb" >/dev/null
+$G prune "$W/c1.glb" "$W/c2.glb" >/dev/null
+$G meshopt "$W/c2.glb" "public/fighters/$NAME.glb" >/dev/null
+rm -f "$W/c1.glb" "$W/c2.glb"
+ls -l "public/fighters/$NAME.glb" | awk '{printf "fighter file: %.1f MB\n", $5/1048576}'

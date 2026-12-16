@@ -1,0 +1,498 @@
+[
+ {
+  "clip": "walkB",
+  "file": "walkB__walking-backwards",
+  "id": "c9ccf998-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking Backwards",
+  "description": "Female Walk Backwards",
+  "inplace": true
+ },
+ {
+  "clip": "walkB",
+  "file": "walkB__walking-backwards-1",
+  "id": "c9c72478-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking Backwards",
+  "description": "One Foot At A Time In Combat Pose",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__run",
+  "id": "c9cd1b5d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Run",
+  "description": "Female Ninja Run",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__fast-run",
+  "id": "c9ce7bbc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Fast Run",
+  "description": "Running Fast",
+  "inplace": true
+ },
+ {
+  "clip": "backdash",
+  "file": "backdash__dodging-back",
+  "id": "c9c8f3f4-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dodging Back",
+  "description": "Jumping Backwards Dodge",
+  "inplace": false
+ },
+ {
+  "clip": "crouch",
+  "file": "crouch__crouch-idle",
+  "id": "c284106c-698e-40df-acb0-f89e764e5ba0",
+  "name": "Crouch Idle",
+  "description": "Crouch Idle",
+  "inplace": false
+ },
+ {
+  "clip": "crouch",
+  "file": "crouch__crouching-idle",
+  "id": "c9cc08cf-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Crouching Idle",
+  "description": "Low Crouching Idle",
+  "inplace": false
+ },
+ {
+  "clip": "jump",
+  "file": "jump__jump",
+  "id": "c9ccee21-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Jump",
+  "description": "Jump In Place",
+  "inplace": false
+ },
+ {
+  "clip": "jump",
+  "file": "jump__jumping-up",
+  "id": "c9c9d919-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Jumping Up",
+  "description": "Jumping Up From Action Idle",
+  "inplace": false
+ },
+ {
+  "clip": "airborne",
+  "file": "airborne__falling-idle",
+  "id": "c9c991b1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling Idle",
+  "description": "Mid-Air Falling Idle",
+  "inplace": false
+ },
+ {
+  "clip": "land",
+  "file": "land__hard-landing",
+  "id": "c9c99c82-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hard Landing",
+  "description": "Mid-Air Falling To A Hard Landing",
+  "inplace": false
+ },
+ {
+  "clip": "land",
+  "file": "land__falling-to-landing",
+  "id": "c9c9a7e8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling To Landing",
+  "description": "Landing From Falling Idle",
+  "inplace": false
+ },
+ {
+  "clip": "5L",
+  "file": "5L__lead-jab",
+  "id": "c9cb1733-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Lead Jab",
+  "description": "Short Head Jab",
+  "inplace": false
+ },
+ {
+  "clip": "5L",
+  "file": "5L__punching",
+  "id": "c9c5f7e1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Punching",
+  "description": "Jab Punch",
+  "inplace": false
+ },
+ {
+  "clip": "2L",
+  "file": "2L__mma-kick",
+  "id": "c9cd28fc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mma Kick",
+  "description": "Mma Low Kick",
+  "inplace": false
+ },
+ {
+  "clip": "jL",
+  "file": "jL__flying-kick",
+  "id": "c9cd423b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flying Kick",
+  "description": "Flying Sidekick From A Run",
+  "inplace": false
+ },
+ {
+  "clip": "jH",
+  "file": "jH__great-sword-jump-attack",
+  "id": "c9cc8bd6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Great Sword Jump Attack",
+  "description": "Great Sword Jump Attack From Run",
+  "inplace": false
+ },
+ {
+  "clip": "jH",
+  "file": "jH__mutant-jump-attack",
+  "id": "c9c95db7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mutant Jump Attack",
+  "description": "Mutant Jump Attack To Idle",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__grab-and-slam",
+  "id": "c9ca9b8a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Grab And Slam",
+  "description": "Grabbing And Slamming Someone To The Ground",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__blow-a-kiss",
+  "id": "c9c7013b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Blow A Kiss",
+  "description": "Blowing A Kiss",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__baseball-bunt",
+  "id": "c9cd45ea-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Baseball Bunt",
+  "description": "Baseball Bunt Swing",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__standing-melee-attack-360-low",
+  "id": "c9ced5ab-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Standing Melee Attack 360 Low",
+  "description": "Left To Right Spin Attack With Axe",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__armada",
+  "id": "c9cb9d65-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Armada",
+  "description": "Capoeira Spin Kick",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__breakdance-uprock",
+  "id": "c9cc4024-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Breakdance Uprock",
+  "description": "Breakdance Uprock",
+  "inplace": false
+ },
+ {
+  "clip": "block",
+  "file": "block__center-block",
+  "id": "c9caf317-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Center Block",
+  "description": "Low Center Block",
+  "inplace": false
+ },
+ {
+  "clip": "block",
+  "file": "block__inward-block",
+  "id": "c9c7f41f-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Inward Block",
+  "description": "Inward Block",
+  "inplace": false
+ },
+ {
+  "clip": "block",
+  "file": "block__standing-block-idle",
+  "id": "c9ceccf3-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Standing Block Idle",
+  "description": "Blocking An Attack With Axe",
+  "inplace": false
+ },
+ {
+  "clip": "crouchBlock",
+  "file": "crouchBlock__sword-and-shield-crouch-block-idle",
+  "id": "c9cc5f7e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Sword And Shield Crouch Block Idle",
+  "description": "Sword And Shield Crouch Block Idle",
+  "inplace": false
+ },
+ {
+  "clip": "crouchBlock",
+  "file": "crouchBlock__great-sword-crouching",
+  "id": "c9cc88df-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Great Sword Crouching",
+  "description": "Great Sword Crouching Block Idle",
+  "inplace": false
+ },
+ {
+  "clip": "hit",
+  "file": "hit__hit-reaction",
+  "id": "c9c947d0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hit Reaction",
+  "description": "Hit Reaction",
+  "inplace": false
+ },
+ {
+  "clip": "hit",
+  "file": "hit__stomach-hit",
+  "id": "c9cafd3d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stomach Hit",
+  "description": "Receiving A Hit In The Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "hitHeavy",
+  "file": "hitHeavy__big-hit-to-head",
+  "id": "c9cb0637-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Big Hit To Head",
+  "description": "Receiving A Big Hit From A Straight Punch",
+  "inplace": false
+ },
+ {
+  "clip": "hitHeavy",
+  "file": "hitHeavy__big-stomach-hit",
+  "id": "c9cafc81-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Big Stomach Hit",
+  "description": "Receiving A Big Hit In The Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "airHit",
+  "file": "airHit__falling",
+  "id": "c9c797ea-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling",
+  "description": "Falling In The Air Idle",
+  "inplace": false
+ },
+ {
+  "clip": "airHit",
+  "file": "airHit__stumble-backwards",
+  "id": "c9c8fe6e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stumble Backwards",
+  "description": "Slip And Fall Backwards",
+  "inplace": false
+ },
+ {
+  "clip": "down",
+  "file": "down__knocked-out",
+  "id": "c9c725f7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Knocked Out",
+  "description": "Knocked Out Falling To Back",
+  "inplace": false
+ },
+ {
+  "clip": "getup",
+  "file": "getup__getting-up",
+  "id": "c9c7276e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Getting Up",
+  "description": "Getting Up From Back",
+  "inplace": false
+ },
+ {
+  "clip": "getup",
+  "file": "getup__kip-up",
+  "id": "c9ca7e66-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Kip Up",
+  "description": "Male Kip Up To Standing",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__death",
+  "id": "c9c899a0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Death",
+  "description": "Death From Standing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__dizzy-idle",
+  "id": "c9c69efe-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dizzy Idle",
+  "description": "Rocking Back And Forth As If Dizzy",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__victory-idle",
+  "id": "c9cd9927-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Victory Idle",
+  "description": "Aj Victory Idle",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__cheering",
+  "id": "c9c66dfd-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Cheering",
+  "description": "Male Cheering With Two Fists Pump",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__drinking",
+  "id": "c9c63255-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drinking",
+  "description": "Male Drinking",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__idle",
+  "id": "c9cadd1a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Idle",
+  "description": "Bouncing Boxing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__bouncing-fight-idle",
+  "id": "c9ca582c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Bouncing Fight Idle",
+  "description": "Bouncing Fight Idle With Guard Up",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__idle-2",
+  "id": "c9c60b71-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Idle",
+  "description": "Male Boxing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__mutant-breathing-idle",
+  "id": "c9c93f13-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mutant Breathing Idle",
+  "description": "Mutant Breathing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__angry",
+  "id": "c9c98b02-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Angry",
+  "description": "Standing Angrily",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__neck-stretching",
+  "id": "c9c9113b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Neck Stretching",
+  "description": "Stretching Neck Rolling Side To Side",
+  "inplace": false
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__walking",
+  "id": "c9c60a8c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking",
+  "description": "Male Brutal Walk",
+  "inplace": true
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__unarmed-walk-forward",
+  "id": "c9cef1a4-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Unarmed Walk Forward",
+  "description": "Walking Forward",
+  "inplace": true
+ },
+ {
+  "clip": "5H",
+  "file": "5H__uppercut",
+  "id": "c9c9c626-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Uppercut",
+  "description": "Standing Left Uppercut Punch",
+  "inplace": false
+ },
+ {
+  "clip": "2H",
+  "file": "2H__knee-jabs-to-uppercut",
+  "id": "c9c7a323-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Knee Jabs To Uppercut",
+  "description": "Triple Knee Jabs To Uppercut Combo",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__punch-to-elbow-combo",
+  "id": "c9c7f118-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Punch To Elbow Combo",
+  "description": "Vertical Elbow And Solar Plexus Strike",
+  "inplace": false
+ },
+ {
+  "clip": "6S",
+  "file": "6S__headbutt",
+  "id": "c9c722ef-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Headbutt",
+  "description": "Illegal Headbutt With Step",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__elbow-uppercut-combo",
+  "id": "c9c7f360-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Elbow Uppercut Combo",
+  "description": "Elbow-Uppercut Strike Combo",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__back-flip-to-uppercut",
+  "id": "c9c7a617-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Back Flip To Uppercut",
+  "description": "Back Flip To Uppercut Combo",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__taunt",
+  "id": "c9c71b7f-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Taunt",
+  "description": "Taunting Throwing Arms Back",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__taunt-2",
+  "id": "c9c706d2-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Taunt",
+  "description": "Flexing Muscles",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__mutant-flexing-muscles",
+  "id": "c9c94c6f-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mutant Flexing Muscles",
+  "description": "Mutant Flexing Muscles From Standing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__taunt-3",
+  "id": "c9cb3946-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Taunt",
+  "description": "Boxing Taunt",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__insult",
+  "id": "c9c9a8af-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Insult",
+  "description": "Insulting With Rude Gesture",
+  "inplace": false
+ }
+]

@@ -1,0 +1,10 @@
+{
+  "name": "redhood",
+  "source": "assets/source/redhood/redhood_meshy.glb",
+  "height": 1.66,
+  "textureSize": 2048,
+  "triangles": 55000,
+  "detail": [
+    { "name": "face", "triangles": 12000, "center": [0, -0.07, 1.47], "radius": [0.1, 0.11, 0.11] }
+  ]
+}

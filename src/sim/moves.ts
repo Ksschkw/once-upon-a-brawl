@@ -1,0 +1,295 @@
+// Move data. Units: integers, 1000 = 1 metre. Time: frames at 60 FPS. Boxes: x is forward from the feet.
+export interface Box { x: number; y: number; w: number; h: number }
+
+export type Level = 'mid' | 'low' | 'overhead';
+
+export interface Move {
+  id: string;
+  name: string;
+  startup: number;
+  active: number;
+  recovery: number;
+  damage: number;
+  hitstun: number;
+  blockstun: number;
+  hitstop: number;
+  push: number;            // defender slide speed
+  box: Box;
+  level: Level;
+  air?: boolean;
+  crouch?: boolean;
+  launch?: { vx: number; vy: number };
+  knockdown?: boolean;
+  juggle: number;          // cost against the combo's juggle budget
+  drive?: { from: number; to: number; vx: number };   // own movement
+  invuln?: [number, number];                          // frames that cannot be hit
+  cancels?: string[];      // move ids this can cancel into on hit or block
+  special?: boolean;
+  isSuper?: boolean;
+  cost?: number;           // meter
+  chip?: number;
+  sweet?: { min: number; max: number; bonus: number; launch: { vx: number; vy: number } };
+  throwMove?: boolean;
+  armor?: [number, number];    // frames that soak one hit
+  counter?: [number, number];  // frames that answer a strike with a riposte
+  trap?: boolean;              // drops a hazard when startup ends
+  assist?: AssistKind;         // calls a helper when startup ends
+  dive?: { vx: number; vy: number };   // leaps along this line when startup ends
+  cinema?: number;                      // if it connects, both fighters are played through a scene this long
+  ride?: boolean;              // carried by Papa Bear: the view puts him underneath
+}
+
+export type AssistKind = 'mama' | 'baby' | 'miner' | 'pixie' | 'hunter' | 'pillow';
+
+/** How each command is shown in the move list. Ids are old motion names; the inputs are all taps. */
+export const COMMANDS: Record<string, string> = {
+  '5S': 'L', '6S': 'forward + L', '4S': 'back + L', '2S': 'down + L',
+  '236S': 'forward, forward, L', '63214S': 'back, forward, L', '22S': 'down, down, L', '22H': 'down, down, K',
+  'jD': 'in the air: down + K', 'runH': 'while running: K', 'super': 'L + K (2 bars)', 'ultra': 'down + L + K (3 bars)',
+};
+
+const SPECIALS = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'super', 'ultra'];
+
+const m = (move: Move): Move => move;
+const NO_BOX: Box = { x: 0, y: 0, w: 0, h: 0 };
+
+/** Calling a helper: the fighter only gestures, the helper does the hitting. */
+const call = (id: string, name: string, assist: AssistKind, startup: number, recovery: number): Move =>
+  ({ id, name, assist, startup, active: 1, recovery, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0, box: NO_BOX, level: 'mid', special: true, juggle: 0 });
+
+/** An air dive or a running tackle: it travels along `dive` until it lands. */
+const dive = (id: string, name: string, damage: number, vx: number, vy: number, air: boolean, level: Level): Move =>
+  ({ id, name, startup: air ? 8 : 6, active: 30, recovery: air ? 8 : 16, damage, hitstun: 22, blockstun: 15, hitstop: 16, push: 40,
+    box: { x: 50, y: air ? 0 : 100, w: 650, h: 700 }, level, air, dive: { vx, vy }, juggle: 3, knockdown: !air, ...(air ? {} : { launch: { vx: 30, vy: 126 } }) });
+
+export const GOLDILOCKS: Record<string, Move> = {
+  '5L': m({ id: '5L', name: 'Jab', startup: 4, active: 3, recovery: 8, damage: 30, hitstun: 15, blockstun: 11, hitstop: 10, push: 28,
+    box: { x: 150, y: 1150, w: 520, h: 220 }, level: 'mid', juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...SPECIALS] }),
+  '2L': m({ id: '2L', name: 'Low Poke', startup: 5, active: 3, recovery: 9, damage: 28, hitstun: 14, blockstun: 10, hitstop: 10, push: 28,
+    box: { x: 180, y: 0, w: 620, h: 260 }, level: 'low', crouch: true, juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...SPECIALS] }),
+  '5H': m({ id: '5H', name: 'Spoon Swing', startup: 11, active: 4, recovery: 18, damage: 85, hitstun: 22, blockstun: 16, hitstop: 16, push: 55,
+    box: { x: 200, y: 900, w: 900, h: 420 }, level: 'mid', juggle: 3, cancels: [...SPECIALS] }),
+  '2H': m({ id: '2H', name: 'Spoon Launcher', startup: 9, active: 4, recovery: 22, damage: 80, hitstun: 26, blockstun: 15, hitstop: 16, push: 20,
+    box: { x: 100, y: 700, w: 620, h: 1200 }, level: 'mid', crouch: true, launch: { vx: 18, vy: 172 }, juggle: 3, cancels: [...SPECIALS] }),
+  'jL': m({ id: 'jL', name: 'Air Jab', startup: 5, active: 6, recovery: 6, damage: 35, hitstun: 16, blockstun: 11, hitstop: 10, push: 25,
+    box: { x: 100, y: 600, w: 560, h: 420 }, level: 'overhead', air: true, juggle: 2, cancels: ['jH', 'jD'] }),
+  'jH': m({ id: 'jH', name: 'Air Spoon', startup: 9, active: 6, recovery: 10, damage: 75, hitstun: 22, blockstun: 16, hitstop: 16, push: 40,
+    box: { x: 100, y: 250, w: 850, h: 650 }, level: 'overhead', air: true, juggle: 3 }),
+  '5S': m({ id: '5S', name: 'Spoon Poke', startup: 9, active: 4, recovery: 17, damage: 70, hitstun: 20, blockstun: 14, hitstop: 15, push: 48,
+    box: { x: 350, y: 950, w: 850, h: 220 }, level: 'mid', special: true, juggle: 3, chip: 6, cancels: ['super', 'ultra'] }),
+  '6S': m({ id: '6S', name: 'Porridge Lunge', startup: 14, active: 6, recovery: 18, damage: 95, hitstun: 24, blockstun: 17, hitstop: 17, push: 60,
+    box: { x: 250, y: 800, w: 800, h: 450 }, level: 'mid', special: true, juggle: 3, chip: 10, drive: { from: 6, to: 20, vx: 95 }, cancels: ['super', 'ultra'] }),
+  '4S': m({ id: '4S', name: 'Too Cold', startup: 13, active: 4, recovery: 16, damage: 60, hitstun: 19, blockstun: 14, hitstop: 15, push: 70,
+    box: { x: 700, y: 850, w: 650, h: 300 }, level: 'mid', special: true, juggle: 3, chip: 6, drive: { from: 1, to: 9, vx: -70 }, cancels: ['super', 'ultra'] }),
+  '2S': m({ id: '2S', name: 'Spoon Flip', startup: 5, active: 8, recovery: 30, damage: 110, hitstun: 30, blockstun: 16, hitstop: 17, push: 25,
+    box: { x: 50, y: 900, w: 700, h: 1300 }, level: 'mid', special: true, launch: { vx: 30, vy: 188 }, knockdown: true, juggle: 3,
+    invuln: [1, 9], chip: 11, cancels: ['super', 'ultra'] }),
+  '236S': m({ id: '236S', name: 'Just Right Swing', startup: 15, active: 5, recovery: 22, damage: 80, hitstun: 22, blockstun: 16, hitstop: 17, push: 55,
+    box: { x: 200, y: 700, w: 1100, h: 600 }, level: 'mid', special: true, juggle: 3, chip: 8,
+    sweet: { min: 850, max: 1150, bonus: 60, launch: { vx: 22, vy: 182 } }, drive: { from: 8, to: 15, vx: 30 }, cancels: ['super', 'ultra'] }),
+  'ultra': m({ id: 'ultra', name: 'Just Right', startup: 14, active: 22, recovery: 40, damage: 440, hitstun: 44, blockstun: 28, hitstop: 32, push: 40,
+    box: { x: 0, y: 0, w: 1600, h: 1700 }, level: 'mid', special: true, isSuper: true, cost: 3000, chip: 60, knockdown: true, cinema: 480,
+    launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 16], drive: { from: 14, to: 28, vx: 70 } }),
+  'super': m({ id: 'super', name: 'Porridge Storm', startup: 6, active: 30, recovery: 34, damage: 260, hitstun: 40, blockstun: 24, hitstop: 28, push: 30,
+    box: { x: 100, y: 500, w: 1200, h: 1100 }, level: 'mid', special: true, isSuper: true, cost: 2000, chip: 40, knockdown: true, cinema: 270,
+    launch: { vx: 45, vy: 160 }, juggle: 0, invuln: [1, 12], drive: { from: 4, to: 18, vx: 60 } }),
+  '63214S': m({ id: '63214S', name: 'Papa Ride', startup: 16, active: 40, recovery: 24, damage: 135, hitstun: 34, blockstun: 24, hitstop: 22, push: 60,
+    box: { x: 100, y: 0, w: 1150, h: 1600 }, level: 'mid', special: true, ride: true, juggle: 3, chip: 16, knockdown: true,
+    launch: { vx: 55, vy: 172 }, armor: [1, 56], drive: { from: 14, to: 56, vx: 125 } }),
+  '22S': call('22S', 'Mama Bear', 'mama', 14, 24),
+  '22H': call('22H', 'Baby Bear', 'baby', 10, 18),
+  'jD': dive('jD', 'Spoon Dive', 70, 80, -105, true, 'overhead'),
+  'runH': dive('runH', 'Bowl Over', 75, 100, 62, false, 'mid'),
+  'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 120, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
+    box: { x: 100, y: 500, w: 520, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 55, vy: 138 }, juggle: 0 }),
+};
+
+// Snow White: slower and heavier than Goldilocks, hits harder, wins up close.
+const SNOW = SPECIALS;
+
+export const SNOW_WHITE: Record<string, Move> = {
+  '5L': m({ id: '5L', name: 'Gauntlet Jab', startup: 5, active: 3, recovery: 9, damage: 35, hitstun: 16, blockstun: 12, hitstop: 10, push: 30,
+    box: { x: 150, y: 1200, w: 600, h: 250 }, level: 'mid', juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...SNOW] }),
+  '2L': m({ id: '2L', name: 'Low Tap', startup: 6, active: 3, recovery: 10, damage: 32, hitstun: 15, blockstun: 11, hitstop: 10, push: 30,
+    box: { x: 180, y: 0, w: 650, h: 260 }, level: 'low', crouch: true, juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...SNOW] }),
+  '5H': m({ id: '5H', name: 'Gauntlet Punch', startup: 13, active: 4, recovery: 20, damage: 105, hitstun: 24, blockstun: 17, hitstop: 18, push: 65,
+    box: { x: 200, y: 950, w: 850, h: 450 }, level: 'mid', juggle: 3, cancels: [...SNOW] }),
+  '2H': m({ id: '2H', name: 'Gauntlet Uppercut', startup: 11, active: 4, recovery: 24, damage: 90, hitstun: 26, blockstun: 16, hitstop: 17, push: 20,
+    box: { x: 100, y: 700, w: 650, h: 1300 }, level: 'mid', crouch: true, launch: { vx: 18, vy: 170 }, juggle: 3, cancels: [...SNOW] }),
+  'jL': m({ id: 'jL', name: 'Air Kick', startup: 6, active: 6, recovery: 7, damage: 40, hitstun: 16, blockstun: 11, hitstop: 10, push: 25,
+    box: { x: 100, y: 500, w: 650, h: 420 }, level: 'overhead', air: true, juggle: 2, cancels: ['jH', 'jD'] }),
+  'jH': m({ id: 'jH', name: 'Air Slam', startup: 11, active: 6, recovery: 11, damage: 90, hitstun: 23, blockstun: 17, hitstop: 17, push: 40,
+    box: { x: 50, y: 200, w: 800, h: 800 }, level: 'overhead', air: true, juggle: 3 }),
+  '5S': m({ id: '5S', name: 'Gauntlet Shove', startup: 12, active: 4, recovery: 20, damage: 75, hitstun: 21, blockstun: 15, hitstop: 16, push: 95,
+    box: { x: 200, y: 900, w: 800, h: 500 }, level: 'mid', special: true, juggle: 3, chip: 8, cancels: ['super', 'ultra'] }),
+  '6S': m({ id: '6S', name: 'Gauntlet Charge', startup: 18, active: 8, recovery: 20, damage: 115, hitstun: 26, blockstun: 18, hitstop: 19, push: 70,
+    box: { x: 200, y: 800, w: 750, h: 600 }, level: 'mid', special: true, juggle: 3, chip: 12, armor: [4, 24], drive: { from: 8, to: 26, vx: 75 }, cancels: ['super', 'ultra'] }),
+  '4S': m({ id: '4S', name: 'Mirror Guard', startup: 3, active: 24, recovery: 18, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
+    box: NO_BOX, level: 'mid', special: true, juggle: 0, counter: [3, 26] }),
+  '2S': m({ id: '2S', name: 'Sky Clap', startup: 6, active: 6, recovery: 30, damage: 115, hitstun: 30, blockstun: 16, hitstop: 19, push: 25,
+    box: { x: 0, y: 900, w: 650, h: 1300 }, level: 'mid', special: true, launch: { vx: 22, vy: 194 }, knockdown: true, juggle: 3,
+    invuln: [1, 8], chip: 11, cancels: ['super', 'ultra'] }),
+  '236S': m({ id: '236S', name: 'Iron Palm', startup: 16, active: 5, recovery: 24, damage: 125, hitstun: 26, blockstun: 18, hitstop: 19, push: 115,
+    box: { x: 200, y: 900, w: 900, h: 400 }, level: 'mid', special: true, juggle: 3, chip: 14, drive: { from: 10, to: 17, vx: 45 }, cancels: ['super', 'ultra'] }),
+  '63214S': m({ id: '63214S', name: 'Seven Crush', startup: 6, active: 3, recovery: 34, damage: 220, hitstun: 40, blockstun: 0, hitstop: 24, push: 30,
+    box: { x: 100, y: 500, w: 640, h: 900 }, level: 'mid', special: true, throwMove: true, knockdown: true, launch: { vx: 30, vy: 198 }, juggle: 0 }),
+  '22S': m({ id: '22S', name: 'Drop the Apple', startup: 14, active: 1, recovery: 18, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
+    box: NO_BOX, level: 'mid', special: true, juggle: 0, trap: true }),
+  'ultra': m({ id: 'ultra', name: 'Glass Coffin', startup: 14, active: 22, recovery: 40, damage: 440, hitstun: 44, blockstun: 28, hitstop: 32, push: 40,
+    box: { x: 0, y: 0, w: 1600, h: 1700 }, level: 'mid', special: true, isSuper: true, cost: 3000, chip: 60, knockdown: true, cinema: 480,
+    launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 16], drive: { from: 14, to: 28, vx: 70 } }),
+  'super': m({ id: 'super', name: 'Poisoned Apple', startup: 8, active: 26, recovery: 38, damage: 320, hitstun: 40, blockstun: 24, hitstop: 30, push: 30,
+    box: { x: 100, y: 400, w: 1300, h: 1200 }, level: 'mid', special: true, isSuper: true, cost: 2000, chip: 45, knockdown: true, cinema: 270,
+    launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 12], drive: { from: 4, to: 18, vx: 55 } }),
+  '22H': call('22H', 'Heigh Ho!', 'miner', 12, 22),
+  'jD': dive('jD', 'Heel Drop', 85, 55, -115, true, 'overhead'),
+  'runH': dive('runH', 'Shoulder Dive', 90, 85, 55, false, 'mid'),
+  'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 140, hitstun: 40, blockstun: 0, hitstop: 20, push: 40,
+    box: { x: 100, y: 500, w: 540, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 55, vy: 144 }, juggle: 0 }),
+};
+
+// Peter Pan: light, quick, hard to pin down; he floats.
+const PAN_SPECIALS = SPECIALS;
+export const PETER_PAN: Record<string, Move> = {
+  '5L': m({ id: '5L', name: 'Flick', startup: 4, active: 3, recovery: 7, damage: 26, hitstun: 14, blockstun: 10, hitstop: 9, push: 24,
+    box: { x: 150, y: 1100, w: 500, h: 260 }, level: 'mid', juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...PAN_SPECIALS] }),
+  '2L': m({ id: '2L', name: 'Shin Kick', startup: 5, active: 3, recovery: 8, damage: 25, hitstun: 14, blockstun: 10, hitstop: 9, push: 24,
+    box: { x: 180, y: 0, w: 600, h: 260 }, level: 'low', crouch: true, juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...PAN_SPECIALS] }),
+  '5H': m({ id: '5H', name: 'Somersault Kick', startup: 10, active: 4, recovery: 17, damage: 75, hitstun: 21, blockstun: 15, hitstop: 16, push: 52,
+    box: { x: 200, y: 800, w: 800, h: 500 }, level: 'mid', juggle: 3, cancels: [...PAN_SPECIALS] }),
+  '2H': m({ id: '2H', name: 'Flip Up', startup: 8, active: 4, recovery: 22, damage: 70, hitstun: 26, blockstun: 14, hitstop: 16, push: 20,
+    box: { x: 100, y: 700, w: 620, h: 1200 }, level: 'mid', crouch: true, launch: { vx: 16, vy: 176 }, juggle: 3, cancels: [...PAN_SPECIALS] }),
+  'jL': m({ id: 'jL', name: 'Air Flick', startup: 4, active: 7, recovery: 5, damage: 30, hitstun: 16, blockstun: 11, hitstop: 9, push: 22,
+    box: { x: 100, y: 500, w: 560, h: 420 }, level: 'overhead', air: true, juggle: 2, cancels: ['jH', 'jD'] }),
+  'jH': m({ id: 'jH', name: 'Pinwheel', startup: 8, active: 8, recovery: 9, damage: 65, hitstun: 21, blockstun: 15, hitstop: 16, push: 36,
+    box: { x: 50, y: 200, w: 800, h: 750 }, level: 'overhead', air: true, juggle: 3 }),
+  '5S': m({ id: '5S', name: 'Dagger Flick', startup: 8, active: 4, recovery: 16, damage: 60, hitstun: 19, blockstun: 13, hitstop: 15, push: 44,
+    box: { x: 300, y: 900, w: 800, h: 250 }, level: 'mid', special: true, juggle: 3, chip: 5, cancels: ['super', 'ultra'] }),
+  '6S': m({ id: '6S', name: 'Dagger Swoop', startup: 12, active: 8, recovery: 18, damage: 85, hitstun: 23, blockstun: 16, hitstop: 17, push: 55,
+    box: { x: 200, y: 700, w: 750, h: 550 }, level: 'mid', special: true, juggle: 3, chip: 9, drive: { from: 6, to: 22, vx: 105 }, cancels: ['super', 'ultra'] }),
+  '4S': m({ id: '4S', name: 'Float Back', startup: 3, active: 1, recovery: 20, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
+    box: NO_BOX, level: 'mid', special: true, juggle: 0, invuln: [1, 14], drive: { from: 1, to: 18, vx: -85 } }),
+  '2S': m({ id: '2S', name: 'Crow Spiral', startup: 5, active: 10, recovery: 26, damage: 100, hitstun: 30, blockstun: 15, hitstop: 17, push: 25,
+    box: { x: 0, y: 800, w: 700, h: 1400 }, level: 'mid', special: true, launch: { vx: 20, vy: 196 }, knockdown: true, juggle: 3,
+    invuln: [1, 8], chip: 10, cancels: ['super', 'ultra'] }),
+  '236S': m({ id: '236S', name: 'Shadow Dash', startup: 10, active: 8, recovery: 20, damage: 70, hitstun: 24, blockstun: 14, hitstop: 16, push: 30,
+    box: { x: 50, y: 300, w: 650, h: 900 }, level: 'mid', special: true, juggle: 3, chip: 7, invuln: [6, 16], drive: { from: 8, to: 20, vx: 170 }, cancels: ['super', 'ultra'] }),
+  '63214S': call('63214S', 'Pixie Toss', 'pixie', 13, 20),
+  '22S': m({ id: '22S', name: 'Crow!', startup: 10, active: 8, recovery: 20, damage: 45, hitstun: 32, blockstun: 14, hitstop: 17, push: 100,
+    box: { x: 0, y: 300, w: 1000, h: 1300 }, level: 'mid', special: true, juggle: 2, chip: 6, cancels: ['super', 'ultra'] }),
+  '22H': m({ id: '22H', name: 'Rooster Stomp', startup: 18, active: 6, recovery: 18, damage: 80, hitstun: 24, blockstun: 16, hitstop: 17, push: 30,
+    box: { x: 150, y: 0, w: 800, h: 600 }, level: 'overhead', special: true, juggle: 3, chip: 8, drive: { from: 6, to: 18, vx: 55 } }),
+  'ultra': m({ id: 'ultra', name: 'Second Star to the Right', startup: 14, active: 22, recovery: 40, damage: 440, hitstun: 44, blockstun: 28, hitstop: 32, push: 40,
+    box: { x: 0, y: 0, w: 1600, h: 1700 }, level: 'mid', special: true, isSuper: true, cost: 3000, chip: 60, knockdown: true, cinema: 480,
+    launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 16], drive: { from: 14, to: 28, vx: 70 } }),
+  'super': m({ id: 'super', name: 'Never Grow Up', startup: 7, active: 28, recovery: 32, damage: 250, hitstun: 40, blockstun: 22, hitstop: 28, push: 30,
+    box: { x: 50, y: 300, w: 1200, h: 1400 }, level: 'mid', special: true, isSuper: true, cost: 2000, chip: 36, knockdown: true, cinema: 270,
+    launch: { vx: 40, vy: 182 }, juggle: 0, invuln: [1, 14], drive: { from: 4, to: 24, vx: 70 } }),
+  'jD': dive('jD', 'Swoop Kick', 65, 110, -100, true, 'overhead'),
+  'runH': dive('runH', 'Cannonball', 70, 115, 70, false, 'mid'),
+  'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 110, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
+    box: { x: 100, y: 500, w: 500, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 50, vy: 154 }, juggle: 0 }),
+};
+
+// Crimson Shock: close range, fast hands, hits like a falling tree
+export const RED_HOOD: Record<string, Move> = {
+  '5L': m({ id: '5L', name: 'Shock Jab', startup: 4, active: 3, recovery: 7, damage: 32, hitstun: 15, blockstun: 11, hitstop: 10, push: 26,
+    box: { x: 150, y: 1150, w: 540, h: 240 }, level: 'mid', juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...SPECIALS] }),
+  '2L': m({ id: '2L', name: 'Shin Cracker', startup: 5, active: 3, recovery: 9, damage: 30, hitstun: 14, blockstun: 10, hitstop: 10, push: 26,
+    box: { x: 180, y: 0, w: 600, h: 260 }, level: 'low', crouch: true, juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...SPECIALS] }),
+  '5H': m({ id: '5H', name: 'Red Uppercut', startup: 10, active: 4, recovery: 19, damage: 90, hitstun: 23, blockstun: 16, hitstop: 17, push: 45,
+    box: { x: 150, y: 800, w: 700, h: 1000 }, level: 'mid', juggle: 3, cancels: [...SPECIALS] }),
+  '2H': m({ id: '2H', name: 'Knee Launcher', startup: 9, active: 4, recovery: 22, damage: 82, hitstun: 26, blockstun: 15, hitstop: 16, push: 20,
+    box: { x: 100, y: 700, w: 600, h: 1200 }, level: 'mid', crouch: true, launch: { vx: 16, vy: 174 }, juggle: 3, cancels: [...SPECIALS] }),
+  'jL': m({ id: 'jL', name: 'Air Jab', startup: 4, active: 6, recovery: 6, damage: 36, hitstun: 16, blockstun: 11, hitstop: 10, push: 24,
+    box: { x: 100, y: 600, w: 560, h: 420 }, level: 'overhead', air: true, juggle: 2, cancels: ['jH', 'jD'] }),
+  'jH': m({ id: 'jH', name: 'Falling Elbow', startup: 9, active: 7, recovery: 10, damage: 80, hitstun: 22, blockstun: 16, hitstop: 16, push: 38,
+    box: { x: 50, y: 300, w: 700, h: 700 }, level: 'overhead', air: true, juggle: 3 }),
+  '5S': m({ id: '5S', name: 'Elbow Crack', startup: 9, active: 4, recovery: 17, damage: 70, hitstun: 20, blockstun: 14, hitstop: 16, push: 46,
+    box: { x: 200, y: 900, w: 620, h: 500 }, level: 'mid', special: true, juggle: 3, chip: 6, cancels: ['super', 'ultra'] }),
+  '6S': m({ id: '6S', name: 'Granny Butt', startup: 12, active: 6, recovery: 20, damage: 95, hitstun: 26, blockstun: 16, hitstop: 18, push: 60,
+    box: { x: 200, y: 1000, w: 700, h: 600 }, level: 'mid', special: true, juggle: 3, cancels: ['super', 'ultra'], chip: 9, drive: { from: 6, to: 18, vx: 100 } }),
+  '4S': m({ id: '4S', name: 'Cloak Step', startup: 3, active: 1, recovery: 19, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
+    box: { x: 0, y: 0, w: 0, h: 0 }, level: 'mid', special: true, juggle: 0, invuln: [1, 16], drive: { from: 1, to: 16, vx: -90 } }),
+  '2S': m({ id: '2S', name: 'Rising Shock', startup: 5, active: 9, recovery: 28, damage: 115, hitstun: 30, blockstun: 15, hitstop: 18, push: 25,
+    box: { x: 50, y: 800, w: 650, h: 1500 }, level: 'mid', special: true, juggle: 3, cancels: ['super', 'ultra'], launch: { vx: 22, vy: 200 }, knockdown: true, invuln: [1, 10], chip: 12 }),
+  '236S': m({ id: '236S', name: 'Crimson Rush', startup: 12, active: 14, recovery: 20, damage: 100, hitstun: 28, blockstun: 18, hitstop: 17, push: 40,
+    box: { x: 100, y: 500, w: 750, h: 900 }, level: 'mid', special: true, juggle: 3, cancels: ['super', 'ultra'], chip: 12, drive: { from: 8, to: 26, vx: 140 }, launch: { vx: 40, vy: 116 }, knockdown: true }),
+  '63214S': m({ id: '63214S', name: 'Wolf Suplex', startup: 6, active: 3, recovery: 26, damage: 160, hitstun: 40, blockstun: 0, hitstop: 20, push: 40,
+    box: { x: 100, y: 500, w: 620, h: 900 }, level: 'mid', special: true, throwMove: true, knockdown: true, launch: { vx: 40, vy: 182 }, juggle: 0, drive: { from: 1, to: 6, vx: 80 } }),
+  '22S': m({ id: '22S', name: 'Thunder Clap', startup: 14, active: 5, recovery: 21, damage: 75, hitstun: 30, blockstun: 18, hitstop: 18, push: 90,
+    box: { x: 0, y: 700, w: 1150, h: 800 }, level: 'mid', special: true, juggle: 3, cancels: ['super', 'ultra'], chip: 9 }),
+  '22H': m({ id: '22H', name: 'Hood Splitter', startup: 19, active: 5, recovery: 19, damage: 100, hitstun: 26, blockstun: 17, hitstop: 18, push: 30,
+    box: { x: 150, y: 0, w: 850, h: 1500 }, level: 'overhead', special: true, juggle: 3, chip: 10, drive: { from: 6, to: 18, vx: 60 } }),
+  'ultra': m({ id: 'ultra', name: 'What Big Teeth', startup: 14, active: 22, recovery: 40, damage: 440, hitstun: 44, blockstun: 28, hitstop: 32, push: 40,
+    box: { x: 0, y: 0, w: 1600, h: 1700 }, level: 'mid', special: true, isSuper: true, cost: 3000, chip: 60, knockdown: true, cinema: 480,
+    launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 16], drive: { from: 14, to: 28, vx: 70 } }),
+  'super': m({ id: 'super', name: 'The Hunter', startup: 14, active: 1, recovery: 40, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
+    box: { x: 0, y: 0, w: 0, h: 0 }, level: 'mid', assist: 'hunter', special: true, isSuper: true, cost: 2000, juggle: 0, invuln: [1, 30] }),
+  'jD': dive('jD', 'Dropkick', 75, 120, -120, true, 'overhead'),
+  'runH': dive('runH', 'Shoulder Charge', 80, 120, 60, false, 'mid'),
+  'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 130, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
+    box: { x: 100, y: 500, w: 500, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 50, vy: 154 }, juggle: 0 }),
+};
+
+// Sleeping Beauty: fights half asleep. Short reach and odd angles; her pillow is shield, club and missile. (Draft numbers.)
+export const STAR: Record<string, Move> = {
+  '5L': m({ id: '5L', name: 'Sleepy Swat', startup: 5, active: 3, recovery: 9, damage: 28, hitstun: 15, blockstun: 11, hitstop: 10, push: 26,
+    box: { x: 120, y: 1100, w: 480, h: 240 }, level: 'mid', juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...SPECIALS] }),
+  '2L': m({ id: '2L', name: 'Toe Poke', startup: 6, active: 3, recovery: 9, damage: 28, hitstun: 14, blockstun: 10, hitstop: 10, push: 26,
+    box: { x: 150, y: 0, w: 560, h: 260 }, level: 'low', crouch: true, juggle: 2, cancels: ['5L', '2L', '5H', '2H', ...SPECIALS] }),
+  '5H': m({ id: '5H', name: 'Pillow Smash', startup: 14, active: 5, recovery: 20, damage: 90, hitstun: 23, blockstun: 17, hitstop: 17, push: 60,
+    box: { x: 100, y: 500, w: 820, h: 1000 }, level: 'mid', juggle: 3, cancels: [...SPECIALS] }),
+  '2H': m({ id: '2H', name: 'Big Stretch', startup: 10, active: 5, recovery: 23, damage: 80, hitstun: 26, blockstun: 15, hitstop: 16, push: 20,
+    box: { x: 50, y: 700, w: 620, h: 1250 }, level: 'mid', crouch: true, launch: { vx: 16, vy: 174 }, juggle: 3, cancels: [...SPECIALS] }),
+  'jL': m({ id: 'jL', name: 'Air Toes', startup: 5, active: 7, recovery: 6, damage: 34, hitstun: 16, blockstun: 11, hitstop: 10, push: 24,
+    box: { x: 80, y: 500, w: 560, h: 420 }, level: 'overhead', air: true, juggle: 2, cancels: ['jH', 'jD'] }),
+  'jH': m({ id: 'jH', name: 'Pillow Drop', startup: 10, active: 7, recovery: 10, damage: 78, hitstun: 22, blockstun: 16, hitstop: 16, push: 40,
+    box: { x: 0, y: 200, w: 750, h: 750 }, level: 'overhead', air: true, juggle: 3 }),
+  '5S': m({ id: '5S', name: 'Power Nap', startup: 4, active: 24, recovery: 18, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
+    box: NO_BOX, level: 'mid', special: true, juggle: 0, counter: [6, 28] }),
+  '6S': m({ id: '6S', name: 'Stumble Headbutt', startup: 15, active: 6, recovery: 20, damage: 100, hitstun: 25, blockstun: 17, hitstop: 18, push: 60,
+    box: { x: 150, y: 800, w: 650, h: 700 }, level: 'mid', special: true, juggle: 3, chip: 10, drive: { from: 6, to: 20, vx: 90 }, cancels: ['super', 'ultra'] }),
+  '4S': m({ id: '4S', name: 'Lean Away', startup: 3, active: 1, recovery: 18, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
+    box: NO_BOX, level: 'mid', special: true, juggle: 0, invuln: [1, 15], drive: { from: 1, to: 14, vx: -60 } }),
+  '2S': m({ id: '2S', name: 'Startled Wake', startup: 5, active: 8, recovery: 30, damage: 110, hitstun: 30, blockstun: 16, hitstop: 17, push: 25,
+    box: { x: 0, y: 800, w: 700, h: 1400 }, level: 'mid', special: true, launch: { vx: 26, vy: 192 }, knockdown: true, juggle: 3,
+    invuln: [1, 9], chip: 11, cancels: ['super', 'ultra'] }),
+  '236S': call('236S', 'Pillow Toss', 'pillow', 15, 26),
+  '63214S': m({ id: '63214S', name: 'Nightmare Hug', startup: 8, active: 3, recovery: 30, damage: 180, hitstun: 40, blockstun: 0, hitstop: 22, push: 30,
+    box: { x: 100, y: 500, w: 620, h: 900 }, level: 'mid', special: true, throwMove: true, knockdown: true, launch: { vx: 30, vy: 172 }, juggle: 0 }),
+  'ultra': m({ id: 'ultra', name: 'Hundred-Year Sleep', startup: 14, active: 22, recovery: 40, damage: 440, hitstun: 44, blockstun: 28, hitstop: 32, push: 40,
+    box: { x: 0, y: 0, w: 1600, h: 1700 }, level: 'mid', special: true, isSuper: true, cost: 3000, chip: 60, knockdown: true, cinema: 480,
+    launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 16], drive: { from: 14, to: 28, vx: 70 } }),
+  'super': m({ id: 'super', name: 'Sweet Dreams', startup: 10, active: 30, recovery: 34, damage: 270, hitstun: 40, blockstun: 24, hitstop: 28, push: 30,
+    box: { x: 0, y: 200, w: 1400, h: 1400 }, level: 'mid', special: true, isSuper: true, cost: 2000, chip: 40, knockdown: true, cinema: 270,
+    launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 14], drive: { from: 4, to: 22, vx: 50 } }),
+  'jD': dive('jD', 'Pillow Plunge', 75, 60, -110, true, 'overhead'),
+  'runH': dive('runH', 'Sleep Charge', 75, 95, 55, false, 'mid'),
+  'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 115, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
+    box: { x: 100, y: 500, w: 500, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 50, vy: 144 }, juggle: 0 }),
+};
+
+// what the traps and ripostes hit with
+export const APPLE: Move = m({ id: 'apple', name: 'Apple', startup: 0, active: 0, recovery: 0, damage: 80, hitstun: 30, blockstun: 16, hitstop: 16, push: 20,
+  box: { x: 0, y: 0, w: 0, h: 0 }, level: 'low', launch: { vx: 12, vy: 172 }, chip: 10, juggle: 2 });
+export const RIPOSTE: Move = m({ id: 'riposte', name: 'Mirrored', startup: 0, active: 0, recovery: 0, damage: 110, hitstun: 30, blockstun: 0, hitstop: 24, push: 40,
+  box: { x: 0, y: 900, w: 600, h: 300 }, level: 'mid', launch: { vx: 50, vy: 148 }, juggle: 0 });
+
+export type CharId = 'goldilocks' | 'snowwhite' | 'pan' | 'redhood' | 'star';
+export interface Character {
+  name: string; moves: Record<string, Move>;
+  walkF: number; walkB: number; run: number; dash: number; jump: number; hop: number; height: number;
+  superName: string;
+  ultraName: string;
+  float?: number;          // frames he can hang in the air while up is held
+}
+
+// walk speeds match the pace of each fighter's walk animation
+export const ROSTER: Record<CharId, Character> = {
+  goldilocks: { name: 'Goldilocks', moves: GOLDILOCKS, walkF: 36, walkB: 30, run: 88, dash: 150, jump: 176, hop: 127, height: 1620, superName: 'PORRIDGE STORM!', ultraName: 'JUST RIGHT!' },
+  snowwhite: { name: 'Snow White', moves: SNOW_WHITE, walkF: 22, walkB: 18, run: 70, dash: 128, jump: 168, hop: 120, height: 1720, superName: 'POISONED APPLE!', ultraName: 'GLASS COFFIN!' },
+  pan: { name: 'Peter Pan', moves: PETER_PAN, walkF: 40, walkB: 34, run: 96, dash: 175, jump: 178, hop: 132, height: 1620, superName: 'NEVER GROW UP!', ultraName: 'SECOND STAR TO THE RIGHT!', float: 42 },
+  redhood: { name: 'Red Riding Hood', moves: RED_HOOD, walkF: 32, walkB: 26, run: 94, dash: 165, jump: 174, hop: 125, height: 1660, superName: 'THE HUNTER!', ultraName: 'WHAT BIG TEETH!' },
+  star: { name: 'Sleeping Beauty', moves: STAR, walkF: 24, walkB: 22, run: 66, dash: 130, jump: 170, hop: 122, height: 1680, superName: 'SWEET DREAMS!', ultraName: 'HUNDRED-YEAR SLEEP!' },
+};

@@ -1,0 +1,305 @@
+// A rigged fighter as loaded from the pipeline: toon look, outline, frame-exact clips, face shapes.
+import { Springs } from './springs';
+import { asset } from './assets';
+import { FaceArt, FACE_NAMES, loadFace, paintedFace, patchFace } from './faces';
+import * as THREE from 'three';
+import { art, textureOf } from './paint';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+export type Face = Record<string, number>;
+export interface ClipInfo { frames: number; loop: boolean; face: [number, Face][]; source?: string; travel?: [number, number] | null }
+
+export interface FighterAsset {
+  scene: THREE.Group;
+  animations: THREE.AnimationClip[];
+  clips: Record<string, ClipInfo>;
+  face?: FaceArt;             // painted eyes and mouth, one cell per expression
+}
+
+export async function loadGltf(url: string) {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(asset(url));
+  return { scene: gltf.scene, animations: gltf.animations };
+}
+
+export async function loadFighterAsset(name: string): Promise<FighterAsset> {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [gltf, clips, face] = await Promise.all([
+    loader.loadAsync(asset(`fighters/${name}.glb`)),
+    fetch(asset(`fighters/${name}.json`)).then((r) => r.json()),
+    loadFace(name.replace('-mixamo', '')),
+  ]);
+  return { scene: gltf.scene, animations: gltf.animations, clips, face };
+}
+
+const gradient = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([150, 215, 255]), 3, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+})();
+
+/** Ink line: the back faces again, pushed outwards on screen by a constant number of pixels. */
+export const outlineUniforms = { uWidth: { value: 0.0035 }, uAspect: { value: 1 } };
+
+/** `painted`: the head's uniforms; no ink is drawn across a painted mouth or eyes, where creases would catch it. */
+function outlineMaterial(painted?: Record<string, THREE.IUniform>) {
+  const m = new THREE.MeshBasicMaterial({ color: 0x2a140d, side: THREE.BackSide });
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, outlineUniforms, painted ?? {});
+    const hide = painted
+      ? `vec3 f = (uFaceMatrix * vec4(position, 1.0)).xyz;
+      if (f.z > 0.055 && ((all(greaterThan(f.xy, uMouthRect.xy)) && all(lessThan(f.xy, uMouthRect.zw)))
+        || (all(greaterThan(f.xy, uEyesRect.xy)) && all(lessThan(f.xy, uEyesRect.zw))))) gl_Position.z += 0.004 * gl_Position.w;`
+      : '';
+    shader.vertexShader = (painted ? 'uniform mat4 uFaceMatrix;\nuniform vec4 uEyesRect, uMouthRect;\n' : '') + 'uniform float uWidth;\nuniform float uAspect;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      vec2 inkDir = -transformedNormal.xy;
+      gl_Position.xy += normalize(inkDir + 1e-5) * vec2(1.0 / uAspect, 1.0) * uWidth * min(gl_Position.w, 4.0);
+      ${hide}`,
+    );
+  };
+  m.customProgramCacheKey = () => (painted ? 'ink-face' : 'ink');
+  return m;
+}
+
+const projected = new WeakSet<THREE.BufferGeometry>();
+/** New UVs that lay an upright picture over a long thing: up its length (the fat end at the top), across its width. */
+function projectAlong(geometry: THREE.BufferGeometry) {
+  if (projected.has(geometry)) return;
+  projected.add(geometry);
+  const p = geometry.attributes.position, points = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i));
+  const mean = points.reduce((m, v) => m.add(v), new THREE.Vector3()).divideScalar(p.count);
+  const centred = points.map((v) => v.clone().sub(mean));
+  const axis = (not?: THREE.Vector3) => {                       // power iteration on the spread of the points
+    const a = new THREE.Vector3(0.62, 0.53, 0.58);
+    for (let k = 0; k < 24; k++) {
+      const next = new THREE.Vector3();
+      for (const v of centred) next.addScaledVector(v, v.dot(a));
+      if (not) next.addScaledVector(not, -next.dot(not));
+      a.copy(next.normalize());
+    }
+    return a;
+  };
+  const long = axis(), wide = axis(long);
+  const t = centred.map((v) => v.dot(long)), u = centred.map((v) => v.dot(wide));
+  const range = (list: number[]) => list.reduce(([lo, hi], x) => [Math.min(lo, x), Math.max(hi, x)], [Infinity, -Infinity]);
+  const [t0, t1] = range(t), [u0, u1] = range(u);
+  const fat = (from: number, to: number) => { const [lo, hi] = range(u.filter((_, i) => t[i] >= from && t[i] <= to)); return hi - lo; };
+  const flip = fat(t0, t0 + (t1 - t0) * 0.25) > fat(t1 - (t1 - t0) * 0.25, t1);
+  const uv = new Float32Array(p.count * 2);
+  t.forEach((x, i) => {
+    const up = (x - t0) / (t1 - t0);
+    uv[i * 2] = (u[i] - u0) / (u1 - u0);
+    uv[i * 2 + 1] = flip ? 1 - up : up;
+  });
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+export class Fighter {
+  readonly root = new THREE.Group();
+  readonly clips: Record<string, ClipInfo>;
+  private mixer: THREE.AnimationMixer;
+  private actions = new Map<string, THREE.AnimationAction>();
+  private current?: THREE.AnimationAction;
+  private meshes: THREE.SkinnedMesh[] = [];
+  private outlines: THREE.SkinnedMesh[] = [];
+  private toon: THREE.Material[] = [];
+  private plain: THREE.Material[] = [];
+  private springs: Springs;
+  private previous?: THREE.AnimationAction;
+  private mixed = 0;
+  private mixFrames = 0;
+  private drawn: ReturnType<typeof paintedFace>[] = [];
+  private keep: string[] | null = null;       // which shape keys a painted face still lets through
+  private span?: { bone: THREE.Object3D; ends: [THREE.Vector3, THREE.Vector3] };
+  clip = '';
+  frame = 0;
+
+  constructor(asset: FighterAsset, tint = 0xffffff) {
+    this.keep = asset.face?.keep ?? null;
+    const model = SkeletonUtils.clone(asset.scene) as THREE.Group;
+    this.root.add(model);
+    this.springs = new Springs(model);
+    this.clips = asset.clips;
+    this.mixer = new THREE.AnimationMixer(model);
+    for (const clip of asset.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
+
+    model.traverse((o) => {
+      if (o instanceof THREE.SkinnedMesh) this.meshes.push(o);
+    });
+    for (const mesh of this.meshes) {
+      const source = mesh.material as THREE.MeshStandardMaterial;
+      const head = mesh.skeleton.bones.findIndex((b) => b.name === 'Head');
+      let ink: ReturnType<typeof paintedFace> | undefined;
+      if (asset.face && head >= 0) {
+        // where a vertex sits relative to the head joint in the modelled pose, axes as the model's
+        const inverse = mesh.skeleton.boneInverses[head];
+        const turn = new THREE.Quaternion();
+        inverse.decompose(new THREE.Vector3(), turn, new THREE.Vector3());
+        const matrix = new THREE.Matrix4().makeRotationFromQuaternion(turn.invert()).multiply(inverse).multiply(mesh.bindMatrix);
+        this.drawn.push((ink = paintedFace(asset.face, matrix)));
+        ink.show({});
+      }
+      const toon = new THREE.MeshToonMaterial({ map: source.map, gradientMap: gradient, color: tint, side: THREE.DoubleSide });
+      mesh.material = toon;
+      this.toon.push(toon);
+      const plain = new THREE.MeshBasicMaterial({ map: source.map, color: tint, side: THREE.DoubleSide });
+      if (mesh.name.startsWith('weapon')) {                        // the model has no grain to speak of: wear the painted spoon
+        projectAlong(mesh.geometry);
+        toon.map = plain.map = textureOf(art('cut/spoon_skin'));
+      }
+      this.plain.push(plain);
+      if (ink) { patchFace(toon, ink.uniforms); patchFace(plain, ink.uniforms); }
+      mesh.frustumCulled = false;
+
+      const line = new THREE.SkinnedMesh(mesh.geometry, outlineMaterial(ink?.uniforms));
+      line.bind(mesh.skeleton, mesh.bindMatrix);
+      line.position.copy(mesh.position);
+      line.quaternion.copy(mesh.quaternion);
+      line.scale.copy(mesh.scale);
+      line.frustumCulled = false;
+      if (mesh.morphTargetInfluences) line.morphTargetInfluences = mesh.morphTargetInfluences;
+      mesh.parent!.add(line);
+      this.outlines.push(line);
+    }
+  }
+
+  setStyle(outline: boolean, toon: boolean) {
+    this.outlines.forEach((o) => (o.visible = outline));
+    this.meshes.forEach((m, i) => (m.material = toon ? this.toon[i] : this.plain[i]));
+  }
+
+  /**
+   * Show exactly frame `frame` (60 per second) of a clip. With `blend`, a change of clip eases in over that
+   * many frames from the pose before it; `passed` is how many sim frames went by since the last call.
+   */
+  pose(clip: string, frame: number, passed = 0, blend = 0) {
+    const info = this.clips[clip];
+    const action = this.actions.get(clip);
+    if (!info || !action) return;
+    if (this.current !== action) {
+      if (this.previous && this.previous !== action) this.previous.stop();
+      this.previous = undefined;
+      if (blend > 0 && this.current) {
+        this.previous = this.current;            // it holds its last pose while the new one fades in
+        this.mixed = 0;
+        this.mixFrames = blend;
+      } else this.current?.stop();
+      action.play();
+      this.current = action;
+    } else this.mixed += passed;
+    let weight = 1;
+    if (this.previous) {
+      const t = Math.min(1, (this.mixed + 1) / (this.mixFrames + 1));
+      if (t >= 1) {
+        this.previous.stop();
+        this.previous = undefined;
+      } else {
+        weight = t * t * (3 - 2 * t);
+        this.previous.setEffectiveWeight(1 - weight);
+      }
+    }
+    action.setEffectiveWeight(weight);
+    this.clip = clip;
+    this.frame = info.loop ? ((frame % info.frames) + info.frames) % info.frames : Math.max(0, Math.min(frame, info.frames));
+    // Stay a hair short of the end: the mixer would wrap the last frame back to the first.
+    action.time = Math.min(this.frame / 60, action.getClip().duration - 1e-4);
+    this.mixer.update(0);
+  }
+
+  /** Light up for a moment: hit flashes and power-ups. */
+  flash(colour: number, strength: number) {
+    for (const m of this.toon) (m as THREE.MeshToonMaterial).emissive.setHex(colour).multiplyScalar(strength);
+  }
+
+  private wore?: THREE.Material[];
+
+  /** A flat silhouette for an impact frame; null puts the real colours back. */
+  paint(colour: string | null) {
+    if (colour === null) {
+      if (this.wore) this.meshes.forEach((m, i) => (m.material = this.wore![i]!));
+      this.wore = undefined;
+      return;
+    }
+    this.wore ??= this.meshes.map((m) => m.material as THREE.Material);
+    const flat = new THREE.MeshBasicMaterial({ color: colour, side: THREE.DoubleSide });
+    this.meshes.forEach((m) => (m.material = flat));
+  }
+
+  /** Turn into a flat see-through shape, for afterimages. */
+  silhouette(colour: number, opacity: number): THREE.MeshBasicMaterial {
+    const material = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false });
+    this.meshes.forEach((m) => (m.material = material));
+    this.outlines.forEach((o) => (o.visible = false));
+    return material;
+  }
+
+  /** Swing hair and other loose parts; call after pose(). Specials and showing off swing more. */
+  physics(dt: number) {
+    this.springs.update(dt, /S|super|win|taunt/.test(this.clip));
+  }
+
+  /** Expression weights written for this clip at the current frame. */
+  faceAt(clip = this.clip, frame = this.frame): Face {
+    const keys = this.clips[clip]?.face;
+    if (!keys?.length) return {};
+    let a = keys[0], b = keys[keys.length - 1];
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i][0] <= frame) a = keys[i];
+      if (keys[i][0] >= frame) { b = keys[i]; break; }
+    }
+    const t = b[0] > a[0] ? THREE.MathUtils.clamp((frame - a[0]) / (b[0] - a[0]), 0, 1) : 0;
+    const out: Face = {};
+    for (const name of new Set([...Object.keys(a[1]), ...Object.keys(b[1])])) {
+      out[name] = THREE.MathUtils.lerp(a[1][name] ?? 0, b[1][name] ?? 0, t);
+    }
+    return out;
+  }
+
+  setFace(face: Face) {
+    for (const ink of this.drawn) ink.show(face);
+    for (const mesh of this.meshes) {
+      const dict = mesh.morphTargetDictionary, weights = mesh.morphTargetInfluences;
+      if (!dict || !weights) continue;
+      weights.fill(0);
+      for (const [name, value] of Object.entries(face)) if (name in dict && (this.keep?.includes(name) ?? true)) weights[dict[name]] = value;
+    }
+  }
+
+  /** Where her weapon starts and ends in the world, if she carries one. */
+  weaponEnds(): [THREE.Vector3, THREE.Vector3] | null {
+    if (!this.span) {
+      const bone = this.root.getObjectByName('Weapon') as THREE.Bone | undefined;
+      const mesh = this.meshes.find((m) => m.name.startsWith('weapon'));
+      if (!bone || !mesh) return null;
+      mesh.geometry.computeBoundingBox();
+      const box = mesh.geometry.boundingBox!, mid = box.getCenter(new THREE.Vector3());
+      const inverse = mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)];
+      const [a, b] = [box.min.x, box.max.x].map((x) => new THREE.Vector3(x, mid.y, mid.z).applyMatrix4(mesh.bindMatrix).applyMatrix4(inverse));
+      this.span = { bone, ends: a.length() < b.length() ? [a, b] : [b, a] };       // handle first, bowl last
+    }
+    const { bone, ends } = this.span;
+    return [bone.localToWorld(ends[0].clone()), bone.localToWorld(ends[1].clone())];
+  }
+
+  private swollen: THREE.Object3D[] = [];
+
+  /** Grow hands, feet and the like past all sense for a moment; call after pose(), with [] to put them back. */
+  bulge(names: string[], scale: number) {
+    for (const bone of this.swollen) bone.scale.setScalar(1);
+    this.swollen = scale === 1 ? [] : names.map((n) => this.bone(n)).filter((b) => !!b);
+    for (const bone of this.swollen) bone.scale.setScalar(scale);
+  }
+
+  bone(name: string): THREE.Object3D | undefined {
+    return this.root.getObjectByName(name);
+  }
+
+  faceNames(): string[] {
+    if (this.drawn.length) return FACE_NAMES;
+    return Object.keys(this.meshes.find((m) => m.morphTargetDictionary)?.morphTargetDictionary ?? {});
+  }
+}

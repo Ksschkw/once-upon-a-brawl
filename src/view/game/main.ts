@@ -1,0 +1,391 @@
+// The game: the storybook opening and its menu, choosing fighters, the versus card, rounds and the last page.
+import './game.css';
+import { MAX_HP } from '../../sim/game';
+import { CharId, COMMANDS, ROSTER } from '../../sim/moves';
+import { Arena, CARD, createRenderer, faceCards, INTRO, loadRoster } from '../arena';
+import { page } from '../assets';
+import { Cpu } from '../cpu';
+import { onFightStart, playOpeningMusic, playVoice, resetMatchVoices } from '../audio';
+import { sound } from '../effects';
+import { fonts } from '../overlay';
+import { AURA, Hud } from '../hud';
+import { illustrate, Portrait } from '../illustrate';
+import { url, wall, weather } from '../graffiti';
+import { endFrame, read } from '../keys';
+import { STAGES, StageId } from '../stages';
+import { Book, CHOICES } from './book';
+
+const ROUND_FRAMES = 99 * 60, TO_WIN = 2;
+const PARTING: Record<CharId, string> = {
+  goldilocks: '“Too easy would have been too cold. Too hard, too hot. That one was just right.”',
+  snowwhite: '“Mirror, you saw that. Now say it.”',
+  pan: '“Is that all a grown-up can do?”',
+  redhood: '“Tell the wolf I am walking home the long way.”',
+  star: '“…did I win? Wake me if it matters.”',
+};
+
+document.body.innerHTML = '<div class="loading" id="loading">Once upon a time…</div>';
+const roster = await loadRoster();
+await fonts();
+weather();
+const renderer = createRenderer();
+const arena = new Arena(renderer, roster);
+const hud = new Hud();
+const faces = faceCards(renderer, roster);
+const book = new Book(renderer, roster);
+const cpu = new Cpu();
+hud.show(false);
+
+type Screen = 'book' | 'select' | 'versus' | 'fight' | 'result';
+let screen: Screen = 'book';
+let solo = true;                                    // one player against the book
+const picks: CharId[] = [roster.ids[0], roster.ids[1] ?? roster.ids[0]];
+let stage: StageId = 'cottage';
+let layer: HTMLElement | null = null;
+let paused: HTMLElement | null = null;
+let wins: [number, number] = [0, 0];
+let round = 1, clock = ROUND_FRAMES, ended = 0, meter: [number, number] = [0, 0];
+
+// ---------- pictures ----------
+const cache = new Map<string, HTMLCanvasElement>();
+function art(id: CharId, crop: Portrait['crop'], width: number, height: number, extra: Partial<Portrait> = {}) {
+  const key = `${id}:${crop}:${width}:${JSON.stringify(extra)}`;
+  let made = cache.get(key);
+  if (!made) cache.set(key, (made = illustrate(renderer, roster.assets[id], { width, height, crop, colour: AURA[id], ...extra })));
+  const copy = document.createElement('canvas');
+  copy.width = width;
+  copy.height = height;
+  copy.getContext('2d')!.drawImage(made, 0, 0);
+  return copy;
+}
+const POSE: Record<CharId, Partial<Portrait>> = {
+  goldilocks: { clip: 'taunt~pointing-gesture', frame: 30, face: { smile: 1 } },
+  snowwhite: { clip: 'taunt~pointing-gesture', frame: 32, face: { smirk: 1 } },
+  pan: { clip: 'win~rallying', frame: 35, face: { smile: 1 } },
+  redhood: { clip: 'idle~bouncing-fight-idle', frame: 14, face: { angry: 1 } },
+  star: { clip: 'idle', frame: 0, face: { blink: 1, smile: 1 } },
+};
+
+/** How each of them stands when it is over: always facing out, face in view. */
+const WIN: Record<CharId, Partial<Portrait>> = {
+  goldilocks: { clip: 'win', frame: 40, face: { smile: 1 } },
+  snowwhite: { clip: 'win~victory-idle', frame: 30, face: { smirk: 1 } },
+  pan: { clip: 'superIntro', frame: 55, face: { smile: 1 } },
+  redhood: { clip: 'win', frame: 140, face: { smirk: 1 } },
+  star: { clip: 'win', frame: 170, face: { blink: 1, smile: 1 } },
+};
+
+function open(cls: string, html = '') {
+  layer?.remove();
+  layer = document.createElement('div');
+  layer.className = `screen ${cls}`;
+  layer.innerHTML = html;
+  document.body.append(layer);
+  return layer;
+}
+function close() {
+  layer?.remove();
+  layer = null;
+}
+
+// ---------- the book ----------
+function toBook(menu = true) {
+  screen = 'book';
+  close();
+  unpause();
+  hud.show(false);
+  arena.overlay.say('');
+  arena.overlay.cinema(false);
+  if (menu) book.skip();
+  book.resize();
+  playOpeningMusic();
+}
+
+function chapter(i: number) {
+  const id = CHOICES[i].id;
+  sound('block');
+  if (id === 'lessons') location.href = page('dev/training.html');
+  else if (id === 'desk') location.href = page('dev/');
+  else {
+    solo = id === 'cpu';
+    toSelect();
+  }
+}
+
+// ---------- choosing ----------
+let cursor = [0, 1], locked = [false, false];
+function toSelect() {
+  screen = 'select';
+  cursor = picks.map((id) => Math.max(0, roster.ids.indexOf(id)));
+  locked = [false, false];
+  const view = open('select', `<div class="half p1"></div><div class="half p2"></div><div class="title">Who steps into the story?</div>
+    <div class="name p1"></div><div class="name p2"></div><div class="cards"></div>
+    <div class="hint">${solo ? 'A D to choose · J to take them · then choose your rival · Esc back' : 'Player one: A D, J · Player two: ← →, Numpad 1 or / · Esc back'}</div>`);
+  view.style.backgroundImage = url(wall({ seed: 12, words: [['once upon', 0.5, 0.3, 0.1, '#f4ead2', -0.12], ['a BRAWL', 0.5, 0.43, 0.14, '#e8323c', -0.06], ['wake up!', 0.09, 0.2, 0.06, '#4fe06a', -0.2], ['no more happy endings', 0.87, 0.21, 0.052, '#ffb524', 0.1]] }));
+  const cards = view.querySelector('.cards')!;
+  roster.ids.forEach((id, i) => {
+    const b = document.createElement('button');
+    b.className = 'card';
+    b.append(art(id, 'face', 256, 320, CARD[id]));
+    b.onmouseenter = () => hover(solo && locked[0] ? 1 : 0, i);
+    b.onclick = () => { hover(solo && locked[0] ? 1 : 0, i); lock(solo && locked[0] ? 1 : 0); };
+    cards.append(b);
+  });
+  paintSelect(0);
+  paintSelect(1);
+}
+
+function hover(player: number, i: number) {
+  if (locked[player]) return;
+  const next = (i + roster.ids.length) % roster.ids.length;
+  if (next === cursor[player]) return;
+  cursor[player] = next;
+  sound('swing');
+  paintSelect(player);
+}
+
+function paintSelect(player: number) {
+  if (!layer) return;
+  const id = roster.ids[cursor[player]], half = layer.querySelector<HTMLElement>(`.half.p${player + 1}`)!;
+  half.style.setProperty('--aura', AURA[id]);
+  half.replaceChildren(art(id, 'full', 900, 920, { style: 'sticker', turn: 0.35, ...POSE[id] }));
+  const name = layer.querySelector<HTMLElement>(`.name.p${player + 1}`)!;
+  name.innerHTML = `<small>${player === 0 ? 'Player one' : solo ? 'Rival' : 'Player two'}${locked[player] ? ' · ready' : ''}</small>${ROSTER[id].name}`;
+  layer.querySelectorAll('.card').forEach((card, i) => {
+    card.classList.toggle('p1', cursor[0] === i);
+    card.classList.toggle('p2', cursor[1] === i && (!solo || locked[0]));
+    card.querySelectorAll('b').forEach((b) => b.remove());
+    for (const [p, cls, label] of [[0, 'one', '1P'], [1, 'two', solo ? 'CPU' : '2P']] as const) {
+      if (cursor[p] === i && (p === 0 || !solo || locked[0])) card.insertAdjacentHTML('beforeend', `<b class="${cls}">${label}</b>`);
+    }
+  });
+}
+
+function lock(player: number) {
+  if (locked[player]) return;
+  locked[player] = true;
+  picks[player] = roster.ids[cursor[player]];
+  sound('heavy');
+  paintSelect(player);
+  paintSelect(1 - player);
+  if (locked[0] && locked[1]) setTimeout(() => screen === 'select' && toVersus(), 450);
+}
+
+// ---------- versus ----------
+let versusTimer = 0;
+function toVersus() {
+  screen = 'versus';
+  const home = (Object.keys(STAGES) as StageId[]).find((s) => STAGES[s].home === picks[1]);
+  const all = Object.keys(STAGES) as StageId[];
+  stage = home ?? all[Math.floor(Math.random() * all.length)];
+  const view = open('versus', `<div class="half p1" style="--aura:${AURA[picks[0]]}"><strong>${ROSTER[picks[0]].name}</strong></div>
+    <div class="half p2" style="--aura:${AURA[picks[1]]}"><strong>${ROSTER[picks[1]].name}</strong></div>
+    <div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>`);
+  view.style.backgroundImage = url(wall({ seed: 7, clouds: [[0.22, 0.48, 0.42, AURA[picks[0]]], [0.78, 0.52, 0.42, AURA[picks[1]]]], words: [['settle it', 0.5, 0.16, 0.075, '#f4ead2', -0.05]] }));
+  view.querySelector('.p1')!.prepend(art(picks[0], 'bust', 1180, 900, { style: 'sticker', turn: 0.45, ...POSE[picks[0]] }));
+  view.querySelector('.p2')!.prepend(art(picks[1], 'bust', 1180, 900, { style: 'sticker', turn: 0.45, ...POSE[picks[1]] }));
+  sound('super');
+  versusTimer = window.setTimeout(startMatch, 2600);
+}
+
+// ---------- the fight ----------
+function startMatch() {
+  clearTimeout(versusTimer);
+  wins = [0, 0];
+  round = 1;
+  meter = [0, 0];
+  close();
+  arena.setStage(stage);
+  hud.show(true);
+  resetMatchVoices();
+  onFightStart();
+  startRound();
+}
+
+function startRound() {
+  screen = 'fight';
+  arena.setup([picks[0], picks[1]], false, INTRO);
+  arena.game.f.forEach((p, i) => (p.meter = meter[i]));
+  hud.setup(arena.picks, faces);
+  hud.wins(wins, true);
+  cpu.reset();
+  clock = ROUND_FRAMES;
+  ended = 0;
+}
+
+/** One frame of the match: the arena, the clock and the announcer. */
+function fightFrame() {
+  const g = arena.game, say = arena.overlay;
+  const mine = read(0), theirs = solo ? cpu.input(g) : read(1);
+  arena.tick(mine, theirs);
+  hud.tick(g);
+  const live = arena.intro === 0 && g.over === 0;
+  if (live && ended === 0 && !g.cinema) clock--;          // the story stops while a super is told
+  hud.time(clock / 60, `ROUND ${round}`);
+
+  const [a, b] = g.f;
+  if (ended === 0 && (g.over > 0 || clock <= 0)) {
+    ended = 1;
+    const winner: number = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
+    if (winner >= 0) wins[winner]++;
+    if (g.over === 0) g.over = 1;                   // time: the clock decides it
+    meter = [a.meter, b.meter];
+    hud.wins(wins, true);
+  }
+  if (ended > 0) {
+    ended++;
+    const winner: number = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
+    const perfect = winner >= 0 && g.f[winner]!.hp === MAX_HP;
+    if (ended < 100) say.say(clock <= 0 ? 'TIME!' : 'K.O.!');
+    else if (ended < 210) say.say(winner < 0 ? 'DRAW' : perfect ? 'PERFECT!' : solo && winner === 1 ? 'DEFEAT' : `${ROSTER[picks[winner]!].name.toUpperCase()} WINS`, winner < 0 ? '#54397c' : AURA[picks[winner]!]);
+    else say.say('');
+    if (ended > 290) {
+      if (wins[0] >= TO_WIN || wins[1] >= TO_WIN) return toResult(wins[0] >= TO_WIN ? 0 : 1);
+      if (winner >= 0) round++;
+      startRound();
+    }
+  } else if (arena.intro > 70) say.say(round >= 3 && wins[0] === wins[1] ? 'FINAL ROUND' : `ROUND ${round}`, '#54397c');
+  else if (arena.intro > 34) say.say('');
+  else if (arena.intro > 0) say.say('BRAWL!');
+  else if (clock < ROUND_FRAMES - 26) say.say('');
+}
+
+// ---------- the last page ----------
+let resultChoice = 0;
+const RESULT: [string, () => void][] = [['Turn back a page (rematch)', () => startMatch()], ['Choose again', () => toSelect()], ['Close the book', () => toBook()]];
+function toResult(winner: number) {
+  screen = 'result';
+  hud.show(false);
+  arena.overlay.say('');
+  arena.overlay.cinema(false);
+  const id = picks[winner];
+  playVoice(id, 'win', 0);
+  resultChoice = 0;
+  const view = open('result', `<div class="page"><div class="words"><h1>${ROSTER[id].name}</h1><p>${PARTING[id]}</p>
+    ${RESULT.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div></div>`);
+  view.style.backgroundImage = url(wall({ seed: 19, clouds: [[0.3, 0.5, 0.45, AURA[id]]], words: [['the end?', 0.86, 0.12, 0.08, AURA[id], 0.1], ['for now', 0.1, 0.88, 0.07, '#f4ead2', -0.14]] }));
+  view.querySelector('.page')!.prepend(art(id, 'full', 620, 900, { style: 'sticker', turn: 0.3, ...WIN[id] }));
+  view.querySelectorAll('button').forEach((b, i) => {
+    b.onmouseenter = () => chooseResult(i);
+    b.onclick = () => RESULT[i][1]();
+  });
+  chooseResult(0);
+}
+function chooseResult(i: number) {
+  resultChoice = (i + RESULT.length) % RESULT.length;
+  layer?.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === resultChoice));
+}
+
+// ---------- pause ----------
+let pauseChoice = 0;
+const PAUSE: [string, () => void][] = [['Keep reading', () => unpause()], ['Choose again', () => { unpause(); hud.show(false); arena.overlay.say(''); toSelect(); }], ['Close the book', () => toBook()]];
+function pause() {
+  pauseChoice = 0;
+  const moves = ROSTER[picks[0]].moves;
+  const list = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'super', 'ultra'].filter((id) => moves[id])
+    .map((id) => `<b>${moves[id].name}</b> ${COMMANDS[id]}`).join(' · ');
+  paused = document.createElement('div');
+  paused.className = 'screen pause';
+  paused.innerHTML = `<div class="sheet"><h1>A bookmark</h1>${PAUSE.map(([label]) => `<button class="tab">${label}</button>`).join('')}
+    <p>A D walk · W jump · S crouch · J light · K heavy · L special · U throw<br>${ROSTER[picks[0]].name}: ${list}</p></div>`;
+  document.body.append(paused);
+  paused.querySelectorAll('button').forEach((b, i) => {
+    b.onmouseenter = () => choosePause(i);
+    b.onclick = () => PAUSE[i][1]();
+  });
+  choosePause(0);
+}
+function choosePause(i: number) {
+  pauseChoice = (i + PAUSE.length) % PAUSE.length;
+  paused?.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === pauseChoice));
+}
+function unpause() {
+  paused?.remove();
+  paused = null;
+}
+
+// ---------- keys and mouse ----------
+const UP_KEYS = ['KeyW', 'ArrowUp'], DOWN_KEYS = ['KeyS', 'ArrowDown'], YES = ['KeyJ', 'Enter', 'Space', 'Numpad1'];
+window.addEventListener('keydown', (e) => {
+  const k = e.code;
+  if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(k)) return;
+  if (screen === 'book') {
+    if (!book.onMenu) {
+      if (k === 'Escape' || k === 'Backspace') book.skip();
+      else if (!e.repeat) { book.next(); sound('swing'); }
+    } else if (UP_KEYS.includes(k)) book.select(book.choice - 1);
+    else if (DOWN_KEYS.includes(k)) book.select(book.choice + 1);
+    else if (YES.includes(k) && !e.repeat) chapter(book.choice);
+  } else if (screen === 'select') {
+    if (k === 'Escape') return toBook();
+    const second = solo && locked[0] ? 1 : 0;           // alone, the same keys then choose the rival
+    if (k === 'KeyA') hover(second, cursor[second] - 1);
+    else if (k === 'KeyD') hover(second, cursor[second] + 1);
+    else if ((k === 'KeyJ' || k === 'Enter') && !e.repeat) lock(second);
+    else if (!solo && k === 'ArrowLeft') hover(1, cursor[1] - 1);
+    else if (!solo && k === 'ArrowRight') hover(1, cursor[1] + 1);
+    else if (!solo && (k === 'Numpad1' || k === 'Slash')) lock(1);
+    else if (solo && k === 'ArrowLeft') hover(second, cursor[second] - 1);
+    else if (solo && k === 'ArrowRight') hover(second, cursor[second] + 1);
+  } else if (screen === 'versus') {
+    if (!e.repeat && YES.includes(k)) startMatch();
+  } else if (screen === 'fight') {
+    if (k === 'Escape' || k === 'KeyP') return paused ? unpause() : pause();
+    if (!paused) return;
+    if (UP_KEYS.includes(k)) choosePause(pauseChoice - 1);
+    else if (DOWN_KEYS.includes(k)) choosePause(pauseChoice + 1);
+    else if (YES.includes(k)) PAUSE[pauseChoice][1]();
+  } else if (screen === 'result') {
+    if (UP_KEYS.includes(k)) chooseResult(resultChoice - 1);
+    else if (DOWN_KEYS.includes(k)) chooseResult(resultChoice + 1);
+    else if (YES.includes(k) && !e.repeat) RESULT[resultChoice][1]();
+    else if (k === 'Escape') toBook();
+  }
+});
+window.addEventListener('pointermove', (e) => {
+  if (screen !== 'book') return;
+  const i = book.pick(e.clientX, e.clientY);
+  if (i !== null) book.select(i);
+});
+window.addEventListener('pointerdown', (e) => {
+  if (screen !== 'book') return;
+  if (!book.onMenu) { book.next(); sound('swing'); return; }
+  const i = book.pick(e.clientX, e.clientY);
+  if (i !== null) chapter(i);
+});
+window.addEventListener('resize', () => book.resize());
+
+// ---------- the loop ----------
+if (new URLSearchParams(location.search).has('skip')) { solo = true; toSelect(); }
+else playOpeningMusic();
+document.getElementById('loading')!.remove();
+
+let owed = 0, last = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  if (screen === 'book') book.draw(dt);
+  else if (screen === 'fight') {
+    owed += paused ? 0 : dt * 60 * arena.pace;
+    for (let n = 0; owed >= 1 && n < 5; n++, owed--) {
+      fightFrame();
+      endFrame();
+      if (screen !== 'fight') break;
+    }
+    arena.draw();
+  }
+  if (screen !== 'fight') endFrame();
+});
+
+// for screenshots and tests
+(window as unknown as Record<string, unknown>).brawl = {
+  book, chapter, toSelect, toResult, arena,
+  fight(a: CharId, b: CharId, frames = 0) {
+    picks[0] = a;
+    picks[1] = b;
+    startMatch();
+    for (let i = 0; i < frames; i++) fightFrame();
+    arena.draw();
+  },
+  get screen() { return screen; },
+};

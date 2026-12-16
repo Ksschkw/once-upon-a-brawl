@@ -1,0 +1,145 @@
+// Move viewer: every move of every fighter from a button, performed in a real fight, with its numbers.
+import './dev.css';
+import { moveOf } from '../../sim/game';
+import { COMMANDS, CharId, ROSTER } from '../../sim/moves';
+import { Arena, createRenderer, faceCards, loadRoster } from '../arena';
+import { page } from '../assets';
+import { Hud } from '../hud';
+import { STAGES, StageId } from '../stages';
+import { MOVE_ORDER, Stunt } from './stunt';
+
+const params = new URLSearchParams(location.search);
+document.body.innerHTML = '<div class="loading" id="loading">Sharpening quills…</div>';
+
+const roster = await loadRoster();
+const renderer = createRenderer();
+const arena = new Arena(renderer, roster);
+const hud = new Hud();
+const faces = faceCards(renderer, roster);
+const stunt = new Stunt();
+
+let who = (params.get('char') as CharId) || 'goldilocks';
+let move = params.get('move') || '5H';
+let foe: CharId = who === 'goldilocks' ? 'snowwhite' : 'goldilocks';
+let speed = 1, paused = false, step = false, repeat = true;
+let stage: StageId | 'training' = 'training';
+
+const panel = document.createElement('div');
+panel.className = 'side-panel sheet';
+const card = document.createElement('div');
+card.className = 'sheet';
+card.style.cssText = 'position:fixed;right:12px;bottom:64px;width:290px;padding:6px 16px 10px;z-index:7;line-height:1.4';
+const home = document.createElement('a');
+home.className = 'tab home';
+home.textContent = '← desk';
+home.href = page('dev/');
+home.style.left = '280px';
+document.body.append(panel, card, home);
+document.head.insertAdjacentHTML('beforeend', '<style>.hud .plot.p1{left:290px}</style>');
+
+function row(title: string) {
+  const h = document.createElement('h2');
+  h.textContent = title;
+  const r = document.createElement('div');
+  r.className = 'row';
+  panel.append(h, r);
+  return r;
+}
+function button(r: HTMLElement, label: string, on: boolean, action: () => void) {
+  const b = document.createElement('button');
+  b.className = `tab${on ? ' on' : ''}`;
+  b.textContent = label;
+  b.onclick = () => { action(); b.blur(); list(); };
+  r.append(b);
+}
+
+function play() {
+  arena.setStage(stage);
+  stunt.start(arena, who, move, foe);
+  hud.setup(arena.picks, faces);
+  describe();
+}
+
+function list() {
+  const scroll = panel.scrollTop;
+  panel.innerHTML = '<h1>Move viewer</h1>';
+  const people = row('Fighter');
+  for (const id of roster.ids) {
+    button(people, ROSTER[id].name, id === who, () => {
+      who = id;
+      foe = id === 'goldilocks' ? 'snowwhite' : 'goldilocks';
+      if (!ROSTER[who].moves[move]) move = '5H';
+      play();
+    });
+  }
+  const moves = ROSTER[who].moves;
+  const groups: [string, (id: string) => boolean][] = [
+    ['Normals', (id) => /^([25][LH]|j.|runH|throw)$/.test(id)],
+    ['Specials', (id) => !/^([25][LH]|j.|runH|throw)$/.test(id) && !/^(super|ultra)$/.test(id)],
+    ['Supers', (id) => /^(super|ultra)$/.test(id)],
+  ];
+  for (const [title, test] of groups) {
+    const r = row(title);
+    for (const id of MOVE_ORDER.filter((m) => moves[m] && test(m))) button(r, moves[id].name, id === move, () => { move = id; play(); });
+  }
+  const show = row('Show');
+  button(show, paused ? 'Play' : 'Pause', paused, () => (paused = !paused));
+  button(show, 'Step one frame', false, () => { paused = true; step = true; });
+  button(show, 'Play again', false, play);
+  button(show, 'Repeat', repeat, () => (repeat = !repeat));
+  for (const s of [1, 0.5, 0.2]) button(show, `${s}×`, speed === s, () => (speed = s));
+  button(show, 'Hit boxes', arena.boxes, () => (arena.boxes = !arena.boxes));
+  const where = row('Stage');
+  for (const id of ['training', ...Object.keys(STAGES)] as (StageId | 'training')[]) {
+    button(where, id === 'training' ? 'Grid' : STAGES[id].name, id === stage, () => { stage = id; arena.setStage(id); });
+  }
+  panel.scrollTop = scroll;
+}
+
+function describe() {
+  const m = ROSTER[who].moves[move];
+  const total = m.startup + m.active + m.recovery;
+  const bar = [[m.startup, '#35c46a'], [m.active, '#ff4545'], [m.recovery, '#3d7bff']].map(([n, c]) => `<i style="flex:${n};background:${c}"></i>`).join('');
+  const tags = [m.level !== 'mid' && m.level, m.throwMove && 'unblockable', m.armor && 'armoured', m.counter && 'counter', m.invuln && `invulnerable ${m.invuln[0]}–${m.invuln[1]}`, m.launch && 'launches', m.assist && 'calls a helper', m.isSuper && '2 bars'].filter(Boolean);
+  card.innerHTML = `<b style="font:400 24px var(--f-book);color:var(--blood)">${m.name}</b><br>
+    <span>${COMMANDS[move] ?? { '5L': 'J', '2L': 'down + J', '5H': 'K', '2H': 'down + K', jL: 'in the air: J', jH: 'in the air: K', throw: 'U, or J + K' }[move] ?? move}</span>
+    <div style="display:flex;height:12px;margin:6px 0;border:2px solid var(--ink)">${bar}</div>
+    startup <b>${m.startup}</b> · active <b>${m.active}</b> · recovery <b>${m.recovery}</b> (${total} frames)<br>
+    damage <b>${m.damage}</b>${m.chip ? ` · chip ${m.chip}` : ''}${tags.length ? `<br><i>${tags.join(' · ')}</i>` : ''}
+    <br><span id="now" style="color:var(--teal)"></span>`;
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; list(); }
+  if (e.code === 'Period') { paused = true; step = true; }
+  if (e.code === 'KeyR') play();
+});
+
+list();
+play();
+document.getElementById('loading')!.remove();
+
+let owed = 0, last = performance.now();
+function tick() {
+  arena.tick(stunt.next(), 0);
+  hud.tick(arena.game);
+  hud.time(null, 'MOVES');
+  if (stunt.done && repeat) play();
+}
+renderer.setAnimationLoop((now) => {
+  owed += Math.min((now - last) / 1000, 0.1) * 60 * (paused ? 0 : speed * arena.pace);
+  last = now;
+  if (step) { owed = 1; step = false; }
+  for (let n = 0; owed >= 1 && n < 5; n++, owed--) tick();
+  const p = arena.game.f[0];
+  const m = moveOf(p);
+  const label = document.getElementById('now');
+  if (label) label.textContent = m ? `frame ${p.frame}: ${p.frame <= m.startup ? 'startup' : p.frame <= m.startup + m.active ? 'ACTIVE' : 'recovery'}` : p.state;
+  arena.draw();
+});
+
+(window as unknown as Record<string, unknown>).moves = {
+  show(c: CharId, m: string) { who = c; move = m; foe = c === 'goldilocks' ? 'snowwhite' : 'goldilocks'; list(); play(); },
+  /** Run the script this many frames and hold there. */
+  at(frames: number) { paused = true; for (let i = 0; i < frames; i++) { arena.tick(stunt.next(), 0); hud.tick(arena.game); } arena.draw(); },
+};

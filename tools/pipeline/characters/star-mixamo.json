@@ -1,0 +1,43 @@
+{
+ "name": "star-mixamo",
+ "base": "star",
+ "motions": "assets/source/star/mixamo",
+ "direct": true,
+ "declip": false,
+ "twist": false,
+ "springs": {
+  "hair": {
+   "long": true,
+   "chains": 8,
+   "centre": [
+    0.0,
+    0.03
+   ],
+   "levels": [
+    1.56,
+    1.38,
+    1.2,
+    1.02
+   ],
+   "floor": 0.9,
+   "hue": [
+    0.02,
+    0.14,
+    0.3,
+    0.85
+   ],
+   "face": [
+    -0.04,
+    0.062,
+    1.63,
+    1.42
+   ],
+   "close": 6
+  }
+ },
+ "pillow": {
+  "source": "assets/source/star/pillow/pillow_meshy.glb",
+  "width": 0.52,
+  "textureSize": 512
+ }
+}

@@ -1,0 +1,10 @@
+# Private sketches/webcam photos and third-party screenshots: never commit, upload or ship
+references/
+
+node_modules/
+dist/
+previews/
+exports/
+__pycache__/
+*.pyc
+*.blend1

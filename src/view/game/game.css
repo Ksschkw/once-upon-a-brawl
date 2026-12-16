@@ -1,0 +1,63 @@
+/* The game's own screens: select, versus, results and pause. A sprayed wall, stickers, tape and stencils. */
+.screen { position: fixed; inset: 0; z-index: 6; overflow: hidden; background: var(--night) center / cover; }
+.screen canvas { display: block; }
+.title { position: absolute; left: 50%; top: 2.2vh; transform: translateX(-50%) rotate(-2deg); white-space: nowrap; font: 4.8vh var(--f-head); color: var(--paper);
+  background: var(--stroke) center / 100% 100% no-repeat; padding: 1vh 4vw 1.8vh; z-index: 3; }
+.hint { position: absolute; left: 50%; bottom: 1.4vh; transform: translateX(-50%) rotate(-.4deg); white-space: nowrap; font: 1.9vh var(--f-body); color: var(--ink); background: var(--paper); padding: .3vh 1.6vw .4vh; z-index: 3; box-shadow: 3px 3px 0 #000a; }
+
+/* ---------- choose your fighter ---------- */
+.select .half { position: absolute; top: 6vh; bottom: 12vh; width: 40%; }
+.select .half.p1 { left: 1%; }
+.select .half.p2 { right: 1%; transform: scaleX(-1); }
+.select .half::before { content: ''; position: absolute; inset: 12% 8% 0; background: var(--aura); opacity: .55; filter: blur(5vh); border-radius: 46% 54% 40% 60%; }
+.select .half canvas { position: relative; width: 100%; height: 100%; object-fit: contain; object-position: bottom; animation: stuck .2s ease-out; }
+.select .name { position: absolute; bottom: 17vh; z-index: 2; font: 5vh var(--f-name); color: var(--paper); -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; transform: rotate(-4deg); }
+.select .name small { display: block; font: 2.2vh var(--f-flourish); -webkit-text-stroke: 5px var(--ink); }
+.select .name.p1 { left: 2.5vw; }
+.select .name.p2 { right: 2.5vw; text-align: right; transform: rotate(4deg); }
+.select .cards { position: absolute; left: 50%; bottom: 7.6vh; transform: translateX(-50%); display: flex; gap: .8vw; z-index: 3; }
+.select .card { position: relative; width: min(8.4vw, 14.6vh); aspect-ratio: 4 / 5; border: 0; padding: .7vh .7vh 1.6vh; background: var(--paper); cursor: pointer; box-shadow: .6vh .6vh 0 #000b; transform: rotate(-2.5deg); transition: transform .12s; }
+.select .card:nth-child(even) { transform: rotate(2.5deg); }
+.select .card::before { content: ''; position: absolute; left: 26%; top: -1.1vh; width: 48%; height: 2.2vh; background: #e8dcaed8; transform: rotate(-3deg); z-index: 1; }
+.select .card canvas { width: 100%; height: 100%; object-fit: cover; }
+.select .card.p1 { background: var(--blood); transform: translateY(-2.4vh) rotate(-4deg); }
+.select .card.p2 { background: var(--teal); transform: translateY(-2.4vh) rotate(4deg); }
+.select .card.p1.p2 { background: linear-gradient(100deg, var(--blood) 50%, var(--teal) 50%); }
+.select .card b { position: absolute; bottom: -2.4vh; font: 2.6vh var(--f-hud); color: var(--paper); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; z-index: 2; }
+.select .card b.one { left: 4%; }
+.select .card b.two { right: 4%; }
+
+/* ---------- versus ---------- */
+.versus .half { position: absolute; top: 4vh; bottom: 0; width: 48%; animation: from-left .35s cubic-bezier(.2,1.2,.4,1) both; }
+.versus .half.p1 { left: 0; }
+.versus .half.p2 { right: 0; animation-name: from-right; }
+.versus .half canvas { width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+.versus .half.p2 canvas { transform: scaleX(-1); }
+.versus strong { position: absolute; bottom: 6vh; font: 400 6.2vh var(--f-name); color: var(--paper); -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; }
+.versus .p1 strong { left: 3vw; transform: rotate(-5deg); }
+.versus .p2 strong { right: 3vw; transform: rotate(5deg); }
+.versus .vs { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-9deg); font: 400 24vh var(--f-ko); color: var(--gold); -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; text-shadow: 1.2vh 1.2vh 0 var(--blood); animation: slam .3s .2s both; }
+.versus .where { position: absolute; left: 50%; top: 3vh; transform: translateX(-50%) rotate(-1.5deg); font: 2.8vh var(--f-place); background: var(--paper); color: var(--ink); padding: .4vh 2vw .6vh; white-space: nowrap; box-shadow: 4px 4px 0 #000a; }
+@keyframes from-left { from { transform: translateX(-100%); } }
+@keyframes from-right { from { transform: translateX(100%); } }
+@keyframes slam { from { transform: translate(-50%, -50%) rotate(-9deg) scale(3); opacity: 0; } }
+@keyframes stuck { from { transform: scale(1.08) rotate(1.5deg); } }
+
+/* ---------- results ---------- */
+.result { display: flex; justify-content: center; align-items: center; }
+.result .page { position: relative; width: min(90vw, 140vh); height: 82vh; animation: slam-in .4s both; }
+.result .page canvas { position: absolute; left: 4%; bottom: 0; height: 100%; width: auto; }
+.result .words { position: absolute; right: 2%; top: 14%; width: 46%; text-align: center; }
+.result h1 { margin: 0; font: 400 6.4vh var(--f-head); color: var(--paper); -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; transform: rotate(-3deg); }
+.result p { font: 2.6vh/1.45 var(--f-quote); margin: 2.6vh 4% 4vh; color: var(--ink); background: var(--paper); padding: 1.4vh 1.4vw; box-shadow: .7vh .7vh 0 #000a; transform: rotate(1.2deg); }
+.result .tab, .pause .tab { display: block; margin: 1.2vh auto; font-size: 2.3vh; min-width: 56%; }
+@keyframes slam-in { from { transform: scale(1.3) rotate(2deg); opacity: 0; } }
+
+/* ---------- pause ---------- */
+.pause { background: #0b0710d0; display: flex; justify-content: center; align-items: center; }
+.pause .sheet { position: relative; background: var(--paper) var(--worn); color: var(--ink); box-shadow: 1.2vh 1.2vh 0 #000c; padding: 2vh 3vw 2.4vh; width: min(56vw, 100vh); text-align: center; transform: rotate(-.8deg); }
+.pause .sheet::before, .pause .sheet::after { content: ''; position: absolute; top: -1.4vh; width: 14vh; height: 3.4vh; background: #e8dcaee0; }
+.pause .sheet::before { left: -4vh; transform: rotate(-32deg); }
+.pause .sheet::after { right: -4vh; transform: rotate(32deg); }
+.pause h1 { margin: 0 0 1vh; font: 400 5vh var(--f-head); color: var(--blood); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
+.pause p { font: 2vh/1.7 var(--f-body); margin: 2vh 0 0; }

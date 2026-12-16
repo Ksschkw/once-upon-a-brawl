@@ -1,0 +1,284 @@
+import { summon } from './assists';
+import { describe, expect, it } from 'vitest';
+import { createGame, Game, MAX_HP, save, step } from './game';
+import { DOWN, H, L, LEFT, RIGHT, S, specialFor, UP } from './input';
+
+const run = (g: Game, frames: number, a = 0, b = 0) => {
+  for (let i = 0; i < frames; i++) step(g, [a, b]);
+  return g;
+};
+
+/** Stand the fighters next to each other. */
+const close = () => {
+  const g = createGame(false);
+  g.f[0].x = -300;
+  g.f[1].x = 300;
+  return g;
+};
+
+describe('commands', () => {
+  it('reads taps before a plain direction', () => {
+    expect(specialFor([5, 6, 5, 6])).toBe('236S');
+    expect(specialFor([5, 4, 5, 6])).toBe('63214S');
+    expect(specialFor([5, 2, 5, 2])).toBe('22S');
+    expect(specialFor([5, 5, 6])).toBe('6S');
+    expect(specialFor([5, 4])).toBe('4S');
+    expect(specialFor([5, 2])).toBe('2S');
+    expect(specialFor([5, 5])).toBe('5S');
+  });
+});
+
+describe('fighting', () => {
+  it('a jab hurts', () => {
+    const g = close();
+    step(g, [L, 0]);
+    run(g, 20);
+    expect(g.f[1].hp).toBeLessThan(MAX_HP);
+  });
+
+  it('holding back blocks it', () => {
+    const g = close();
+    run(g, 2, 0, RIGHT);
+    step(g, [L, RIGHT]);
+    run(g, 20, 0, RIGHT);
+    expect(g.f[1].hp).toBe(MAX_HP);
+  });
+
+  it('standing block loses to a low', () => {
+    const g = close();
+    run(g, 2, DOWN, RIGHT);
+    step(g, [DOWN | L, RIGHT]);
+    run(g, 20, DOWN, RIGHT);
+    expect(g.f[1].hp).toBeLessThan(MAX_HP);
+  });
+
+  it('jab, jab, heavy, special is one combo', () => {
+    const g = close();
+    let best = 0;
+    const press = (input: number, frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        step(g, [i === 0 ? input : input & (DOWN | LEFT | RIGHT), 0]);
+        best = Math.max(best, g.f[1].combo);
+      }
+    };
+    press(L, 14);
+    press(L, 14);
+    press(H, 22);
+    press(S, 60);
+    expect(best).toBeGreaterThanOrEqual(3);
+  });
+
+  it('is deterministic, including after a rollback', () => {
+    const script = (i: number): [number, number] => [[RIGHT, L, 0, H, DOWN | S][i % 5], [LEFT, 0, H, L][(i >> 2) % 4]];
+    const a = createGame(false), b = createGame(false);
+    for (let i = 0; i < 300; i++) step(a, script(i));
+    for (let i = 0; i < 150; i++) step(b, script(i));
+    const snapshot = save(b);
+    for (let i = 150; i < 170; i++) step(b, [0, 0]);      // wrong prediction
+    const c = save(snapshot);
+    for (let i = 150; i < 300; i++) step(c, script(i));
+    expect(c).toEqual(a);
+  });
+});
+
+describe('Snow White', () => {
+  /** Snow White on the left, Goldilocks on the right, already in reach. */
+  const duel = () => {
+    const g = createGame(false, 'snowwhite', 'goldilocks');
+    g.f[0].x = -300;
+    g.f[1].x = 300;
+    return g;
+  };
+  const seen: string[] = [];
+  const play = (g: Game, frames: number, a = 0, b = 0) => {
+    for (let i = 0; i < frames; i++) {
+      step(g, [a, b]);
+      seen.push(...g.events.map((e) => e.tag ?? e.type));
+    }
+  };
+
+  it('Seven Crush grabs through a block', () => {
+    const g = duel();
+    play(g, 2, 0, RIGHT);                        // P2 holds back
+    play(g, 1, LEFT, RIGHT);
+    play(g, 1, RIGHT | S, RIGHT);
+    expect(g.f[0].move).toBe('63214S');
+    play(g, 40, 0, RIGHT);
+    expect(g.f[1].hp).toBeLessThan(MAX_HP);
+  });
+
+  it('Gauntlet Charge walks through one hit', () => {
+    const g = duel();
+    g.f[1].x = 1100;
+    play(g, 1, RIGHT | S, 0);
+    expect(g.f[0].move).toBe('6S');
+    seen.length = 0;
+    play(g, 6);
+    play(g, 1, 0, L);
+    play(g, 60);
+    expect(seen).toContain('armor');
+    expect(g.f[1].hp).toBeLessThan(MAX_HP);      // and still lands
+  });
+
+  it('Mirror Guard turns a jab back on the attacker', () => {
+    const g = duel();
+    play(g, 1, LEFT | S, 0);
+    expect(g.f[0].move).toBe('4S');
+    seen.length = 0;
+    g.f[0].x = -300;
+    g.f[1].x = 300;
+    play(g, 1, 0, L);
+    play(g, 30);
+    expect(seen).toContain('counter');
+    expect(g.f[0].hp).toBe(MAX_HP);
+    expect(g.f[1].hp).toBeLessThan(MAX_HP);
+  });
+
+  it('the apple bites whoever steps on it', () => {
+    const g = duel();
+    g.f[0].x = -1000;
+    g.f[1].x = 1000;
+    play(g, 1, DOWN, 0);
+    play(g, 1, 0, 0);
+    play(g, 1, DOWN | S, 0);
+    expect(g.f[0].move).toBe('22S');
+    play(g, 45);
+    expect(g.apples).toHaveLength(1);
+    play(g, 60, 0, LEFT);                        // she walks forward onto it
+    expect(g.apples).toHaveLength(0);
+    expect(g.f[1].hp).toBeLessThan(MAX_HP);
+  });
+
+  it('hitting a move that is still starting is a counter hit', () => {
+    const g = duel();
+    seen.length = 0;
+    play(g, 1, 0, H);                            // Goldilocks' slow swing
+    play(g, 1, L, 0);                            // the jab gets there first
+    play(g, 20);
+    expect(seen).toContain('COUNTER');
+  });
+});
+
+describe('knockdown momentum', () => {
+  it('a launched loser bounces once and keeps travelling', () => {
+    const g = createGame(false, 'snowwhite', 'goldilocks');
+    g.f[0].x = -300;
+    g.f[1].x = 300;
+    g.f[1].hp = 1;
+    let bounces = 0, landedAt: number | undefined;
+    for (let i = 0; i < 220; i++) {
+      step(g, [i === 0 ? H : 0, 0]);
+      bounces += g.events.filter((e) => e.type === 'bounce').length;
+      if (g.f[1].state === 'ko') landedAt ??= g.f[1].x;
+    }
+    expect(bounces).toBe(1);
+    expect(g.f[1].x).toBeGreaterThan(landedAt!);
+  });
+});
+
+describe('helpers, dashes and dives', () => {
+  const apart = (p1: 'goldilocks' | 'snowwhite' | 'pan', gap = 1000) => {
+    const g = createGame(false, p1, 'goldilocks');
+    g.f[0].x = -gap;
+    g.f[1].x = gap;
+    return g;
+  };
+  const taps = (g: Game, ...inputs: number[]) => inputs.forEach((i) => step(g, [i, 0]));
+
+  it.each([
+    ['goldilocks', 'mama', [DOWN, 0, DOWN | S]],
+    ['goldilocks', 'baby', [DOWN, 0, DOWN | H]],
+    ['snowwhite', 'miner', [DOWN, 0, DOWN | H]],
+    ['pan', 'pixie', [LEFT, RIGHT | S]],
+  ] as const)('%s calls %s and it lands', (who, kind, inputs) => {
+    const g = apart(who);
+    taps(g, ...inputs);
+    let seen = false;
+    for (let i = 0; i < 160; i++) {
+      step(g, [0, 0]);
+      seen ||= g.assists.some((a) => a.kind === kind);
+    }
+    expect(seen).toBe(true);
+    expect(g.f[1].hp).toBeLessThan(MAX_HP);
+    expect(g.assists).toHaveLength(0);
+  });
+
+  it('Goldilocks rides Papa Bear into them', () => {
+    const g = apart('goldilocks', 2200);
+    taps(g, LEFT, RIGHT | S);
+    expect(g.f[0].move).toBe('63214S');
+    run(g, 90);
+    expect(g.f[0].x).toBeGreaterThan(0);
+    expect(g.f[1].hp).toBeLessThan(MAX_HP);
+  });
+
+  it('the Hunter rides through and takes a third of a health bar', () => {
+    const g = apart('goldilocks', 2600);
+    g.assists.push(summon(0, 'hunter', g.f[0], g.f[1]));
+    run(g, 420);
+    expect(MAX_HP - g.f[1].hp).toBeGreaterThan(250);
+    expect(g.assists.length).toBe(0);
+  });
+
+  it('a tapped dash covers more than a metre', () => {
+    const g = apart('goldilocks', 3000);
+    taps(g, RIGHT, 0, RIGHT);
+    run(g, 20);
+    expect(g.f[0].x).toBeGreaterThan(-3000 + 1500);
+  });
+
+  it('down + K in the air dives', () => {
+    const g = apart('pan', 1500);
+    run(g, 12, UP);
+    run(g, 6);
+    taps(g, DOWN | H);
+    expect(g.f[0].move).toBe('jD');
+    run(g, 12);
+    expect(g.f[0].vx).toBeGreaterThan(0);
+  });
+});
+
+describe('cinematic supers', () => {
+  const rich = () => {
+    const g = close();
+    g.f[0].meter = 3000;
+    return g;
+  };
+
+  it('a super that connects plays as a scene and pays at the end', () => {
+    const g = rich();
+    step(g, [S | H, 0]);
+    for (let i = 0; i < 200 && !g.cinema; i++) step(g, [0, 0]);
+    expect(g.cinema?.length).toBe(270);
+    expect(g.f[1].hp).toBe(MAX_HP);
+    run(g, 280);
+    expect(g.cinema).toBeNull();
+    expect(g.f[1].hp).toBeLessThan(MAX_HP - 200);
+    expect(g.f[1].state === 'airHit' || g.f[1].state === 'down').toBe(true);
+  });
+
+  it('down + L + K with three bars is the second, longer super', () => {
+    const g = rich();
+    step(g, [DOWN, 0]);
+    step(g, [DOWN | S | H, 0]);
+    expect(g.f[0].move).toBe('ultra');
+    expect(g.f[0].meter).toBe(0);
+    for (let i = 0; i < 200 && !g.cinema; i++) step(g, [0, 0]);
+    expect(g.cinema?.length).toBe(480);
+  });
+
+  it('with less than three bars it is the ordinary super', () => {
+    const g = close();
+    g.f[0].meter = 2000;
+    step(g, [DOWN, 0]);
+    step(g, [DOWN | S | H, 0]);
+    expect(g.f[0].move).toBe('super');
+  });
+
+  it('blocking it stops the scene', () => {
+    const g = rich();
+    step(g, [S | H, RIGHT]);
+    run(g, 150, 0, RIGHT);
+    expect(g.cinema).toBeNull();
+  });
+});

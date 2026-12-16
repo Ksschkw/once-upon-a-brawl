@@ -1,0 +1,51 @@
+{
+ "name": "pan-mixamo",
+ "base": "pan",
+ "motions": "assets/source/pan/mixamo",
+ "direct": true,
+ "declip": false,
+ "twist": false,
+ "springs": {
+  "hair": {
+   "prefix": "HairShort",
+   "chains": 8,
+   "centre": [
+    0.0,
+    0.03
+   ],
+   "top": 1.56,
+   "tips": 1.4,
+   "floor": 1.355,
+   "weight": 0.85,
+   "hue": [
+    0.02,
+    0.075,
+    0.6
+   ],
+   "face": [
+    -0.045,
+    0.08,
+    1.525
+   ],
+   "spiky": [
+    0.08,
+    0.14
+   ]
+  }
+ },
+ "drawnFace": {
+  "brows": {
+   "x": [
+    0.0335,
+    -0.036
+   ],
+   "z": 1.5294,
+   "front": -0.045,
+   "base": [
+    -0.0025,
+    0.0005,
+    0.0035
+   ]
+  }
+ }
+}

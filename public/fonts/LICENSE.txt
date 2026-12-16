@@ -1,0 +1,13 @@
+Fonts from Google Fonts. Latin subsets.
+SIL Open Font License 1.1 (https://openfontlicense.org): Anton, Alfa Slab One, Patrick Hand SC, Uncial Antiqua,
+IM Fell English, UnifrakturMaguntia, Bangers, Sedgwick Ave Display, Rubik Spray Paint, Rubik Wet Paint.
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0): Permanent Marker.
+
+Fonts supplied by the game's author, shipped unmodified. Their notes are in licences/.
+Free for commercial use: Against Myself, Ampad Script (Gene Gilmore), Atalon (Afkari Studio), Beyond Wonderland,
+Caliburn (Lirkiv AC), Donner, Edo SZ, Insert Your Name Here, Old English Five, Peter Schlemihl, Pinkend (Khurasan),
+Westral (Eko Bimantara), Zona Armada.
+SIL Open Font License 1.1: Almendra Display (Ana Sanfelippo), Help Me (GGBotNet).
+CC0: So Run Down (Raymond Larabie).
+Inlines and Scratchy are copyright 1998 Smoking Drum, used with credit: http://www.smokingdrum.com
+Johnny Cyanide came without a licence file; the author of this game reports it as free for commercial use.

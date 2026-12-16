@@ -1,0 +1,648 @@
+// The opening: a leather storybook in candlelight. Its cover swings open, the pages turn through the tale,
+// and the last spread is the main menu. Pages are painted on canvas; a shader lights and curls them.
+import * as THREE from 'three';
+import { CharId } from '../../sim/moves';
+import { Roster } from '../arena';
+import { CANS, cross, crown, scrawl, scuff, splat, tape, wall } from '../graffiti';
+import { illustrate } from '../illustrate';
+import { AURA } from '../hud';
+import { face } from '../fonts';
+import { art, mine, ready } from '../paint';
+
+const PW = 1024, PH = 1400;            // one page, in canvas pixels
+const W = 1.5, H = W * (PH / PW);      // and in the world
+
+type G = CanvasRenderingContext2D;
+const INK = '#2a130c', RED = '#8f1d22', GOLD = '#d9a43c';
+
+function dice(seed: number) {
+  return (lo = 0, hi = 1) => {
+    seed = (seed * 16807) % 2147483647;
+    return lo + (seed / 2147483647) * (hi - lo);
+  };
+}
+const canvas = (w: number, h: number) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+
+function parchment(g: G, seed: number) {
+  const page = mine.page;
+  if (page) return void g.drawImage(page, 0, 0, PW, PH);
+  const r = dice(seed);
+  g.fillStyle = '#ecdcb4';
+  g.fillRect(0, 0, PW, PH);
+  for (let i = 0; i < 260; i++) {                    // blotches and foxing
+    const x = r(0, PW), y = r(0, PH), size = r(4, i < 24 ? 190 : 26);
+    const fill = g.createRadialGradient(x, y, 0, x, y, size);
+    fill.addColorStop(0, i < 24 ? 'rgba(160,110,50,0.13)' : 'rgba(120,70,30,0.12)');
+    fill.addColorStop(1, 'rgba(160,110,50,0)');
+    g.fillStyle = fill;
+    g.fillRect(x - size, y - size, size * 2, size * 2);
+  }
+  const edge = g.createRadialGradient(PW / 2, PH / 2, PW * 0.35, PW / 2, PH / 2, PH * 0.75);
+  edge.addColorStop(0, 'rgba(120,70,20,0)');
+  edge.addColorStop(1, 'rgba(110,60,15,0.45)');
+  g.fillStyle = edge;
+  g.fillRect(0, 0, PW, PH);
+}
+
+function leaf(g: G, x: number, y: number, angle: number, size: number, colour: string) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.quadraticCurveTo(size * 0.5, -size * 0.45, size, 0);
+  g.quadraticCurveTo(size * 0.5, size * 0.45, 0, 0);
+  g.fillStyle = colour;
+  g.fill();
+  g.lineWidth = 2.5;
+  g.strokeStyle = INK;
+  g.stroke();
+  g.beginPath();
+  g.moveTo(size * 0.1, 0);
+  g.lineTo(size * 0.8, 0);
+  g.stroke();
+  g.restore();
+}
+
+/** Climbing vines round the margin, with gold berries, as in an illuminated manuscript. */
+function border(g: G, seed: number) {
+  if (mine.page) return;                        // a supplied page brings its own
+  const r = dice(seed);
+  g.strokeStyle = INK;
+  g.lineWidth = 3;
+  g.strokeRect(44, 44, PW - 88, PH - 88);
+  g.lineWidth = 9;
+  g.strokeStyle = GOLD;
+  g.strokeRect(56, 56, PW - 112, PH - 112);
+  const run = (x0: number, y0: number, x1: number, y1: number) => {
+    const length = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / length, dy = (y1 - y0) / length;
+    g.beginPath();
+    for (let d = 0; d <= length; d += 6) {
+      const wave = Math.sin(d / 46) * 13;
+      g.lineTo(x0 + dx * d - dy * wave, y0 + dy * d + dx * wave);
+    }
+    g.lineWidth = 5;
+    g.strokeStyle = '#3f5c2e';
+    g.stroke();
+    for (let d = 30; d < length - 20; d += r(44, 68)) {
+      const wave = Math.sin(d / 46) * 13, x = x0 + dx * d - dy * wave, y = y0 + dy * d + dx * wave;
+      const along = Math.atan2(dy, dx);
+      leaf(g, x, y, along + (r() < 0.5 ? 1 : -1) * r(0.7, 1.4), r(22, 36), r() < 0.7 ? '#5d7f3a' : '#2f6b66');
+      if (r() < 0.35) {
+        g.beginPath();
+        g.arc(x + r(-16, 16), y + r(-16, 16), r(6, 10), 0, Math.PI * 2);
+        g.fillStyle = r() < 0.6 ? GOLD : RED;
+        g.fill();
+        g.lineWidth = 2.5;
+        g.strokeStyle = INK;
+        g.stroke();
+      }
+    }
+  };
+  run(88, 92, PW - 88, 92);
+  run(PW - 90, 100, PW - 90, PH - 100);
+  run(PW - 88, PH - 92, 88, PH - 92);
+  run(90, PH - 100, 90, 100);
+  for (const [x, y] of [[88, 92], [PW - 90, 92], [PW - 90, PH - 92], [88, PH - 92]]) {
+    for (let k = 0; k < 6; k++) leaf(g, x, y, (k / 6) * Math.PI * 2, 44, k % 2 ? RED : '#2f6b66');
+    g.beginPath();
+    g.arc(x, y, 17, 0, Math.PI * 2);
+    g.fillStyle = GOLD;
+    g.fill();
+    g.lineWidth = 3;
+    g.stroke();
+  }
+}
+
+/** A great painted initial in a gilt square, then the text flowing round it. */
+export function story(g: G, text: string, top: number, size = 56) {
+  const left = 170, width = PW - 340, lead = size * 1.42;
+  const frame = art('cut/initial');
+  if (ready(frame)) g.drawImage(frame, left, top, 210, 224);
+  else {
+  g.fillStyle = RED;
+  g.fillRect(left, top, 210, 224);
+  g.lineWidth = 8;
+  g.strokeStyle = GOLD;
+  g.strokeRect(left + 10, top + 10, 190, 204);
+  g.lineWidth = 3;
+  g.strokeStyle = INK;
+  g.strokeRect(left, top, 210, 224);
+  const r = dice(text.length);
+  for (let i = 0; i < 14; i++) leaf(g, left + 105, top + 112, r(0, 6.3), r(60, 104), 'rgba(217,164,60,0.35)');
+  }
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `190px ${face('dropcap')}`;
+  g.lineWidth = 10;
+  g.strokeStyle = INK;
+  g.strokeText(text[0], left + 105, top + 122);
+  g.fillStyle = '#f3d98b';
+  g.fillText(text[0], left + 105, top + 122);
+
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = INK;
+  g.font = `${size}px ${face('book')}`;
+  let x = left + 236, y = top + size;
+  let line = '';
+  const room = () => (y < top + 250 ? width - 236 : width);
+  const start = () => (y < top + 250 ? left + 236 : left);
+  for (const word of text.slice(1).split(' ')) {
+    const trial = line ? `${line} ${word}` : word;
+    if (g.measureText(trial).width > room()) {
+      g.fillText(line, x, y);
+      line = word;
+      y += lead;
+      x = start();
+    } else line = trial;
+  }
+  g.fillText(line, x, y);
+  return y + lead;
+}
+
+function fleuron(g: G, x: number, y: number) {
+  const art_ = art('cut/fleuron');
+  if (ready(art_)) return void g.drawImage(art_, x - 220, y - (220 * art_.naturalHeight) / art_.naturalWidth, 440, (440 * art_.naturalHeight) / art_.naturalWidth);
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(x + side * 20, y);
+    g.bezierCurveTo(x + side * 90, y - 40, x + side * 150, y + 30, x + side * 190, y - 6);
+    g.lineWidth = 4;
+    g.strokeStyle = INK;
+    g.stroke();
+    leaf(g, x + side * 96, y - 8, side > 0 ? -0.9 : Math.PI + 0.9, 34, RED);
+  }
+  g.beginPath();
+  g.arc(x, y, 14, 0, Math.PI * 2);
+  g.fillStyle = GOLD;
+  g.fill();
+  g.stroke();
+}
+
+function caption(g: G, text: string, y: number, size = 40) {
+  g.textAlign = 'center';
+  g.font = `${size}px ${face('book')}`;
+  g.fillStyle = INK;
+  g.fillText(text, PW / 2, y);
+}
+
+function coverArt(g: G) {
+  const leather = mine.cover;
+  if (leather) g.drawImage(leather, 0, 0, PW, PH);
+  else {
+  const r = dice(99);
+  g.fillStyle = '#4a150f';
+  g.fillRect(0, 0, PW, PH);
+  for (let i = 0; i < 2600; i++) {                    // grain of old leather
+    g.beginPath();
+    g.ellipse(r(0, PW), r(0, PH), r(2, 14), r(1, 6), r(0, 3.14), 0, Math.PI * 2);
+    g.fillStyle = r() < 0.5 ? 'rgba(20,0,0,0.22)' : 'rgba(150,60,30,0.13)';
+    g.fill();
+  }
+  g.strokeStyle = GOLD;
+  for (const [inset, width] of [[46, 10], [72, 3], [118, 5]]) {
+    g.lineWidth = width;
+    g.strokeRect(inset, inset, PW - inset * 2, PH - inset * 2);
+  }
+  for (const [x, y, sx, sy] of [[60, 60, 1, 1], [PW - 60, 60, -1, 1], [60, PH - 60, 1, -1], [PW - 60, PH - 60, -1, -1]]) {
+    g.save();
+    g.translate(x, y);
+    g.scale(sx, sy);
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(230, 0);
+    g.quadraticCurveTo(90, 40, 70, 70);
+    g.quadraticCurveTo(40, 90, 0, 230);
+    g.closePath();
+    g.fillStyle = GOLD;
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = '#2a0b06';
+    g.stroke();
+    for (const [dx, dy] of [[40, 40], [130, 22], [22, 130]]) { g.beginPath(); g.arc(dx, dy, 12, 0, 7); g.fillStyle = '#7a1218'; g.fill(); g.stroke(); }
+    g.restore();
+  }
+  }
+  const emblem = mine.emblem;
+  if (emblem) {
+    const scale = 520 / Math.max(emblem.naturalWidth, emblem.naturalHeight), w = emblem.naturalWidth * scale, h = emblem.naturalHeight * scale;
+    g.drawImage(emblem, PW / 2 - w / 2, PH * 0.6 - h / 2, w, h);
+  }
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#f0c45c';
+  g.strokeStyle = '#1d0603';
+  g.lineWidth = 10;
+  g.font = `150px ${face('once')}`;
+  g.strokeText('Once Upon', PW / 2, 300);
+  g.fillText('Once Upon', PW / 2, 300);
+  scrawl(g, 'a BRAWL', PW / 2 + 6, 468, 235, '#ff3440', -0.09, face('brawl'), 4);
+  scrawl(g, 'no more happy endings', PW / 2, PH - 195, 82, '#f4ead2', -0.05, face('scrawl'), 6);
+  scuff(g, PW, PH, 6, 0.9);
+}
+
+/** A pencil remark somebody left in the margin. */
+function note(g: G, text: string, x: number, y: number, angle: number) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.textAlign = 'center';
+  g.font = `76px ${face('margin')}`;
+  g.fillStyle = '#3a2a22';
+  g.fillText(text, 0, 0);
+  g.fillText(text, 1.5, 0.5);
+  g.restore();
+}
+
+/** What somebody has done to a page: paint behind the pictures, and their own opinion on top. */
+function vandal(g: G, n: number) {
+  const can = CANS[n % CANS.length], next = CANS[(n + 2) % CANS.length];
+  splat(g, n % 2 ? 190 : PW - 200, 250 + (n % 3) * 190, 70, can, n + 2);
+  splat(g, n % 2 ? PW - 170 : 180, PH - 330, 46, next, n + 5);
+}
+
+export interface Choice { id: string; numeral: string; label: string; sub: string }
+export const CHOICES: Choice[] = [
+  { id: 'cpu', numeral: 'I', label: 'Challenge a Rival', sub: 'one player against the book' },
+  { id: 'versus', numeral: 'II', label: 'Two Readers', sub: 'two players, one keyboard' },
+  { id: 'lessons', numeral: 'III', label: 'The Lesson Book', sub: 'learn the craft in the practice room' },
+  { id: 'desk', numeral: 'IV', label: "The Writer's Desk", sub: 'developer rooms' },
+];
+const MENU_TOP = 430, MENU_STEP = 190;
+
+function menuPage(g: G, at: number) {
+  parchment(g, 404);
+  border(g, 8);
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.font = `104px ${face('book')}`;
+  g.fillStyle = RED;
+  g.fillText('Chapters', PW / 2, 255);
+  fleuron(g, PW / 2, 312);
+  CHOICES.forEach((c, i) => {
+    const y = MENU_TOP + i * MENU_STEP;
+    if (i === at) {                                   // a textured paintbrush swipe across the chosen chapter
+      const r = dice(i + 3);
+      g.save();
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      // Layered wide bristle strokes for a soft, organic painted body
+      const bands: [number, number, string, number][] = [
+        [y - 26, 76, '#9c1420', 0.35],
+        [y + 18, 72, '#9c1420', 0.35],
+        [y - 4, 114, '#c11f2b', 0.92],
+        [y - 10, 62, '#d12936', 0.55],
+      ];
+      for (const [cy, width, colour, alpha] of bands) {
+        g.globalAlpha = alpha;
+        g.strokeStyle = colour;
+        g.lineWidth = width;
+        g.beginPath();
+        g.moveTo(132 + r(-14, 18), cy + r(-8, 8));
+        g.quadraticCurveTo(PW * 0.5, cy + r(-14, 14), PW - 128 + r(-18, 14), cy + r(-8, 8));
+        g.stroke();
+      }
+      // Fine dry-brush bristle streaks at the top, bottom, and tapered ends
+      for (let b = 0; b < 22; b++) {
+        const bx0 = 96 + r(0, 65), bx1 = PW - 96 - r(0, 65);
+        const by = y + r(-64, 62);
+        g.globalAlpha = r(0.28, 0.72);
+        g.strokeStyle = b % 3 === 0 ? '#8c111b' : '#c11f2b';
+        g.lineWidth = r(2.5, 8);
+        g.beginPath();
+        g.moveTo(bx0, by + r(-6, 6));
+        g.quadraticCurveTo(PW * 0.5, by + r(-10, 10), bx1, by + r(-6, 6));
+        g.stroke();
+      }
+      // Organic tapered paint drips
+      g.globalAlpha = 0.88;
+      g.fillStyle = '#a81622';
+      for (let k = 0; k < 5; k++) {
+        const dx = r(180, PW - 180), dy = y + r(46, 58), len = r(24, 64), w = r(4, 7);
+        g.beginPath();
+        g.moveTo(dx - w * 1.4, dy);
+        g.quadraticCurveTo(dx - w * 0.5, dy + len * 0.55, dx - w * 0.55, dy + len);
+        g.arc(dx, dy + len, w * 0.55, Math.PI, 0, true);
+        g.quadraticCurveTo(dx + w * 0.5, dy + len * 0.55, dx + w * 1.4, dy);
+        g.closePath();
+        g.fill();
+      }
+      g.restore();
+      crown(g, 150, y - 74, 70, '#ffd23a', -0.3);
+    }
+    g.textAlign = 'center';
+    g.font = `66px ${face('book')}`;
+    g.fillStyle = i === at ? '#f6e5b4' : INK;
+    g.fillText(c.label, PW / 2, y + 4);
+    g.font = `46px ${face('book')}`;
+    g.fillStyle = i === at ? '#f0c98a' : '#6d4a32';
+    g.fillText(c.sub, PW / 2, y + 62);
+    g.font = `46px ${face('numeral')}`;
+    g.fillStyle = i === at ? '#f6e5b4' : '#8d2a22';
+    g.fillText(c.numeral, 178, y);
+  });
+  scrawl(g, 'pick a fight', PW - 280, PH - 300, 84, '#c11f2b', -0.14, face('scrawl'), 8);
+  caption(g, 'W S to choose · J or Enter to turn the page', PH - 175, 34);
+  splat(g, 130, 210, 36, '#49c6f2', 12);
+  scuff(g, PW, PH, 21, 0.5);
+}
+
+const vertex = /* glsl */ `
+  uniform float turn, leaf;
+  varying vec2 vUv;
+  varying float vBend, vHeight;
+  void main() {
+    vUv = uv;
+    vec3 p = position;
+    vBend = 0.0;
+    if (leaf > 0.5) {                      // a sheet turning on the spine, its free edge lagging behind
+      float u = p.x, W = ${W.toFixed(3)};
+      float lag = 0.85 * sin(turn);
+      float a0 = turn + lag, c = -2.0 * lag / W;
+      float a = a0 + c * u;
+      if (abs(c) < 0.001) { p.x = u * cos(turn); p.z = u * sin(turn); }
+      else { p.x = (sin(a) - sin(a0)) / c; p.z = -(cos(a) - cos(a0)) / c; }
+      p.z += 0.012;
+      vBend = sin(a);
+    }
+    vHeight = p.z;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }`;
+
+const fragment = /* glsl */ `
+  uniform sampler2D front, back;
+  uniform float time, leaf, gilt, turn, side;
+  varying vec2 vUv;
+  varying float vBend, vHeight;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  void main() {
+    bool behind = leaf > 0.5 && !gl_FrontFacing;
+    vec4 c = behind ? texture2D(back, vec2(1.0 - vUv.x, vUv.y)) : texture2D(front, vUv);
+    float spine = side < 0.0 ? 1.0 - vUv.x : vUv.x;            // distance from the gutter
+    if (behind) spine = 1.0 - vUv.x == 0.0 ? 0.0 : vUv.x;
+    vec3 col = c.rgb;
+    if (leaf < 0.5) col *= 0.62 + 0.38 * smoothstep(0.0, 0.16, spine);     // the dip into the binding
+    else col *= 1.0 - 0.45 * vBend * (1.0 - spine * 0.5);                  // the lifted sheet catches less light
+    // candlelight: warm, from above left, never quite still
+    float flick = 1.0 + 0.035 * sin(time * 9.0) + 0.025 * sin(time * 23.0 + 1.7) + 0.02 * sin(time * 4.3);
+    vec2 at = gl_FragCoord.xy / 900.0;
+    float lamp = smoothstep(2.2, 0.1, distance(at, vec2(0.55, 0.85)));
+    col *= mix(vec3(0.42, 0.30, 0.30), vec3(1.14, 1.02, 0.84), lamp) * flick;
+    if (gilt > 0.5 && c.r > 0.55 && c.g > 0.38 && c.b < 0.5) {             // the gold leaf glints as light sweeps it
+      float band = smoothstep(0.09, 0.0, abs(fract((vUv.x + vUv.y * 0.6) * 0.5 - time * 0.16) - 0.5));
+      col += vec3(1.0, 0.85, 0.45) * band * 0.75 + step(0.996, hash(floor(vUv * 420.0) + floor(time * 5.0))) * 0.8;
+    }
+    col += (hash(vUv * 900.0) - 0.5) * 0.045;
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+  }`;
+
+function texture(c: HTMLCanvasElement) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+const painted = (draw: (g: G) => void) => {
+  const c = canvas(PW, PH);
+  draw(c.getContext('2d')!);
+  return texture(c);
+};
+
+export class Book {
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 40);
+  private sheets: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
+  private lefts: THREE.Texture[] = [];
+  private rights: THREE.Texture[] = [];
+  private cover: THREE.Texture;
+  private menu = canvas(PW, PH);
+  private menuMap: THREE.CanvasTexture;
+  private stills: { left: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; right: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> };
+  private turning: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private board: THREE.Mesh;
+  /** How many leaves have gone over; 0 is the closed book, the last is the menu. */
+  private at = 0;
+  private motion = 0;           // progress of the leaf now turning, 0 = none
+  private since = 0;
+  private time = 0;
+  private dust: THREE.Points;
+  choice = 0;
+
+  constructor(private renderer: THREE.WebGLRenderer, roster: Roster) {
+    // the storybook's plates: comic panels of each fighter mid-swing, mounted on the page
+    const panel = (id: CharId, width: number, height: number, shot: Partial<Parameters<typeof illustrate>[2]>) =>
+      roster.assets[id] ? illustrate(renderer, roster.assets[id], { width, height, crop: 'knees', style: 'poster', colour: AURA[id], high: 0.1, face: { angry: 1 }, ...shot }) : null;
+    const plate = (g: G, c: HTMLCanvasElement | null, x: number, y: number, tilt: number) => {
+      if (!c) return;
+      const w = c.width, h = c.height;
+      g.save();
+      g.translate(x, y);
+      g.rotate(tilt);
+      g.shadowColor = 'rgba(30,8,0,0.5)';
+      g.shadowBlur = 18;
+      g.shadowOffsetX = 10;
+      g.shadowOffsetY = 14;
+      g.fillStyle = '#f8efd6';
+      g.fillRect(-w / 2 - 14, -h / 2 - 14, w + 28, h + 28);
+      g.shadowColor = 'transparent';
+      g.drawImage(c, -w / 2, -h / 2);
+      g.lineWidth = 7;
+      g.strokeStyle = INK;
+      g.strokeRect(-w / 2, -h / 2, w, h);
+      g.restore();
+    };
+    const cast = (g: G) => {
+      const shots: [CharId, Partial<Parameters<typeof illustrate>[2]>, number, number, number][] = [
+        ['goldilocks', { clip: 'win', frame: 40, turn: 0.3, face: { smile: 1 } }, 260, 420, -0.06],
+        ['snowwhite', { clip: 'win', frame: 24, turn: 0.3, face: { smirk: 1 } }, 764, 400, 0.05],
+        ['pan', { clip: 'intro', frame: 40, turn: 0.4, face: { smirk: 1 } }, 262, 930, 0.05],
+        ['star', { clip: 'win', frame: 170, turn: 0.3, face: {} }, 762, 950, -0.04],
+        ['redhood', { clip: '5S', frame: 10, turn: 0.4 }, 512, 690, -0.015],
+      ];
+      for (const [id, shot, x, y, tilt] of shots) plate(g, panel(id, 350, 500, shot), x, y, tilt);
+    };
+    const page = (seed: number, draw: (g: G) => void) => painted((g) => { parchment(g, seed); border(g, seed + 3); vandal(g, seed / 10 | 0); draw(g); g.textAlign = 'center'; g.font = `38px ${face('folio')}`; g.fillStyle = INK; g.fillText(`${(seed - 1) / 10 | 0}`, PW / 2, PH - 96); scuff(g, PW, PH, seed, 0.5); });
+
+    this.cover = painted(coverArt);
+    this.lefts = [
+      page(11, (g) => { const y = story(g, 'Once upon a time, in a land where every story had been told a thousand times over, the tales grew weary of their endings.', 230); fleuron(g, PW / 2, Math.min(y + 80, PH - 220)); scrawl(g, 'boring!', 700, PH - 340, 150, '#c11f2b', -0.2, face('scrawl'), 2); note(g, 'heard it before', 370, PH - 180, 0.04); }),
+      page(31, (g) => { const y = story(g, 'Snow White would not wait to be woken. A boy in green would not come down. And the girl in the red hood had stopped being afraid of wolves.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); scrawl(g, 'damn right', 390, PH - 330, 130, '#1e5fae', -0.12, face('scrawl'), 5); note(g, 'about time', 660, PH - 175, -0.05); }),
+      page(51, (g) => { const y = story(g, 'So the Book made its law: let them fight for the last page. Whoever stands when the ink is dry shall write their own ever after.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); cross(g, 512, PH - 330, 130, '#c11f2b'); scrawl(g, 'EVER AFTER', 512, PH - 330, 118, '#2a130c', -0.05, face('scrawl'), 7); scrawl(g, 'fight for it', 640, PH - 220, 110, '#c11f2b', -0.16, face('scrawl'), 9); note(g, 'says who?', 300, PH - 160, -0.06); }),
+      page(71, (g) => { cast(g); caption(g, 'Choose, reader.', PH - 150, 58); }),
+    ];
+    this.rights = [
+      page(21, (g) => { plate(g, panel('goldilocks', 760, 1040, { clip: '5H', frame: 14, turn: 0.5 }), PW / 2, 660, -0.025); caption(g, 'She, for one, had tried every ending.', PH - 135, 50); }),
+      page(41, (g) => {
+        plate(g, panel('pan', 500, 820, { clip: 'superIntro', frame: 55, turn: 0.8, lean: true, face: { smirk: 1 } }), 340, 540, -0.07);
+        plate(g, panel('snowwhite', 500, 820, { clip: '236S', frame: 18, turn: 0.5 }), 690, 720, 0.06);
+        caption(g, 'None of them would sit still.', PH - 135, 50);
+      }),
+      page(61, (g) => { plate(g, panel('redhood', 760, 1040, { clip: 'superIntro', frame: 70, turn: 0.5 }), PW / 2, 660, 0.022); caption(g, 'There was only room for one.', PH - 135, 50); }),
+    ];
+    this.menuMap = texture(this.menu);
+    this.drawMenu();
+    this.rights.push(this.menuMap);
+
+    const sheet = (leafed: boolean) => {
+      const geometry = new THREE.PlaneGeometry(W, H, leafed ? 64 : 1, 1).translate(W / 2, 0, 0);
+      const material = new THREE.ShaderMaterial({
+        vertexShader: vertex, fragmentShader: fragment, side: leafed ? THREE.DoubleSide : THREE.FrontSide,
+        uniforms: { front: { value: this.cover }, back: { value: this.cover }, time: { value: 0 }, leaf: { value: leafed ? 1 : 0 }, gilt: { value: 0 }, turn: { value: 0 }, side: { value: 1 } },
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      this.sheets.push(mesh);
+      return mesh;
+    };
+    this.stills = { left: sheet(false), right: sheet(false) };
+    this.stills.left.geometry.translate(-W, 0, 0);
+    this.stills.left.material.uniforms.side.value = -1;
+    this.turning = sheet(true);
+
+    // the leather boards under the pages, the block of leaves at the edges, and the table
+    const leather = new THREE.MeshBasicMaterial({ color: 0x2a0c08 });
+    this.board = new THREE.Mesh(new THREE.PlaneGeometry(1, H + 0.14), leather);
+    this.board.position.z = -0.06;
+    this.scene.add(this.board);
+    const r = dice(7);
+    const street = wall({ width: 2400, height: 1600, seed: 31, clouds: [[0.3, 0.42, 0.2, '#8f7bff'], [0.72, 0.6, 0.22, '#e8323c']],
+      words: [['wake up', 0.26, 0.36, 0.05, '#4fe06a', -0.25], ['BRAWL', 0.745, 0.37, 0.06, '#ffb524', 0.18], ['tales lie', 0.255, 0.64, 0.045, '#f4ead2', 0.1], ['who says?', 0.75, 0.65, 0.042, '#49c6f2', -0.15]] });
+    const wood = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ map: texture(street) }));
+    wood.position.z = -0.12;
+    this.scene.add(wood);
+
+    const motes = new Float32Array(150 * 3);
+    for (let i = 0; i < 150; i++) motes.set([r(-2.6, 2.6), r(-1.6, 1.6), r(0.1, 1.1)], i * 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(motes, 3));
+    this.dust = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.012, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.scene.add(this.dust);
+    this.settle();
+  }
+
+  private get leaves() { return this.rights.length; }         // the cover and each story leaf
+  get onMenu() { return this.at >= this.leaves && this.motion === 0; }
+  get closed() { return this.at === 0 && this.motion === 0; }
+
+  private drawMenu() {
+    menuPage(this.menu.getContext('2d')!, this.choice);
+    this.menuMap.needsUpdate = true;
+  }
+
+  select(i: number) {
+    const next = (i + CHOICES.length) % CHOICES.length;
+    if (next === this.choice) return;
+    this.choice = next;
+    this.drawMenu();
+  }
+
+  /** Which chapter is under this screen point, if any. */
+  pick(x: number, y: number): number | null {
+    if (!this.onMenu) return null;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2), this.camera);
+    const hit = ray.intersectObject(this.stills.right)[0];
+    if (!hit?.uv) return null;
+    const i = Math.round(((1 - hit.uv.y) * PH - MENU_TOP) / MENU_STEP);
+    return i >= 0 && i < CHOICES.length ? i : null;
+  }
+
+  /** Turn the next leaf (or finish the one in the air). */
+  next() {
+    if (this.motion > 0) this.motion = Math.max(this.motion, 0.85);
+    else if (this.at < this.leaves) this.motion = 1e-4;
+  }
+
+  /** Straight to the menu spread. */
+  skip() {
+    this.at = this.leaves;
+    this.motion = 0;
+    this.settle();
+  }
+
+  /** What lies flat when nothing is moving, and what is on the two faces of the leaf in the air. */
+  private settle() {
+    const { left, right } = this.stills, n = this.at, turning = this.motion > 0;
+    left.visible = n > 0;
+    right.visible = n + (turning ? 1 : 0) < this.leaves || !turning;
+    if (n > 0) left.material.uniforms.front.value = this.lefts[n - 1];
+    const under = turning ? n : n - 1;                            // the right page revealed, or showing
+    right.material.uniforms.front.value = n === 0 && !turning ? this.cover : this.rights[Math.min(under, this.leaves - 1)];
+    right.material.uniforms.gilt.value = n === 0 && !turning ? 1 : 0;
+    this.turning.visible = turning;
+    if (turning) {
+      const m = this.turning.material.uniforms;
+      m.front.value = n === 0 ? this.cover : this.rights[n - 1];
+      m.back.value = this.lefts[n];
+      m.gilt.value = n === 0 ? 1 : 0;
+    }
+  }
+
+  draw(dt: number) {
+    this.time += dt;
+    this.since += dt;
+    if (this.motion > 0) {
+      this.motion = Math.min(1, this.motion + dt / (this.at === 0 ? 1.7 : 1.15));
+      if (this.motion >= 1) {
+        this.motion = 0;
+        this.at++;
+        this.since = 0;
+      }
+    } else if (this.at > 0 && this.at < this.leaves && this.since > 5.5) this.next();
+    this.settle();
+
+    const t = this.motion, eased = t * t * (3 - 2 * t);
+    this.turning.material.uniforms.turn.value = eased * Math.PI;
+    for (const sheet of this.sheets) sheet.material.uniforms.time.value = this.time;
+
+    // closed, the book sits in the middle; open, its spine does
+    const open = this.at === 0 ? eased : 1;
+    this.board.scale.x = W * (1 + open) + 0.14;
+    this.board.position.x = (W / 2) * (1 - open);
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const fit = Math.max((H * 0.56) / half, (W * (0.62 + 0.52 * open)) / (half * this.camera.aspect));
+    const breathe = Math.sin(this.time * 0.35) * 0.05;
+    const x = (W / 2) * (1 - open);
+    this.camera.position.set(x + breathe * 0.5, -fit * 0.24, fit);
+    this.camera.lookAt(x, -0.02, 0);
+    const positions = this.dust.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      let y = positions.getY(i) + dt * (0.03 + (i % 5) * 0.008);
+      if (y > 1.6) y = -1.6;
+      positions.setY(i, y);
+      positions.setX(i, positions.getX(i) + Math.sin(this.time * 0.6 + i) * dt * 0.02);
+    }
+    positions.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  resize() {
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+}
+
+/** A cover, a story page and the chapter list, painted flat: what the UI lab shows. */
+export function samplePages(): HTMLCanvasElement[] {
+  const draw = (fn: (g: G) => void) => {
+    const c = canvas(PW, PH);
+    fn(c.getContext('2d')!);
+    return c;
+  };
+  return [
+    draw(coverArt),
+    draw((g) => {
+      parchment(g, 11);
+      border(g, 14);
+      const y = story(g, 'Once upon a time, in a land where every story had been told a thousand times over, the tales grew weary of their endings.', 230);
+      fleuron(g, PW / 2, y + 80);
+      scrawl(g, 'boring!', 700, PH - 340, 150, '#c11f2b', -0.2, face('scrawl'), 2);
+      note(g, 'heard it before', 370, PH - 180, 0.04);
+    }),
+    draw((g) => menuPage(g, 0)),
+  ];
+}
+
