@@ -5,10 +5,12 @@ import { look } from '../looks';
 import type { Scenery } from './kit';
 import { Wolfwood } from './wolfwood';
 import { QueensHall } from './queenshall';
+import { BearsCottage } from './cottage';
 
 const MAKERS: Partial<Record<PaintedId, () => Scenery>> = {
   wood: () => new Wolfwood(),
   hall: () => new QueensHall(),
+  cottage: () => new BearsCottage(),
 };
 const built = new Map<PaintedId, Scenery>();
 
