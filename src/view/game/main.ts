@@ -14,6 +14,8 @@ import { url, wall, weather } from '../graffiti';
 import { endFrame, read } from '../keys';
 import { STAGES, StageId } from '../stages';
 import { Book, CHOICES } from './book';
+import { brushBand, ringSplat, seam, seamBurst, sparks } from './clash';
+import { look } from '../looks';
 
 const ROUND_FRAMES = 99 * 60, TO_WIN = 2;
 const PARTING: Record<CharId, string> = {
@@ -118,10 +120,18 @@ function toSelect() {
   screen = 'select';
   cursor = picks.map((id) => Math.max(0, roster.ids.indexOf(id)));
   locked = [false, false];
-  const view = open('select', `<div class="half p1"></div><div class="half p2"></div><div class="title">Who steps into the story?</div>
-    <div class="name p1"></div><div class="name p2"></div><div class="cards"></div>
-    <div class="hint">${solo ? 'A D to choose · J to take them · then choose your rival · Esc back' : 'Player one: A D, J · Player two: ← →, Numpad 1 or / · Esc back'}</div>`);
-  view.style.backgroundImage = url(wall({ seed: 12, words: [['once upon', 0.5, 0.3, 0.1, '#f4ead2', -0.12], ['a BRAWL', 0.5, 0.43, 0.14, '#e8323c', -0.06], ['wake up!', 0.09, 0.2, 0.06, '#4fe06a', -0.2], ['no more happy endings', 0.87, 0.21, 0.052, '#ffb524', 0.1]] }));
+  const clash = look('select') === 'clash';
+  const hint = `<div class="hint">${solo ? 'A D to choose · J to take them · then choose your rival · Esc back' : 'Player one: A D, J · Player two: ← →, Numpad 1 or / · Esc back'}</div>`;
+  const view = clash
+    ? open('select clash', `<div class="panel p1"><div class="half p1"></div></div><div class="panel p2"><div class="half p2"></div></div>${seam(12)}
+      <div class="title">Who steps into the story?</div><div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`)
+    : open('select', `<div class="half p1"></div><div class="half p2"></div><div class="title">Who steps into the story?</div>
+    <div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`);
+  if (clash) {
+    view.style.setProperty('--ring-one', ringSplat('#e8323c', 0));
+    view.style.setProperty('--ring-two', ringSplat('#2f8cff', 2));
+    setTimeout(() => layer === view && seamBurst(view, [AURA[picks[0]], AURA[picks[1]], '#ffd36b']), 260);
+  } else view.style.backgroundImage = url(wall({ seed: 12, words: [['once upon', 0.5, 0.3, 0.1, '#f4ead2', -0.12], ['a BRAWL', 0.5, 0.43, 0.14, '#e8323c', -0.06], ['wake up!', 0.09, 0.2, 0.06, '#4fe06a', -0.2], ['no more happy endings', 0.87, 0.21, 0.052, '#ffb524', 0.1]] }));
   const cards = view.querySelector('.cards')!;
   roster.ids.forEach((id, i) => {
     const b = document.createElement('button');
@@ -147,9 +157,19 @@ function hover(player: number, i: number) {
 function paintSelect(player: number) {
   if (!layer) return;
   const id = roster.ids[cursor[player]], half = layer.querySelector<HTMLElement>(`.half.p${player + 1}`)!;
+  const clash = layer.classList.contains('clash');
   half.style.setProperty('--aura', AURA[id]);
+  if (clash) layer.querySelector<HTMLElement>(`.panel.p${player + 1}`)!.style.setProperty('--aura', AURA[id]);
   half.replaceChildren(art(id, 'full', 900, 920, { style: 'sticker', turn: 0.35, ...POSE[id] }));
   const name = layer.querySelector<HTMLElement>(`.name.p${player + 1}`)!;
+  if (clash) {
+    name.style.setProperty('--band', brushBand(AURA[id], 5 + player * 11 + cursor[player]));
+    name.style.animation = 'none';
+    void name.offsetWidth;                         // restart the band's wipe for the new name
+    name.style.animation = '';
+    layer.querySelector(`.ready.p${player + 1}`)?.remove();
+    if (locked[player]) layer.insertAdjacentHTML('beforeend', `<div class="ready p${player + 1}">Ready!</div>`);
+  }
   name.innerHTML = `<small>${player === 0 ? 'Player one' : solo ? 'Rival' : 'Player two'}${locked[player] ? ' · ready' : ''}</small>${ROSTER[id].name}`;
   layer.querySelectorAll('.card').forEach((card, i) => {
     card.classList.toggle('p1', cursor[0] === i);
@@ -168,6 +188,13 @@ function lock(player: number) {
   sound('heavy');
   paintSelect(player);
   paintSelect(1 - player);
+  if (layer?.classList.contains('clash')) {
+    const id = picks[player];
+    sparks(layer, [player ? 0.8 : 0.2, 0.6], [AURA[id], '#fff3b0'], 60);
+    layer.classList.remove('flash');
+    void layer.offsetWidth;
+    layer.classList.add('flash');
+  }
   if (locked[0] && locked[1]) setTimeout(() => screen === 'select' && toVersus(), 450);
 }
 
@@ -178,12 +205,19 @@ function toVersus() {
   const home = (Object.keys(STAGES) as StageId[]).find((s) => STAGES[s].home === picks[1]);
   const all = Object.keys(STAGES) as StageId[];
   stage = home ?? all[Math.floor(Math.random() * all.length)];
-  const view = open('versus', `<div class="half p1" style="--aura:${AURA[picks[0]]}"><strong>${ROSTER[picks[0]].name}</strong></div>
-    <div class="half p2" style="--aura:${AURA[picks[1]]}"><strong>${ROSTER[picks[1]].name}</strong></div>
-    <div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>`);
-  view.style.backgroundImage = url(wall({ seed: 7, clouds: [[0.22, 0.48, 0.42, AURA[picks[0]]], [0.78, 0.52, 0.42, AURA[picks[1]]]], words: [['settle it', 0.5, 0.16, 0.075, '#f4ead2', -0.05]] }));
-  view.querySelector('.p1')!.prepend(art(picks[0], 'bust', 1180, 900, { style: 'sticker', turn: 0.45, ...POSE[picks[0]] }));
-  view.querySelector('.p2')!.prepend(art(picks[1], 'bust', 1180, 900, { style: 'sticker', turn: 0.45, ...POSE[picks[1]] }));
+  const split = look('versus') === 'split';
+  const side = (p: number) => `<div class="half p${p + 1}" style="--aura:${AURA[picks[p]]}"><strong>${ROSTER[picks[p]].name}</strong></div>`;
+  const view = split
+    ? open('versus split clash', `<div class="panel p1" style="--aura:${AURA[picks[0]]}">${side(0)}</div><div class="panel p2" style="--aura:${AURA[picks[1]]}">${side(1)}</div>${seam(7)}
+      <div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>`)
+    : open('versus', `${side(0)}${side(1)}<div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>`);
+  if (split) {
+    // the names sit over both panels, so lift them out of the clipped halves
+    view.querySelectorAll('strong').forEach((name, p) => { name.classList.add(`p${p + 1}`); name.style.setProperty('--band', brushBand(AURA[picks[p]], 21 + p)); view.append(name); });
+    setTimeout(() => layer === view && seamBurst(view, [AURA[picks[0]], AURA[picks[1]], '#ffd36b']), 420);
+  } else view.style.backgroundImage = url(wall({ seed: 7, clouds: [[0.22, 0.48, 0.42, AURA[picks[0]]], [0.78, 0.52, 0.42, AURA[picks[1]]]], words: [['settle it', 0.5, 0.16, 0.075, '#f4ead2', -0.05]] }));
+  view.querySelector('.half.p1')!.prepend(art(picks[0], 'bust', 1180, 900, { style: 'sticker', turn: 0.45, ...POSE[picks[0]] }));
+  view.querySelector('.half.p2')!.prepend(art(picks[1], 'bust', 1180, 900, { style: 'sticker', turn: 0.45, ...POSE[picks[1]] }));
   sound('super');
   versusTimer = window.setTimeout(startMatch, 2600);
 }
