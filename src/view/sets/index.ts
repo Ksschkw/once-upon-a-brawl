@@ -4,9 +4,11 @@ import type { PaintedId } from '../stages';
 import { look } from '../looks';
 import type { Scenery } from './kit';
 import { Wolfwood } from './wolfwood';
+import { QueensHall } from './queenshall';
 
 const MAKERS: Partial<Record<PaintedId, () => Scenery>> = {
   wood: () => new Wolfwood(),
+  hall: () => new QueensHall(),
 };
 const built = new Map<PaintedId, Scenery>();
 
