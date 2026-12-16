@@ -1,7 +1,7 @@
 // The fight as seen: runs the sim one frame at a time and dresses its state up. Shared by the game, the
 // training room and the move viewer; menus, clocks and rounds belong to whoever owns the arena.
 import * as THREE from 'three';
-import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, hurtbox, moveOf, STAGE_HALF, step, SUPER_FREEZE, world } from '../sim/game';
+import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, hurtbox, MAX_HP, moveOf, STAGE_HALF, step, SUPER_FREEZE, world } from '../sim/game';
 import { Box, CharId, ROSTER } from '../sim/moves';
 import { playAnnouncer, playDeathAudio, playVoice } from './audio';
 import { Director } from './cinema';
@@ -88,6 +88,16 @@ const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: 
 const STAND_IN: Record<string, string> = { ultra: 'super', jD: 'jH', runH: 'jH', '22H': 'taunt', '22S': 'taunt', '63214S': 'taunt' };
 export const INTRO = 150, INTRO_CLIP = 110;
 
+/** Left standing a while, each of them fidgets in their own way: [clip, how much of it to play]. */
+const QUIRK: Record<CharId, [string, number]> = {
+  goldilocks: ['idle~bored', 250],                 // sways, sighs, checks the time
+  snowwhite: ['taunt~yawn', 210],                  // can't be bothered
+  redhood: ['idle~neck-stretching', 192],          // cracks her neck
+  pan: ['taunt~being-cocky', 158],                 // hands on hips, chin up
+  star: ['idle~drunk-idle-variation', 238],        // wobbles
+};
+const QUIET = 270, QUIRK_GAP = 420;                // first fidget after 4.5 s still, then every 7 s or so
+
 /** Which clip, at which frame, eased in over how many frames. */
 export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fighter['clips'], intro = 0): [string, number, number] {
   const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
@@ -127,7 +137,7 @@ export function phase(p: SimFighter): string {
 }
 export const within = (frame: number, w?: [number, number]) => !!w && frame >= w[0] && frame <= w[1];
 
-interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
+interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; still: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
 
 export class Arena {
   readonly scene = new THREE.Scene();
@@ -135,6 +145,8 @@ export class Arena {
   readonly overlay = new Overlay();
   game!: Game;
   sides: Side[] = [];
+  /** The move viewers switch this off, so a fighter holding still for study stays still. */
+  fidgets = true;
   boxes = false;
   /** Frames of the walk-on left before the fight starts; inputs are ignored meanwhile. */
   intro = 0;
@@ -251,7 +263,7 @@ export class Arena {
     tumble.add(view.root);
     const holder = new THREE.Group();                                       // facing left is the mirror image, as in 2D fighters
     holder.add(tumble);
-    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
+    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, still: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
     this.scene.add(holder, side.ghosts.group, side.trail.mesh);
     this.sides[i] = side;
   }
@@ -471,16 +483,32 @@ export class Arena {
         if (p.state === 'air' && was.state === 'prejump') particles.dust(x, 5, 0.3);
         if (p.state === 'down' || p.state === 'ko') particles.dust(x, 10, 0.7);
       }
-      const [clip, frame, blend] = animationFor(p, g, p.hp > 0 && g.over > 0, side.view.clips, this.intro);
+      let [clip, frame, blend] = animationFor(p, g, p.hp > 0 && g.over > 0, side.view.clips, this.intro);
       const move = moveOf(p);
       const struck = p.state === 'hit' || p.state === 'airHit';
       const performing = clip === 'superIntro' || clip === 'intro';
       const other = g.f[1 - i];
+      // a fighter left standing well apart fidgets; any input cuts it off, because the state changes first
+      const lively = this.fidgets && look('fidgets') === 'on';
+      side.still = lively && p.state === 'idle' && !g.over && !this.intro && Math.abs(other.x - p.x) > 1700 ? side.still + 1 : 0;
+      const [quirk, length] = QUIRK[p.char];
+      let fidget = false;
+      if (side.still > QUIET && side.view.clips[quirk]) {
+        const t = side.still - QUIET;
+        if (t < length) [clip, frame, blend, fidget] = [quirk, t, 16, true];
+        else {
+          blend = 18;                                              // settle back
+          side.still = QUIET - QUIRK_GAP;
+        }
+      }
       const heavyRecoil = p.state === 'attack' && (other.state === 'hit' || other.state === 'airHit') && other.heavy;
       const jitter = g.hitstop > 0 ? (struck ? (g.hitstop % 2 ? 0.055 : -0.055) : heavyRecoil ? (g.hitstop % 2 ? 0.02 : -0.02) : 0) : 0;
       side.view.pose(clip, frame, frozen && !performing ? 0 : 1, blend);
       this.swell(side, p);
       const face = side.view.faceAt();
+      const mood = lively && !struck && !move && p.hp > 0 && !fidget && (p.state === 'idle' || p.state === 'walkF' || p.state === 'walkB' || p.state === 'crouch');
+      if (mood && (other.state === 'down' || other.state === 'ko')) face.smirk = Math.max(face.smirk ?? 0, 0.8);   // pleased with that
+      else if (mood && p.hp < MAX_HP / 4) face.angry = Math.max(face.angry ?? 0, 0.55);                              // on the ropes: set jaw
       if (struck) face.hurt = 1;                                         // whatever the clip says, a blow shows
       else if (p.state === 'block') face.angry = Math.max(face.angry ?? 0, 1);
       else if (move && !side.view.clips[clip]?.face.length && p.frame > move.startup - 3 && p.frame <= move.startup + move.active + 4) face.angry = face.open = 1;
@@ -493,7 +521,7 @@ export class Arena {
       side.tumble.rotation.z = side.tilt;
       side.tumble.position.y = HIPS - 0.8 * (side.tilt / 1.45) * Math.max(0, 1 - p.y / 1200);
       // a victory walk really travels
-      const travel = side.view.clips[clip]?.travel;
+      const travel = fidget ? null : side.view.clips[clip]?.travel;
       const along = travel ? Math.min(1, side.view.frame / side.view.clips[clip].frames) * 0.85 : 0;
       const [left, ahead] = travel ?? [0, 0];
       const room = Math.max(0, Math.abs(g.f[1 - i].x - p.x) / 1000 - 0.95);       // she stops short of whoever is on the floor

@@ -17,6 +17,7 @@ document.body.innerHTML = '<div class="loading" id="loading">Opening the toy che
 const roster = await loadRoster();
 const renderer = createRenderer();
 const arena = new Arena(renderer, roster);
+arena.fidgets = false;
 const hud = new Hud();
 const faces = faceCards(renderer, roster);
 const stunt = new Stunt();
