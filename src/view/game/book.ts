@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { CharId, ROSTER } from '../../sim/moves';
 import { Roster } from '../arena';
-import { CANS, cross, crown, scrawl, scuff, splat, tape, wall } from '../graffiti';
+import { CANS, crown, scrawl, scuff, splat, wall } from '../graffiti';
 import { illustrate } from '../illustrate';
 import { AURA } from '../hud';
 import { face } from '../fonts';
@@ -417,84 +417,166 @@ export type Panel = (id: CharId, width: number, height: number, shot: Partial<Pa
 
 /** The story's pages, as drawing functions: left pages and right pages, in reading order. */
 export function leaves(panel: Panel) {
-  // the storybook's plates: comic panels of each fighter mid-swing, mounted on the page
-  const plate = (g: G, c: HTMLCanvasElement | null, x: number, y: number, tilt: number) => {
+  // the pictures are pen drawings on the page itself: each figure drawn alone at one scale, then laid down
+  // side by side on a shared floor, so two or five of them can stand in one picture
+  type Figure = { id: CharId; shot: Partial<Parameters<typeof illustrate>[2]>; x: number; shadow?: boolean; size?: number; flip?: boolean };
+  const FW = 560, FH = 1000, ROOM = 1.05, FLOOR = FH / 2 + (FH / (2.25 * ROOM)) * 0.98;   // where the feet land in a figure's drawing
+  const figure = (g: G, f: Figure, floor: number) => {
+    const c = panel(f.id, FW, FH, { style: 'ink', crop: 'full', centre: 0.98, room: ROOM, high: 0, face: {}, ...f.shot });
     if (!c) return;
-    const w = c.width, h = c.height;
+    const k = f.size ?? 1;
+    let art_: HTMLCanvasElement = c;
+    if (f.shadow) {                                                    // a silhouette: the drawing filled solid with ink
+      art_ = canvas(FW, FH);
+      const t = art_.getContext('2d')!;
+      t.drawImage(c, 0, 0);
+      t.globalCompositeOperation = 'source-in';
+      t.fillStyle = '#24100a';
+      t.fillRect(0, 0, FW, FH);
+    }
     g.save();
-    g.translate(x, y);
-    g.rotate(tilt);
-    g.shadowColor = 'rgba(30,8,0,0.5)';
-    g.shadowBlur = 18;
-    g.shadowOffsetX = 10;
-    g.shadowOffsetY = 14;
-    g.fillStyle = '#f8efd6';
-    g.fillRect(-w / 2 - 14, -h / 2 - 14, w + 28, h + 28);
-    g.shadowColor = 'transparent';
-    g.drawImage(c, -w / 2, -h / 2);
-    g.lineWidth = 7;
+    g.globalCompositeOperation = 'multiply';                         // the ink sinks into the paper
+    g.translate(f.x, floor);
+    if (f.flip) g.scale(-1, 1);
+    g.drawImage(art_, (-FW / 2) * k, -FLOOR * k, FW * k, FH * k);
+    g.restore();
+  };
+  // a woodcut-style frame: a doubled, slightly wandering pen line, with a hatched floor and sky inside
+  const picture = (g: G, x: number, y: number, w: number, h: number, seed: number, figures: Figure[], floor = y + h * 0.86, moon = true) => {
+    const r = dice(seed);
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.strokeStyle = 'rgba(42,19,12,0.5)';
+    g.lineCap = 'round';
+    for (let yy = y + 30; yy < floor - 120; yy += r(16, 26)) {          // night sky in loose horizontal strokes
+      g.lineWidth = r(1, 2.2);
+      g.beginPath();
+      const from = x + r(-20, w * 0.3);
+      g.moveTo(from, yy);
+      g.lineTo(from + r(w * 0.3, w), yy + r(-3, 3));
+      g.stroke();
+    }
+    if (moon) {
+      const mx = x + w * r(0.68, 0.82), my = y + h * 0.17, mr = h * 0.075;
+      g.fillStyle = '#efe0b8';
+      g.beginPath();
+      g.arc(mx, my, mr * 1.35, 0, 7);
+      g.fill();
+      g.lineWidth = 4;
+      g.strokeStyle = INK;
+      g.beginPath();
+      g.arc(mx, my, mr, 0, 7);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(42,19,12,0.12)';
+    g.fillRect(x, floor, w, y + h - floor);
     g.strokeStyle = INK;
-    g.strokeRect(-w / 2, -h / 2, w, h);
+    for (let k = 0; k < 70; k++) {                                     // the ground, scratched in
+      const gx = x + r(0, w), gy = floor + r(4, y + h - floor);
+      g.lineWidth = r(1.2, 3);
+      g.beginPath();
+      g.moveTo(gx, gy);
+      g.lineTo(gx + r(20, 70), gy + r(-4, 4));
+      g.stroke();
+    }
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(x, floor + r(-4, 4));
+    for (let k = 1; k <= 8; k++) g.lineTo(x + (w * k) / 8, floor + r(-6, 6));
+    g.stroke();
+    for (const f of figures) figure(g, f, floor);
     g.restore();
+    g.strokeStyle = INK;
+    for (const [inset, width] of [[0, 7], [14, 2.5]] as const) {
+      g.lineWidth = width;
+      g.beginPath();
+      const corners: [number, number][] = [[x + inset, y + inset], [x + w - inset, y + inset], [x + w - inset, y + h - inset], [x + inset, y + h - inset]];
+      g.moveTo(...corners[0]);
+      for (let k = 1; k <= 4; k++) {
+        const [ax, ay] = corners[k - 1], [bx, by] = corners[k % 4];
+        g.quadraticCurveTo((ax + bx) / 2 + r(-4, 4), (ay + by) / 2 + r(-4, 4), bx, by);
+      }
+      g.stroke();
+    }
   };
-  // the cast as an album of snapshots: white-bordered prints, taped down, each named in marker on its foot
-  const photo = (g: G, c: HTMLCanvasElement | null, x: number, y: number, tilt: number, name: string, seed: number) => {
-    if (!c) return;
-    const w = c.width, h = c.height, m = 16, foot = 76, r = dice(seed);
-    g.save();
-    g.translate(x, y);
-    g.rotate(tilt);
-    g.shadowColor = 'rgba(30,8,0,0.45)';
-    g.shadowBlur = 16;
-    g.shadowOffsetX = 8;
-    g.shadowOffsetY = 12;
-    g.fillStyle = '#fbf4e2';
-    g.fillRect(-w / 2 - m, -h / 2 - m, w + m * 2, h + m + foot);
-    g.shadowColor = 'transparent';
-    g.drawImage(c, -w / 2, -h / 2);
-    g.lineWidth = 2;
-    g.strokeStyle = 'rgba(42,19,12,0.6)';
-    g.strokeRect(-w / 2, -h / 2, w, h);
-    g.textAlign = 'center';
-    g.font = `46px ${face('scrawl')}`;
-    const size = Math.min(46, (46 * (w - 4)) / g.measureText(name).width);       // a long name writes smaller
-    g.font = `${size}px ${face('scrawl')}`;
-    g.fillStyle = '#2a130c';
-    g.save();
-    g.translate(0, h / 2 + foot * 0.62);
-    g.rotate(r(-0.04, 0.04));
-    g.fillText(name, 0, 0);
-    g.restore();
-    g.restore();
-    const lift = h / 2 + m;                                       // a strip of tape across the top edge
-    tape(g, x + lift * Math.sin(tilt), y - lift * Math.cos(tilt), 120, 36, tilt + r(-0.25, 0.25));
-  };
-  const cast = (g: G) => {
-    const shots: [CharId, Partial<Parameters<typeof illustrate>[2]>, number, number, number][] = [
-      ['goldilocks', { clip: 'win', frame: 40, turn: 0.3, face: { smile: 1 } }, 226, 372, -0.07],
-      ['redhood', { clip: 'idle~angry', frame: 60, turn: 0.3, face: { angry: 1 } }, 512, 344, 0.025],
-      ['snowwhite', { clip: 'win', frame: 24, turn: 0.3, face: { smirk: 1 } }, 798, 378, 0.06],
-      ['pan', { clip: 'intro', frame: 40, turn: 0.4, face: { smirk: 1 } }, 368, 880, -0.045],
-      ['star', { clip: 'win', frame: 170, turn: 0.3, face: {} }, 656, 894, 0.04],
-    ];
-    shots.forEach(([id, shot, x, y, tilt], i) => photo(g, panel(id, 248, 336, { room: 0.86, ...shot }), x, y, tilt, ROSTER[id].name, 40 + i * 7));
+  // a short line of the tale, big, under a drop cap, with a small pen vignette beneath it
+  const tale = (g: G, text: string, seed: number, vignette: Figure[]) => {
+    const y = story(g, text, 260, 70);
+    picture(g, 230, Math.max(y + 40, 760), PW - 460, 400, seed, vignette, undefined, false);
   };
   const page = (seed: number, draw: (g: G) => void) => (g: G) => { parchment(g, seed); border(g, seed + 3); vandal(g, seed / 10 | 0); draw(g); g.textAlign = 'center'; g.font = `38px ${face('folio')}`; g.fillStyle = INK; g.fillText(`${(seed - 1) / 10 | 0}`, PW / 2, PH - 96); scuff(g, PW, PH, seed, 0.5); };
+  const side = Math.PI / 2;                                            // turned to walk across the page
 
   const lefts = [
-    page(11, (g) => { const y = story(g, 'Once upon a time, every story ended the same way. Someone was rescued, someone was punished, and nobody was ever asked.', 230); fleuron(g, PW / 2, Math.min(y + 80, PH - 220)); scrawl(g, 'boring!', 660, PH - 380, 150, '#c11f2b', -0.2, face('scrawl'), 2); note(g, 'nobody asked us', 420, PH - 190, 0.04); }),
-    page(31, (g) => { const y = story(g, 'Then Snow White stopped waiting for a kiss. Peter stopped waiting for a reason. And Red stopped running from the wolf, and went looking for him.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); scrawl(g, 'finally', 430, PH - 330, 130, '#1e5fae', -0.12, face('scrawl'), 5); note(g, 'about time', 660, PH - 175, -0.05); }),
-    page(51, (g) => { const y = story(g, 'So the Book wrote one last rule, in red: the tales would fight for the final chapter, and whoever still stood would write their own ever after.', 230); fleuron(g, PW / 2, Math.min(y + 70, PH - 220)); scrawl(g, 'EVER AFTER', 512, PH - 360, 104, '#2a130c', -0.05, face('scrawl'), 7); cross(g, 668, PH - 372, 150, '#c11f2b'); scrawl(g, 'fight for it', 590, PH - 250, 88, '#c11f2b', -0.14, face('scrawl'), 9); }),
-    page(71, (g) => { cast(g); caption(g, 'Choose your hero, reader.', PH - 150, 58); }),
+    page(11, (g) => {
+      tale(g, 'Once upon a time, every tale ended the same way.', 3, [
+        { id: 'snowwhite', shot: { clip: 'walkF', frame: 10, turn: side }, x: 335, shadow: true, size: 0.29 },
+        { id: 'goldilocks', shot: { clip: 'walkF', frame: 24, turn: side }, x: 422, shadow: true, size: 0.29 },
+        { id: 'redhood', shot: { clip: 'walkF', frame: 4, turn: side }, x: 510, shadow: true, size: 0.29 },
+        { id: 'star', shot: { clip: 'walkF', frame: 16, turn: side }, x: 598, shadow: true, size: 0.29 },
+        { id: 'pan', shot: { clip: 'walkF', frame: 30, turn: side }, x: 685, shadow: true, size: 0.29 },
+      ]);
+      scrawl(g, 'boring!', 640, 680, 110, '#c11f2b', -0.2, face('scrawl'), 2);
+    }),
+    page(31, (g) => {
+      tale(g, 'Then one night, the heroes climbed off their pages.', 5, [
+        { id: 'pan', shot: { clip: 'idle~floating', frame: 20, turn: 0.9 }, x: 430, size: 0.32 },
+        { id: 'snowwhite', shot: { clip: 'idle', frame: 30, turn: -0.7 }, x: 600, size: 0.33 },
+      ]);
+      note(g, 'about time', 380, 690, -0.06);
+    }),
+    page(51, (g) => {
+      tale(g, 'The Book made one last rule: fight for the final page.', 7, [
+        { id: 'redhood', shot: { clip: 'idle~angry', frame: 40, turn: side }, x: 360, shadow: true, size: 0.34 },
+        { id: 'star', shot: { clip: 'idle', frame: 40, turn: -side }, x: 660, shadow: true, size: 0.34 },
+      ]);
+      scrawl(g, 'fight for it', 600, 690, 80, '#c11f2b', -0.14, face('scrawl'), 9);
+    }),
+    page(71, (g) => {
+      picture(g, 150, 210, PW - 300, 900, 11, [
+        { id: 'pan', shot: { clip: 'idle~floating', frame: 30, turn: 0.7 }, x: 245, size: 0.6 },
+        { id: 'snowwhite', shot: { clip: 'win~victory-idle', frame: 30, turn: 0.45 }, x: 385, size: 0.62 },
+        { id: 'goldilocks', shot: { clip: 'idle~fighting-idle', frame: 20, turn: 0.15 }, x: 518, size: 0.62 },
+        { id: 'redhood', shot: { clip: 'idle~angry', frame: 60, turn: -0.4 }, x: 650, size: 0.62 },
+        { id: 'star', shot: { clip: 'idle', frame: 20, turn: -0.7 }, x: 785, size: 0.62 },
+      ]);
+      g.textAlign = 'center';
+      g.fillStyle = INK;
+      ([['Peter', 245], ['Snow', 385], ['Goldilocks', 518], ['Red', 650], ['Beauty', 785]] as const).forEach(([name, x], i) => {
+        g.save();
+        g.translate(x, 1080 + (i % 2) * 6);
+        g.rotate((i % 2 ? 1 : -1) * 0.04);
+        g.font = `34px ${face('book')}`;
+        g.fillText(name, 0, 0);
+        g.restore();
+      });
+      caption(g, 'Choose your hero, reader.', PH - 160, 62);
+    }),
   ];
   const rights = [
-    page(21, (g) => { plate(g, panel('goldilocks', 760, 1040, { clip: '236S', frame: 18, turn: 0.5, room: 1.15 }), PW / 2, 660, -0.025); caption(g, 'Goldilocks was done with other people\'s porridge.', PH - 135, 50); }),
-    page(41, (g) => {
-      plate(g, panel('pan', 500, 820, { clip: 'superIntro', frame: 55, turn: 0.8, lean: true, face: { smirk: 1 } }), 340, 540, -0.07);
-      plate(g, panel('snowwhite', 500, 820, { clip: '236S', frame: 18, turn: 0.5 }), 690, 720, 0.06);
-      caption(g, 'Nobody stayed on their page.', PH - 135, 50);
+    page(21, (g) => {
+      picture(g, 130, 170, PW - 260, 1000, 21, [
+        { id: 'goldilocks', shot: { clip: 'idle~fighting-idle', frame: 30, turn: 1.25 }, x: 340, size: 0.92 },
+        { id: 'redhood', shot: { clip: 'idle~bouncing-fight-idle', frame: 12, turn: -1.25 }, x: 680, size: 0.92 },
+      ]);
+      caption(g, 'Goldilocks wanted a fight. So did Red.', PH - 160, 54);
     }),
-    page(61, (g) => { plate(g, panel('redhood', 760, 1040, { clip: 'superIntro', frame: 70, turn: 0.5 }), PW / 2, 660, 0.022); caption(g, 'Only one of them gets the last word.', PH - 135, 50); }),
+    page(41, (g) => {
+      picture(g, 130, 170, PW - 260, 1000, 41, [
+        { id: 'star', shot: { clip: 'idle', frame: 10, turn: -side }, x: 820, shadow: true, size: 0.62 },
+        { id: 'snowwhite', shot: { clip: '236S', frame: 18, turn: 1.1 }, x: 370, size: 0.8 },
+        { id: 'pan', shot: { clip: 'superIntro', frame: 55, turn: -0.9 }, x: 650, size: 0.74 },
+      ]);
+      caption(g, 'Nobody stayed on their page.', PH - 160, 54);
+    }),
+    page(61, (g) => {
+      picture(g, 130, 170, PW - 260, 1000, 61, [
+        { id: 'redhood', shot: { clip: 'superIntro', frame: 70, turn: 0.5 }, x: PW / 2, size: 1.0 },
+      ]);
+      caption(g, 'Only one of them gets the last word.', PH - 160, 54);
+    }),
   ];
   return { lefts, rights };
 }

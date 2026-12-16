@@ -13,6 +13,7 @@ export interface Portrait {
   lean?: boolean;                             // centre on the body, not the head
   high?: number;                      // radians the camera looks down from above
   room?: number;                      // more than 1 pulls back, leaving space for a raised weapon
+  centre?: number;                    // frame a fixed height above the floor, on the spot they stand, so several drawings line up
 }
 
 const CROPS = { face: { at: 0.05, size: 0.5 }, bust: { at: -0.12, size: 1.05 }, knees: { at: -0.36, size: 1.55 }, full: { at: -0.62, size: 2.25 } };
@@ -123,9 +124,10 @@ export function illustrate(renderer: THREE.WebGLRenderer, asset: FighterAsset, o
   const high = o.high ?? 0;
   const distance = (size * (o.room ?? 1)) / 2 / Math.tan(THREE.MathUtils.degToRad(10));
   // a figure leaning on the air is framed about its middle, or its legs leave the picture
-  const x = o.lean ? (head.x + view.bone('LeftFoot')!.getWorldPosition(new THREE.Vector3()).x) / 2 : head.x;
-  camera.position.set(x + 0.04 * distance, head.y + at + distance * (0.02 + Math.sin(high)), head.z + distance * Math.cos(high));
-  camera.lookAt(x, head.y + at + 0.03, head.z);
+  const x = o.centre !== undefined ? 0 : o.lean ? (head.x + view.bone('LeftFoot')!.getWorldPosition(new THREE.Vector3()).x) / 2 : head.x;
+  const y = o.centre ?? head.y + at, z = o.centre !== undefined ? 0 : head.z;
+  camera.position.set(x + 0.04 * distance, y + distance * (0.02 + Math.sin(high)), z + distance * Math.cos(high));
+  camera.lookAt(x, y + 0.03, z);
 
   const first = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
   const second = new THREE.WebGLRenderTarget(width, height);
