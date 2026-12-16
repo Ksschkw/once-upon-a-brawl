@@ -2,7 +2,7 @@
 // down the middle and sparks thrown off it. Everything here is drawn in code: SVG brush bands, CSS halftone and
 // speed lines, and a canvas of sparks.
 import './clash.css';
-import { INK, seeded } from '../ink';
+import { distress, INK, seeded } from '../ink';
 
 /** A dry-brush band in one colour, as a CSS url(): ragged top and bottom, a fat start and a frayed tail. */
 export function brushBand(colour: string, seed = 1, dark = '#120a10') {
@@ -24,13 +24,119 @@ export function brushBand(colour: string, seed = 1, dark = '#120a10') {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
+function canvas(w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')!] as const;
+}
+
+/** A shade of a hex colour: below 1 darker, above 1 toward white. */
+function shade(hex: string, k: number) {
+  const n = parseInt(hex.slice(1), 16), ch = [n >> 16, (n >> 8) & 255, n & 255];
+  return `rgb(${ch.map((c) => Math.round(k < 1 ? c * k : c + (255 - c) * (k - 1))).join(',')})`;
+}
+
+const bands = new Map<string, string>();
+/**
+ * A dry-brush swipe of paint, as a CSS url(): dozens of bristle lines dragged left to right, fat and wet where the
+ * brush landed, splitting into separate hairs and running dry at the tail, flecks thrown off the end, and worn
+ * through in patches. A darker swipe under it keeps white letters readable.
+ */
+export function gritBand(colour: string, seed = 1) {
+  const key = colour + seed;
+  let made = bands.get(key);
+  if (made) return `url(${made})`;
+  const r = seeded(seed * 7919 + 3), W = 1100, H = 190;
+  const [c, g] = canvas(W, H);
+  g.lineCap = 'round';
+  const swipe = (dx: number, dy: number, tone: string, alpha: number) => {
+    const hairs = 90;
+    for (let i = 0; i < hairs; i++) {
+      const lane = (i + r()) / hairs, y0 = 22 + lane * (H - 50) + dy;
+      const start = 8 + r() * 50 * (0.3 + Math.abs(lane - 0.5) * 2) + dx;
+      const reach = W * (0.62 + 0.35 * r() * (1 - Math.abs(lane - 0.5) * 1.2)) + dx;
+      const wave = (r() - 0.5) * 10;
+      g.strokeStyle = tone;
+      g.globalAlpha = alpha * (0.55 + r() * 0.45);
+      g.lineWidth = 2.5 + r() * 6;
+      g.beginPath();
+      g.moveTo(start, y0);
+      g.bezierCurveTo(start + (reach - start) * 0.35, y0 + wave, start + (reach - start) * 0.7, y0 - wave * 0.6, reach, y0 + wave * 0.8 - lane * 6);
+      g.stroke();
+    }
+    g.globalAlpha = alpha;
+    g.fillStyle = tone;                                      // the brush landing: a wet blob at the start
+    g.beginPath();
+    g.ellipse(46 + dx, H / 2 + dy, 44, H * 0.42, 0, 0, 7);
+    g.fill();
+  };
+  swipe(9, 10, '#0d0710', 0.85);
+  swipe(0, 0, colour, 1);
+  swipe(0, -2, shade(colour, 1.18), 0.35);                    // a lighter wet sheen along the top hairs
+  g.globalAlpha = 1;
+  for (let i = 0; i < 70; i++) {                              // flecks off the tail
+    const x = W * (0.55 + r() * 0.45), y = H * (0.1 + r() * 0.8), rad = 0.8 + r() * r() * 6;
+    g.fillStyle = r() < 0.2 ? '#0d0710' : colour;
+    g.beginPath();
+    g.arc(x, y, rad, 0, 7);
+    g.fill();
+  }
+  distress(g, r, 0.8);
+  bands.set(key, (made = c.toDataURL()));
+  return `url(${made})`;
+}
+
+const splats = new Map<string, string>();
+/** A thrown splat of paint for the roster cursor: a ragged wet body, bristle spikes, a spray of drops, worn and pitted. */
+export function gritSplat(colour: string, seed = 1) {
+  const key = colour + seed;
+  let made = splats.get(key);
+  if (made) return `url(${made})`;
+  const r = seeded(seed * 104729 + 17), S = 320, m = S / 2;
+  const [c, g] = canvas(S, S);
+  const body = (tone: string, dx: number, dy: number, grow: number) => {
+    g.fillStyle = tone;
+    g.beginPath();
+    const n = 60, k = [r() * 6, r() * 6, r() * 6];
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rad = (88 + 20 * Math.sin(a * 3 + k[0]) + 12 * Math.sin(a * 7 + k[1]) + 8 * Math.sin(a * 13 + k[2])) * grow;
+      g.lineTo(m + dx + Math.cos(a) * rad, m + dy + Math.sin(a) * rad * 0.82);
+    }
+    g.fill();
+  };
+  body('#0d0710', 6, 8, 1);
+  body(colour, 0, 0, 1);
+  g.lineCap = 'round';
+  for (let i = 0; i < 34; i++) {                              // spikes flung out from the body
+    const a = r() * Math.PI * 2, from = 70 + r() * 20, to = from + 30 + r() * r() * 80;
+    g.strokeStyle = colour;
+    g.lineWidth = 3 + r() * 9;
+    g.beginPath();
+    g.moveTo(m + Math.cos(a) * from, m + Math.sin(a) * from * 0.82);
+    g.lineTo(m + Math.cos(a) * to, m + Math.sin(a) * to * 0.82);
+    g.stroke();
+  }
+  for (let i = 0; i < 90; i++) {                              // drops
+    const a = r() * Math.PI * 2, d = 95 + r() * 60, rad = 1 + r() * r() * 7;
+    g.fillStyle = colour;
+    g.beginPath();
+    g.arc(m + Math.cos(a) * d, m + Math.sin(a) * d * 0.82, rad, 0, 7);
+    g.fill();
+  }
+  distress(g, r, 1, r() * Math.PI);
+  splats.set(key, (made = c.toDataURL()));
+  return `url(${made})`;
+}
+
 /** The K.O. ink ring as a picture, for the roster cursor: white paint tinted on a canvas. */
 const rings = new Map<string, string>();
 export function ringSplat(colour: string, variant = 0) {
   const key = colour + variant;
   let made = rings.get(key);
   if (!made) {
-    const source = INK.ring()[variant % 4].image as HTMLCanvasElement;
+    const source = INK.ring()[variant % INK.ring().length].image as HTMLCanvasElement;
     const c = document.createElement('canvas');
     c.width = c.height = 256;
     const g = c.getContext('2d')!;

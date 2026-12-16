@@ -2,6 +2,7 @@
 // hits in a row look the same. The ink is drawn white with a black edge, so a sprite tint gives it any fighter's
 // colour while the edge stays ink. Directional marks are drawn travelling to the right; flip them for the left.
 import * as THREE from 'three';
+import { look } from './looks';
 
 type G = CanvasRenderingContext2D;
 type Rand = () => number;
@@ -101,6 +102,44 @@ function glint() {
 
 // ---------- ink ----------
 
+/**
+ * Wear paint down so it reads as paint and not a vector shape: patches where it went on thin, dry-brush scratches
+ * along the throw, and pits where it never took. Works in the canvas's own pixels; the ink edge breaks up too.
+ */
+export function distress(g: G, rand: Rand, amount = 1, along = 0) {
+  if (look('grit') === 'clean') return;
+  const { width: w, height: h } = g.canvas;
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 7; i++) {
+    const x = rand() * w, y = rand() * h, r = (0.1 + rand() * 0.28) * Math.max(w, h);
+    const thin = g.createRadialGradient(x, y, 0, x, y, r);
+    thin.addColorStop(0, `rgba(0,0,0,${((0.16 + rand() * 0.3) * amount).toFixed(3)})`);
+    thin.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = thin;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < 80; i++) {
+    const x = rand() * w, y = rand() * h, len = (0.08 + rand() * 0.45) * w;
+    g.strokeStyle = `rgba(0,0,0,${((0.08 + rand() * 0.32) * amount).toFixed(3)})`;
+    g.lineWidth = 0.6 + rand() * 2.6;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(along) * len, y + Math.sin(along) * len + (rand() - 0.5) * 6);
+    g.stroke();
+  }
+  const pits = Math.round((w * h) / 240 * amount);
+  for (let i = 0; i < pits; i++) {
+    g.fillStyle = `rgba(0,0,0,${(0.3 + rand() * 0.7).toFixed(2)})`;
+    g.beginPath();
+    g.arc(rand() * w, rand() * h, 0.5 + rand() * rand() * 3.2, 0, 7);
+    g.fill();
+  }
+  g.restore();
+}
+
 type Shape = (g: G) => void;
 
 /** Draw the shapes black and fat, then white on top: one ink edge round the whole mark. */
@@ -176,6 +215,7 @@ function flick(rand: Rand) {
     }
     shapes.push(...specks(rand, 22, 1.7, 70, 230, 7));
     inked(g, shapes, 5);
+    distress(g, rand, 0.9);
   });
 }
 
@@ -217,6 +257,8 @@ function stroke(rand: Rand) {
       }
       g.stroke();
     }
+    g.globalCompositeOperation = 'source-over';
+    distress(g, rand, 1.1);
   });
 }
 
@@ -248,10 +290,11 @@ function ring(rand: Rand) {
     g.beginPath();
     g.arc(0, 0, 102, 0, Math.PI * 2);
     g.stroke();
+    distress(g, rand, 0.9);
   });
 }
 
-const VARIANTS = 4;
+const VARIANTS = 6;
 const made = new Map<string, THREE.Texture[]>();
 function set(name: string, make: (rand: Rand) => THREE.Texture) {
   let list = made.get(name);

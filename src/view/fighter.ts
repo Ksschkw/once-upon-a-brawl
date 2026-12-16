@@ -127,6 +127,16 @@ function cleanSkin(material: THREE.Material) {
   material.customProgramCacheKey = () => key() + '+clean-skin';
 }
 
+/**
+ * Those who fly never quite settle: a slow rise and fall and a lazy sway, layered on whatever clip they play.
+ * `t` in frames; [lift in metres, sway in radians].
+ */
+export function hover(char: string, t: number): [number, number] {
+  if (char !== 'pan') return [0, 0];
+  const turn = Math.PI * 2;
+  return [0.045 + 0.04 * Math.sin((t / 110) * turn) + 0.012 * Math.sin((t / 41) * turn), 0.04 * Math.sin((t / 150) * turn + 1)];
+}
+
 export class Fighter {
   readonly root = new THREE.Group();
   readonly clips: Record<string, ClipInfo>;
@@ -146,6 +156,12 @@ export class Fighter {
   private span?: { bone: THREE.Object3D; ends: [THREE.Vector3, THREE.Vector3] };
   clip = '';
   frame = 0;
+  // where the face points in the head joint's own frame, found in the modelled pose; and what it is turned to look at
+  private ahead = new THREE.Vector3(0, 0, 1);
+  private aimGoal: THREE.Vector3 | null = null;
+  private aimAt = new THREE.Vector3();
+  private aimWant = 0;
+  private aimNow = 0;
 
   constructor(asset: FighterAsset, tint = 0xffffff) {
     this.keep = asset.face?.keep ?? null;
@@ -195,6 +211,56 @@ export class Fighter {
       mesh.parent!.add(line);
       this.outlines.push(line);
     }
+    const head = this.bone('Head');
+    if (head) {
+      this.root.updateMatrixWorld(true);
+      const turn = new THREE.Quaternion();
+      head.matrixWorld.decompose(new THREE.Vector3(), turn, new THREE.Vector3());
+      this.ahead.set(0, 0, 1).applyQuaternion(turn.invert()).normalize();
+    }
+  }
+
+  /**
+   * Turn the head (and a little of the neck) toward a point in the world, so they look at whoever they are
+   * talking to: the rival in a fight, us on the select and winning screens. The weight eases in and out, and a
+   * point too far round behind them is let go rather than wrung the neck for. null lets the clip have the head.
+   */
+  look(target: THREE.Vector3 | null, weight = 1) {
+    if (target) {
+      const local = this.root.worldToLocal(target.clone());
+      if (!this.aimGoal || this.aimNow < 0.02) this.aimAt.copy(local);
+      this.aimGoal = local;
+    }
+    this.aimWant = target ? weight : 0;
+  }
+
+  private aim(passed: number) {
+    const step = 1 - Math.pow(0.86, Math.max(1, passed));
+    this.aimNow += (this.aimWant - this.aimNow) * step;
+    const head = this.bone('Head'), neck = this.bone('Neck');
+    if (!this.aimGoal || this.aimNow < 0.01 || !head) return;
+    this.aimAt.lerp(this.aimGoal, 1 - Math.pow(0.8, Math.max(1, passed)));
+    const toRoot = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), parent = new THREE.Quaternion(), s = new THREE.Vector3();
+    head.updateWorldMatrix(true, false);
+    const inverse = this.root.matrixWorld.clone().invert();
+    for (const [bone, share] of [[neck, 0.35], [head, 1]] as const) {
+      if (!bone?.parent) continue;
+      bone.updateWorldMatrix(true, false);
+      head.updateWorldMatrix(false, false);
+      toRoot.multiplyMatrices(inverse, head.matrixWorld).decompose(p, q, s);
+      const facing = this.ahead.clone().applyQuaternion(q).normalize();
+      const want = this.aimAt.clone().sub(p).normalize();
+      const angle = facing.angleTo(want);
+      if (angle < 1e-3) continue;
+      const behind = THREE.MathUtils.smoothstep(2.3, 1.5, angle);      // past about 90 degrees, let it go
+      const reach = Math.min(1, 0.95 / angle) * share * this.aimNow * behind;
+      const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(facing, want), reach);
+      toRoot.multiplyMatrices(inverse, bone.parent.matrixWorld).decompose(p, parent, s);
+      // in the parent's frame: undo the parent's turn, apply ours, put the parent's back
+      const local = parent.clone().invert().multiply(turn).multiply(parent);
+      bone.quaternion.premultiply(local);
+      bone.updateMatrixWorld(true);
+    }
   }
 
   setStyle(outline: boolean, toon: boolean) {
@@ -238,6 +304,7 @@ export class Fighter {
     // Stay a hair short of the end: the mixer would wrap the last frame back to the first.
     action.time = Math.min(this.frame / 60, action.getClip().duration - 1e-4);
     this.mixer.update(0);
+    this.aim(passed);
   }
 
   /** Light up for a moment: hit flashes and power-ups. */

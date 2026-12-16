@@ -45,6 +45,13 @@ export const LOOKS = {
       classic: 'Classic: halves slide in',
     },
   },
+  grit: {
+    label: 'Paint grit',
+    options: {
+      gritty: 'Gritty: splashes and brush bands wear thin in patches, scratch and pit like real paint',
+      clean: 'Clean: flat shapes with a solid ink edge',
+    },
+  },
   fidgets: {
     label: 'Idle fidgets',
     options: {

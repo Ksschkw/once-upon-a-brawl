@@ -6,7 +6,7 @@ import { Box, CharId, ROSTER } from '../sim/moves';
 import { playAnnouncer, playDeathAudio, playVoice } from './audio';
 import { Director } from './cinema';
 import { Effects, sound } from './effects';
-import { Fighter, FighterAsset, loadFighterAsset, outlineUniforms } from './fighter';
+import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
 import { HelperViews, Ride, loadHelpers } from './helpers';
 import { AURA } from './hud';
 import { illustrate, type Portrait } from './illustrate';
@@ -98,13 +98,19 @@ const QUIRK: Record<CharId, [string, number]> = {
 };
 const QUIET = 270, QUIRK_GAP = 420;                // first fidget after 4.5 s still, then every 7 s or so
 
+/** Wins that would leave them sitting or leaning on a chair that is not there get one that stands on its own. */
+const WIN_CLIP: Partial<Record<CharId, string>> = { snowwhite: 'win~victory-idle' };
+
 /** Which clip, at which frame, eased in over how many frames. */
 export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fighter['clips'], intro = 0): [string, number, number] {
   const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
   const ko = KO[p.char];
   if (keyed && p.hp <= 0 && p.state === 'airHit') return ['ko', Math.min(p.frame, ko[0]), 3];
   if (keyed && p.state === 'ko') return ['ko', ko[1] + p.frame, 4];
-  if (winner && g.over > 50 && p.y === 0 && p.state !== 'attack') return ['win', g.over - 50, 12];
+  if (winner && g.over > 50 && p.y === 0 && p.state !== 'attack') {
+    const won = WIN_CLIP[p.char];
+    return [won && clips[won] ? won : 'win', g.over - 50, 12];
+  }
   if (intro > INTRO - INTRO_CLIP && clips.intro) return ['intro', INTRO - intro, 0];
   if (g.hitstop > 0 && p.state === 'attack' && moveOf(p)?.isSuper && p.frame <= 1 && clips.superIntro) return ['superIntro', SUPER_FREEZE - g.hitstop, 4];
   switch (p.state) {
@@ -137,7 +143,7 @@ export function phase(p: SimFighter): string {
 }
 export const within = (frame: number, w?: [number, number]) => !!w && frame >= w[0] && frame <= w[1];
 
-interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; still: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
+interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; still: number; float: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
 
 export class Arena {
   readonly scene = new THREE.Scene();
@@ -263,7 +269,7 @@ export class Arena {
     tumble.add(view.root);
     const holder = new THREE.Group();                                       // facing left is the mirror image, as in 2D fighters
     holder.add(tumble);
-    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, still: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
+    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, still: 0, float: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
     this.scene.add(holder, side.ghosts.group, side.trail.mesh);
     this.sides[i] = side;
   }
@@ -503,6 +509,12 @@ export class Arena {
       }
       const heavyRecoil = p.state === 'attack' && (other.state === 'hit' || other.state === 'airHit') && other.heavy;
       const jitter = g.hitstop > 0 ? (struck ? (g.hitstop % 2 ? 0.055 : -0.055) : heavyRecoil ? (g.hitstop % 2 ? 0.02 : -0.02) : 0) : 0;
+      // eyes on the rival: fully while squaring up, a little through an ordinary blow, not at all in a special,
+      // a spin, a fall or the end
+      const calm = p.state === 'idle' || p.state === 'walkF' || p.state === 'walkB' || p.state === 'crouch' || p.state === 'block'
+        || p.state === 'run' || p.state === 'land' || p.state === 'prejump';
+      const watch = performing || fidget || g.over > 0 || p.hp <= 0 ? 0 : this.intro > 0 ? 0.6 : calm ? 0.85 : move && !move.special && !move.isSuper ? 0.3 : 0;
+      side.view.look(this.sides[1 - i].view.bone('Head')?.getWorldPosition(new THREE.Vector3()) ?? null, watch);
       side.view.pose(clip, frame, frozen && !performing ? 0 : 1, blend);
       this.swell(side, p);
       const face = side.view.faceAt();
@@ -518,8 +530,11 @@ export class Arena {
       if ((p.state === 'down' || p.state === 'ko') && Math.abs(p.vx) > 8 && g.frame % 4 === 0) particles.dust(x, 2, 0.2);       // skid
       // old rigs only: head goes away from the blow and the hips drop toward the floor
       side.tilt = p.state === 'airHit' && clip === 'hitHeavy' ? side.tilt + (1.45 - side.tilt) * (frozen ? 0 : 0.09) : 0;
-      side.tumble.rotation.z = side.tilt;
-      side.tumble.position.y = HIPS - 0.8 * (side.tilt / 1.45) * Math.max(0, 1 - p.y / 1200);
+      // a flier bobs on the air while squaring up, and comes down to business for a blow or a fall
+      side.float += ((calm || this.intro > 0 ? 1 : 0) - side.float) * (frozen ? 0 : 0.08);
+      const [lift, sway] = hover(p.char, g.frame + i * 37);
+      side.tumble.rotation.z = side.tilt + sway * side.float;
+      side.tumble.position.y = HIPS - 0.8 * (side.tilt / 1.45) * Math.max(0, 1 - p.y / 1200) + lift * side.float;
       // a victory walk really travels
       const travel = fidget ? null : side.view.clips[clip]?.travel;
       const along = travel ? Math.min(1, side.view.frame / side.view.clips[clip].frames) * 0.85 : 0;

@@ -67,7 +67,10 @@ export function patchFace(material: THREE.Material, uniforms: Record<string, THR
 vec3 onFace = (uFaceMatrix * vec4(position, 1.0)).xyz;
 vec2 fromMouth = (onFace.xy - (uMouthRect.xy + uMouthRect.zw) * 0.5) / ((uMouthRect.zw - uMouthRect.xy) * 0.55);
 float flatten = step(-0.5, uMouthCell) * step(0.055, onFace.z) * (1.0 - smoothstep(0.55, 1.0, length(fromMouth)));
-vec3 ahead = normalize(vec3(uFaceMatrix[0][2], uFaceMatrix[1][2], uFaceMatrix[2][2]));
+// not straight ahead but round, as an egg about the middle of the head: a flat-facing patch catches the full key
+// light of a close-up and reads paler than the cheeks and chin around it
+vec3 round_ = normalize((onFace - vec3(0.0, 0.085, -0.01)) / vec3(0.0064, 0.0121, 0.0100));
+vec3 ahead = normalize(round_ * mat3(uFaceMatrix));
 objectNormal = normalize(mix(objectNormal, ahead, flatten));`).replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvFace = (uFaceMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = `uniform sampler2D uEyes, uMouth;
@@ -75,10 +78,16 @@ uniform vec4 uEyesRect, uMouthRect;
 uniform vec2 uEyesGrid, uMouthGrid;
 uniform float uEyesCell, uMouthCell;
 varying vec3 vFace;
-vec3 paintOver(vec3 base, sampler2D sheet, vec4 rect, vec2 grid, float cell) {
+vec3 paintOver(vec3 base, vec3 around, sampler2D sheet, vec4 rect, vec2 grid, float cell, vec2 bare) {
   vec2 p = (vFace.xy - rect.xy) / (rect.zw - rect.xy);
   vec2 at = vec2(mod(cell, grid.x), floor(cell / grid.x));
   vec4 paint = texture2D(sheet, vec2((at.x + p.x) / grid.x, 1.0 - (at.y + 1.0 - p.y) / grid.y));
+  // the sheet's skin is one flat colour; take it to the shade of the model's own skin round about, so the patch
+  // never shows as a paler or pinker plate on the face
+  vec3 flat_ = texture2D(sheet, vec2((at.x + bare.x) / grid.x, 1.0 - (at.y + 1.0 - bare.y) / grid.y), 3.0).rgb;
+  vec3 match = clamp(around / max(flat_, vec3(0.02)), vec3(0.8), vec3(1.12));
+  float skin = 1.0 - smoothstep(0.05, 0.16, distance(paint.rgb, flat_));
+  paint.rgb *= mix(vec3(1.0), match, skin * step(0.0, bare.x));
   // feather the patch: its edge is eaten back a little and softened, so it sinks into the skin instead of sitting on it
   float soft = texture2D(sheet, vec2((at.x + p.x) / grid.x, 1.0 - (at.y + 1.0 - p.y) / grid.y), 2.5).a;
   paint.a *= smoothstep(0.55, 0.95, soft);
@@ -86,8 +95,13 @@ vec3 paintOver(vec3 base, sampler2D sheet, vec4 rect, vec2 grid, float cell) {
   return mix(base, paint.rgb, paint.a * inside);
 }
 ` + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-diffuseColor.rgb = paintOver(diffuseColor.rgb, uEyes, uEyesRect, uEyesGrid, uEyesCell);
-diffuseColor.rgb = paintOver(diffuseColor.rgb, uMouth, uMouthRect, uMouthGrid, uMouthCell);`);
+#ifdef USE_MAP
+vec3 around = texture2D(map, vMapUv, 5.0).rgb;
+#else
+vec3 around = vec3(1.0);
+#endif
+diffuseColor.rgb = paintOver(diffuseColor.rgb, around, uEyes, uEyesRect, uEyesGrid, uEyesCell, vec2(-1.0));
+diffuseColor.rgb = paintOver(diffuseColor.rgb, around, uMouth, uMouthRect, uMouthGrid, uMouthCell, vec2(0.5, 0.12));`);
   };
   material.customProgramCacheKey = () => 'painted-face';
 }

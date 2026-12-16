@@ -14,10 +14,11 @@ import { url, wall, weather } from '../graffiti';
 import { endFrame, read } from '../keys';
 import { STAGES, StageId } from '../stages';
 import { Book, CHOICES } from './book';
-import { brushBand, ringSplat, seam, seamBurst, sparks } from './clash';
+import { gritBand, gritSplat, seam, seamBurst, sparks } from './clash';
 import { look } from '../looks';
 import { band } from '../ball/band';
 import { Banter, parting } from './banter';
+import { Showcase } from './showcase';
 
 const banter = new Banter();
 
@@ -40,6 +41,7 @@ const hud = new Hud();
 const faces = faceCards(renderer, roster);
 const book = new Book(renderer, roster);
 const cpu = new Cpu();
+const showcase = new Showcase(roster);              // the fighters alive on select and versus
 hud.show(false);
 
 type Screen = 'book' | 'select' | 'versus' | 'fight' | 'result';
@@ -64,14 +66,6 @@ function art(id: CharId, crop: Portrait['crop'], width: number, height: number, 
   copy.getContext('2d')!.drawImage(made, 0, 0);
   return copy;
 }
-const POSE: Record<CharId, Partial<Portrait>> = {
-  goldilocks: { clip: 'taunt~pointing-gesture', frame: 30, face: { smile: 1 } },
-  snowwhite: { clip: 'taunt~pointing-gesture', frame: 32, face: { smirk: 1 } },
-  pan: { clip: 'intro', frame: 40, face: { smile: 1 } },                     // hand on hip, feet planted
-  redhood: { clip: 'taunt~taunt-2', frame: 60, face: { angry: 1 } },         // arms open, come on then (her guard hid her face)
-  star: { clip: 'idle', frame: 0, face: { blink: 1, smile: 1 } },
-};
-
 /** How each of them stands when it is over: always facing out, face in view. */
 const WIN: Record<CharId, Partial<Portrait>> = {
   goldilocks: { clip: 'win', frame: 40, face: { smile: 1 } },
@@ -82,6 +76,7 @@ const WIN: Record<CharId, Partial<Portrait>> = {
 };
 
 function open(cls: string, html = '') {
+  showcase.detach();
   layer?.remove();
   layer = document.createElement('div');
   layer.className = `screen ${cls}`;
@@ -90,6 +85,7 @@ function open(cls: string, html = '') {
   return layer;
 }
 function close() {
+  showcase.detach();
   layer?.remove();
   layer = null;
 }
@@ -136,8 +132,8 @@ function toSelect() {
     : open('select', `<div class="half p1"></div><div class="half p2"></div><div class="title">Who steps into the story?</div>
     <div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`);
   if (clash) {
-    view.style.setProperty('--ring-one', ringSplat('#e8323c', 0));
-    view.style.setProperty('--ring-two', ringSplat('#2f8cff', 2));
+    view.style.setProperty('--ring-one', gritSplat('#e8323c', 1));
+    view.style.setProperty('--ring-two', gritSplat('#2f8cff', 2));
     setTimeout(() => layer === view && seamBurst(view, [AURA[picks[0]], AURA[picks[1]], '#ffd36b']), 260);
   } else view.style.backgroundImage = url(wall({ seed: 12, words: [['once upon', 0.5, 0.3, 0.1, '#f4ead2', -0.12], ['a BRAWL', 0.5, 0.43, 0.14, '#e8323c', -0.06], ['wake up!', 0.09, 0.2, 0.06, '#4fe06a', -0.2], ['no more happy endings', 0.87, 0.21, 0.052, '#ffb524', 0.1]] }));
   const cards = view.querySelector('.cards')!;
@@ -149,6 +145,8 @@ function toSelect() {
     b.onclick = () => { hover(solo && locked[0] ? 1 : 0, i); lock(solo && locked[0] ? 1 : 0); };
     cards.append(b);
   });
+  showcase.framing = 'waist';
+  showcase.attach(view);
   paintSelect(0);
   paintSelect(1);
 }
@@ -168,10 +166,10 @@ function paintSelect(player: number) {
   const clash = layer.classList.contains('clash');
   half.style.setProperty('--aura', AURA[id]);
   if (clash) layer.querySelector<HTMLElement>(`.panel.p${player + 1}`)!.style.setProperty('--aura', AURA[id]);
-  half.replaceChildren(art(id, 'full', 900, 920, { style: 'sticker', turn: 0.35, ...POSE[id] }));
+  showcase.set(player, id, locked[player]);
   const name = layer.querySelector<HTMLElement>(`.name.p${player + 1}`)!;
   if (clash) {
-    name.style.setProperty('--band', brushBand(AURA[id], 5 + player * 11 + cursor[player]));
+    name.style.setProperty('--band', gritBand(AURA[id], 5 + player * 11 + cursor[player]));
     name.style.animation = 'none';
     void name.offsetWidth;                         // restart the band's wipe for the new name
     name.style.animation = '';
@@ -222,11 +220,13 @@ function toVersus() {
     : open('versus', `${side(0)}${side(1)}<div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>`);
   if (split) {
     // the names sit over both panels, so lift them out of the clipped halves
-    view.querySelectorAll('strong').forEach((name, p) => { name.classList.add(`p${p + 1}`); name.style.setProperty('--band', brushBand(AURA[picks[p]], 21 + p)); view.append(name); });
+    view.querySelectorAll('strong').forEach((name, p) => { name.classList.add(`p${p + 1}`); name.style.setProperty('--band', gritBand(AURA[picks[p]], 21 + p)); view.append(name); });
     setTimeout(() => layer === view && seamBurst(view, [AURA[picks[0]], AURA[picks[1]], '#ffd36b']), 420);
   } else view.style.backgroundImage = url(wall({ seed: 7, clouds: [[0.22, 0.48, 0.42, AURA[picks[0]]], [0.78, 0.52, 0.42, AURA[picks[1]]]], words: [['settle it', 0.5, 0.16, 0.075, '#f4ead2', -0.05]] }));
-  view.querySelector('.half.p1')!.prepend(art(picks[0], 'bust', 1180, 900, { style: 'sticker', turn: 0.45, ...POSE[picks[0]] }));
-  view.querySelector('.half.p2')!.prepend(art(picks[1], 'bust', 1180, 900, { style: 'sticker', turn: 0.45, ...POSE[picks[1]] }));
+  showcase.framing = 'bust';
+  showcase.attach(view);
+  showcase.set(0, picks[0], true);
+  showcase.set(1, picks[1], true);
   sound('super');
   versusTimer = window.setTimeout(startMatch, 2600);
 }
@@ -421,6 +421,7 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   if (screen === 'book') book.draw(dt);
+  else if (screen === 'select' || screen === 'versus') showcase.frame(dt);
   else if (screen === 'fight') {
     owed += paused || held ? 0 : dt * 60 * arena.pace;
     for (let n = 0; owed >= 1 && n < 5; n++, owed--) {
