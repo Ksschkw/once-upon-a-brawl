@@ -32,6 +32,8 @@ export class Cpu {
     if (dist > 1350) return r < 0.14 ? signature() : r < 0.24 ? helper() : r < 0.34 ? press(fwd | S) : hold(r < 0.6 ? fwd : r < 0.72 ? fwd | UP : r < 0.85 ? back : 0, 10);
     if (me.y > 0) return press(me.char === 'pan' && r < 0.25 ? S : r < 0.3 ? DOWN | H : H);
     if (snow && dist < 800 && r < 0.2) return move('63214S');
+    if (r < 0.08) return move('22L');                                            // the named moves now and then
+    if (r < 0.16) return press(L, 0, 0, 0, 0, 0, L, 0, 0, 0, 0, 0, L, 0, 0, 0, 0, 0, 0, H);
     if (r < 0.34) return press(L, 0, 0, 0, 0, 0, L, 0, 0, 0, 0, 0, 0, H, 0, 0, 0, 0, 0, 0, 0, 0, S);
     return press(r < 0.44 ? DOWN | L : r < 0.54 ? H : r < 0.62 ? DOWN | S : r < 0.68 ? L | H : r < 0.76 ? DOWN | H : back);
   }

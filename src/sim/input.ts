@@ -91,5 +91,6 @@ export function pressesFor(char: CharId, id: string, fwd: number, back: number):
   if (id === '6S') return [fwd, fwd | S];
   if (id === '4S') return own.back || own.hold?.held === '4S' ? null : [back, back | S];
   if (id === '2S') return [DOWN, DOWN, DOWN | S];
+  if (id === '22L') return [DOWN, 0, 0, DOWN | L];
   return null;
 }

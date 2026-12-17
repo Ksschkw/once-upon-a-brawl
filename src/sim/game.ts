@@ -26,6 +26,8 @@ export interface Fighter {
   charge: number;
   /** Frames L has been held since a plain press, for those whose plain L waits to see; 0 when not counting. */
   holdS: number;
+  /** Jabs landed one after another in the current chain: the third opens the J, J, J, K string. */
+  lights: number;
 }
 
 export interface GameEvent {
@@ -64,7 +66,7 @@ function fighter(x: number, facing: 1 | -1, char: CharId): Fighter {
   return {
     char, armorUsed: false, bounced: false,
     x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0,
-    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, chord: 0, chordAge: 99, floated: 0, charge: 0, holdS: 0,
+    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, chord: 0, chordAge: 99, floated: 0, charge: 0, holdS: 0, lights: 0,
   };
 }
 
@@ -117,6 +119,7 @@ function start(g: Game, i: number, id: string): boolean {
     g.hitstop = SUPER_FREEZE;
   }
   p.prev = p.state === 'attack' && p.moveHit ? p.move : '';
+  p.lights = id === '5L' ? (p.prev === '5L' ? p.lights + 1 : 1) : 0;
   p.struck = 0;
   if (id === 'combo') g.events.push({ type: 'combo', who: i, x: p.x, y: 1100, heavy: true });
   set(p, 'attack');
@@ -133,18 +136,20 @@ function wanted(p: Fighter, foe: Fighter): string {
   if (p.bufferAge > 6) return '';
   const b = p.buffer;
   const down = (p.dirs[p.dirs.length - 1] ?? 5) <= 3;
-  const own = INPUTS[p.char];
+  const own = INPUTS[p.char], moves = ROSTER[p.char].moves;
   if (p.y > 0) return b & H ? (down ? 'jD' : 'jH') : b & L ? 'jL' : b & S && !(b & (HELD | TAP)) ? airSpecialFor(p.dirs, p.char) : '';
   if (b & S && b & (M | H)) return down && p.meter >= MAX_METER ? 'ultra' : 'super';
   // light, heavy, special, each pressed as the one before it hits: the fighter's own combo finisher
   if (b & S && !(b & (L | H | M)) && (p.dirs[p.dirs.length - 1] ?? 5) === 5 && p.state === 'attack' && p.moveHit && p.move === '5H' &&
     (p.prev === '5L' || p.prev === '2L') && (foe.state === 'hit' || foe.state === 'airHit') && ROSTER[p.char].moves.combo) return 'combo';
   if (b & L && b & H) return 'throw';
+  // three jabs that hit, then K: the fighter's own string ender
+  if (b & H && !(b & (L | S | M)) && p.state === 'attack' && p.moveHit && p.move === '5L' && p.lights >= 3 && (foe.state === 'hit' || foe.state === 'airHit') && moves.LLLH) return 'LLLH';
   if (b & HELD) return own.hold?.held ?? '';
   if (b & TAP) return own.hold?.tap ?? '';
   if (b & S) return specialFor(p.dirs, p.char, p.charge >= CHARGE || p.charge < 0);
   if (b & H) return p.state === 'run' ? 'runH' : !own.noDownDownK && downDown(p.dirs) ? '22H' : down ? '2H' : '5H';
-  if (b & L) return down ? '2L' : '5L';
+  if (b & L) return moves['22L'] && downDown(p.dirs) ? '22L' : down ? '2L' : '5L';
   return '';
 }
 
@@ -176,7 +181,7 @@ function act(g: Game, i: number, input: number) {
     const next = ROSTER[p.char].moves[id];
     const canAct = !!next && (free(p) || p.state === 'prejump' || (p.state === 'air' && !!next.air));
     const canCancel = !!next && !!current && p.moveHit && !next.air === !current.air &&
-      (p.maxTimer > 0 ? id !== current.id || !current.special : id === 'combo' || !!current.cancels?.includes(id));
+      (p.maxTimer > 0 ? id !== current.id || !current.special : id === 'combo' || id === 'LLLH' || !!current.cancels?.includes(id));
     // the first of a quick pair already started its own blow: the pair takes over before that blow lands
     const upgrade = !!next && !!current && p.state === 'attack' && !p.moveHit && p.frame <= CHORD + 1 && !current.isSuper &&
       (id === 'super' || id === 'ultra' || id === 'throw');

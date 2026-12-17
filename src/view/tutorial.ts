@@ -16,6 +16,8 @@ const LESSONS: Lesson[] = [
   { title: 'First blow', text: () => `${g_('light')} is light, ${g_('heavy')} is heavy. Land three hits.`, done: (_, s) => s.has('hit'), times: 3 },
   { title: 'Stand your ground', text: () => 'Hold <b>away</b> to block. The blue shield means you did it. (The other one will attack.)', done: (_, s) => s.has('myblock'), times: 2 },
   { title: 'A tale in three parts', text: () => `Chain them: ${g_('light')} ${g_('light')} ${g_('heavy')} ${g_('special')}.`, done: (g) => g.f[1].combo >= 3 },
+  { title: 'Finish the rhyme', text: (c) => `${name(c, 'LLLH')}: ${g_('light')} ${g_('light')} ${g_('light')}, then ${g_('heavy')}, each as the last one lands.`, done: (_, s) => s.has('LLLH') },
+  { title: 'Stamp twice', text: (c) => `${name(c, '22L')}: ${g_('crouch')} ${g_('crouch')} ${g_('light')}.`, done: (_, s) => s.has('22L') },
   { title: 'Signature trick', text: (c) => `${name(c, '236S')}: ${key(commandOf(c, '236S'))}.`, done: (_, s) => s.has('236S') },
   { title: 'Call for help', text: (c) => `${name(c, HELPER[c])}: ${key(commandOf(c, HELPER[c]))}.`, done: (_, s) => s.has('helper') },
   { title: 'Grab', text: () => `Stand close and press ${g_('throw')} (or ${g_('light')}+${g_('heavy')}). Blocking cannot stop it.`, done: (_, s) => s.has('throw') },

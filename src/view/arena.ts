@@ -5,7 +5,7 @@ import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, 
 import { Box, CharId, ROSTER } from '../sim/moves';
 import { hushVoices, playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
 import { Director } from './cinema';
-import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, type ComboView } from './combos';
+import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedPose, type ComboView } from './combos';
 import { Effects, sound } from './effects';
 import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
 import { HelperViews, Ride, loadHelpers } from './helpers';
@@ -166,6 +166,7 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
   if (g.hitstop > 0 && p.state === 'attack' && moveOf(p)?.isSuper && p.frame <= 1 && clips.superIntro) return ['superIntro', SUPER_FREEZE - g.hitstop, 4];
   switch (p.state) {
     case 'attack': if (p.move === 'combo') return comboPose(p.char, p.frame, (c) => !!clips[c]);
+      { const named = namedPose(p.char, p.move, p.frame, (c) => !!clips[c]); if (named) return named; }
       return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', p.frame, p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
     case 'hit': return [p.heavy ? 'hitHeavy' : 'hit', (p.frame * (p.heavy ? 34 : 30)) / Math.max(p.stun, 1), 2];
     case 'block': return [p.crouching ? 'crouchBlock' : 'block', p.frame, 3];
@@ -534,6 +535,7 @@ export class Arena {
     light(0xffffff, big ? 8 : 4);
     hurt(big ? 0.135 : 0.038);
     const flurry = moveOf(striker);
+    if (striker.move === '22L' || striker.move === 'LLLH') namedBlow(striker.char, striker.move, Math.max(0, striker.struck - 1), !flurry?.rehit || (!!flurry.finale && striker.frame >= flurry.finale.at), x, y, dir, this.comboView);
     if (striker.move === 'combo' && flurry) comboBlow(striker.char, striker.struck - 1, !!flurry.finale && striker.frame >= flurry.finale.at, x, y, dir, this.comboView);
     if (e.tag === 'COUNTER') {
       effects.word('COUNTER!', x, y + 0.55, '#ff5a4a');

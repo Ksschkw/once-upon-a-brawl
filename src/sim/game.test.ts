@@ -381,6 +381,56 @@ describe('combo finishers', () => {
   });
 });
 
+describe('named moves', () => {
+  const chars = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star'] as const;
+  const chain = (g: Game, button: number, id: string) => {
+    step(g, [button, 0]);
+    for (let i = 0; i < 40 && !(g.f[0].move === id && g.f[0].moveHit); i++) step(g, [0, 0]);
+    step(g, [0, 0]);
+  };
+  /** Jab, and hold back the next press until this jab has started and hit. */
+  const jab = (g: Game) => {
+    const before = g.f[0].lights;
+    step(g, [L, 0]);
+    for (let i = 0; i < 40 && !(g.f[0].lights > before && g.f[0].moveHit); i++) step(g, [0, 0]);
+    step(g, [0, 0]);
+  };
+  const landed = (g: Game) => {
+    let blows = 0;
+    for (let i = 0; i < 90 && (g.f[0].state === 'attack' || g.hitstop > 0); i++) {
+      step(g, [0, 0]);
+      for (const e of g.events) if (e.type === 'hit' && e.who === 1) blows++;
+    }
+    return blows;
+  };
+  for (const who of chars) it(`${who}: J, J, J, K on hit ends in the string`, () => {
+    const g = createGame(false, who, 'goldilocks');
+    g.f[0].x = -300; g.f[1].x = 300;
+    jab(g); jab(g); jab(g);
+    expect(g.f[0].lights).toBe(3);
+    step(g, [H, 0]);
+    for (let i = 0; i < 30 && g.f[0].move === '5L'; i++) step(g, [0, 0]);
+    expect(g.f[0].move).toBe('LLLH');
+    expect(landed(g)).toBe((ROSTER[who].moves.LLLH.rehit?.length ?? 0) + 1);
+    expect(g.f[1].state === 'airHit' || g.f[1].state === 'down' || g.f[1].state === 'hit').toBe(true);
+  });
+  for (const who of chars) it(`${who}: down, down, J is their own move and it hits`, () => {
+    const g = createGame(false, who, 'goldilocks');
+    g.f[0].x = -350; g.f[1].x = 350;
+    for (const input of [DOWN, 0, 0, DOWN | L]) step(g, [input, 0]);
+    expect(g.f[0].move).toBe('22L');
+    expect(landed(g)).toBeGreaterThan(0);
+  });
+  it('two jabs then K is still the plain heavy', () => {
+    const g = createGame(false, 'goldilocks', 'goldilocks');
+    g.f[0].x = -300; g.f[1].x = 300;
+    jab(g); jab(g);
+    step(g, [H, 0]);
+    for (let i = 0; i < 12 && g.f[0].move === '5L'; i++) step(g, [0, 0]);
+    expect(g.f[0].move).toBe('5H');
+  });
+});
+
 describe('training', () => {
   it('never lets health run out, so nobody is knocked out', () => {
     const g = createGame(true, 'redhood', 'goldilocks');

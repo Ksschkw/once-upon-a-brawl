@@ -52,6 +52,91 @@ export function comboPose(char: CharId, f: number, has: (clip: string) => boolea
   return [clip, p.from + (p.to - p.from) * t, char === 'snowwhite' && f < 30 ? 1 : 3];       // her flurry snaps from punch to punch
 }
 
+/** The named moves (down, down, J and the J, J, J, K string): each piece timed so the blow lands on the sim's contact frame. */
+const NAMED: Record<CharId, Record<string, Piece[]>> = {
+  goldilocks: {
+    '22L': [piece('taunt~stomping', 0, 15, 16, 38), piece('taunt~stomping', 15, 38, 38, 80)],                       // the foot comes down on 15
+    LLLH: [piece('5H~baseball-hit', 0, 13, 0, 4), piece('5H~baseball-hit', 13, 39, 4, 28)],                        // the spoon flat out at them on 13
+  },
+  snowwhite: {
+    '22L': [piece('throw~headbutt', 0, 15, 0, 17), piece('throw~headbutt', 15, 40, 17, 28)],
+    LLLH: [piece('2H~elbow-uppercut-combo', 0, 9, 0, 9), piece('2H~elbow-uppercut-combo', 9, 15, 9, 15), piece('2H~elbow-uppercut-combo', 15, 37, 15, 38)],
+  },
+  pan: {
+    '22L': [piece('super~capoeira', 0, 10, 0, 15), piece('super~capoeira', 10, 18, 15, 35), piece('super~capoeira', 18, 39, 35, 60)],
+    LLLH: [piece('2H~flip-kick-2', 0, 10, 24, 33), piece('2H~flip-kick-2', 10, 22, 33, 33), piece('land', 22, 38, 0, 8)],                         // the foot is up on the first active frame
+  },
+  redhood: {
+    '22L': [piece('super~armada', 0, 12, 0, 12), piece('super~armada', 12, 35, 12, 30)],                          // the heel comes round on 12
+    LLLH: [piece('2H~mixamo', 0, 7, 0, 7), piece('2H~mixamo', 7, 12, 7, 12), piece('2H~mixamo', 12, 34, 12, 34)],   // two short punches, then the uppercut
+  },
+  star: {
+    '22L': [piece('run', 0, 42, 0, 50)],
+    LLLH: [piece('jH', 0, 13, 0, 8), piece('jH', 13, 38, 8, 26)],
+  },
+};
+
+/** The clip and frame for frame `f` of a named move, or null when this isn't one. */
+export function namedPose(char: CharId, id: string, f: number, has: (clip: string) => boolean): [string, number, number] | null {
+  const list = NAMED[char]?.[id];
+  if (!list) return null;
+  const p = list.find((x) => f < x.until) ?? list[list.length - 1]!;
+  const t = Math.min(1, Math.max(0, (f - p.at) / Math.max(1, p.until - p.at)));
+  return [has(p.clip) ? p.clip : '5H', p.from + (p.to - p.from) * t, 3];
+}
+
+/** Blow `n` of a named move lands at x, y, travelling `dir`; `last` is its closing blow. Pictures only: no words. */
+export function namedBlow(char: CharId, id: string, n: number, last: boolean, x: number, y: number, dir: number, v: ComboView) {
+  const { effects, particles } = v;
+  const big = last || n > 0;
+  switch (`${char} ${id}`) {
+    case 'goldilocks 22L':                                  // the stamp: dust thrown out along the floor
+      particles.dust(x, 14, 0.9);
+      particles.ring(x, 0, 0xffd23a, 1.1, true);
+      return;
+    case 'goldilocks LLLH':                                 // the home run: porridge flung off the spoon
+      particles.rays(x, y, dir, 0xffd23a, 18, 2.1);
+      for (let k = 0; k < 6; k++) effects.fling('splat_burst', x, y + rand(-0.1, 0.2), { size: rand(0.12, 0.22), vx: dir * rand(0.01, 0.04), vy: rand(0.01, 0.035), gravity: 0.002, life: 30 }, 0xf3e2a0);
+      v.punch(0.12);
+      return;
+    case 'snowwhite 22L':                                   // brow first: stars round the point of impact
+      for (let k = 0; k < 5; k++) effects.fling('star', x, y + 0.1, { size: rand(0.1, 0.18), vx: rand(-0.02, 0.02), vy: rand(0.01, 0.03), spin: 0.3, gravity: 0.0008, life: 26, add: true }, 0xfff6c8);
+      particles.ring(x, y, 0xe8f6ff, 0.8);
+      return;
+    case 'snowwhite LLLH':                                  // the elbow, then the pick swung up: sparks off the steel
+      if (!big) { particles.streaks(x, y, dir, 0xffffff, 5, 0.8); return; }
+      for (let k = 0; k < 8; k++) effects.fling('shard', x, y, { size: rand(0.1, 0.16), vx: dir * rand(-0.01, 0.02), vy: rand(0.03, 0.06), spin: rand(-0.3, 0.3), gravity: 0.0016, life: 28, add: true }, 0xd8f2ff);
+      particles.rays(x, y, dir, 0xe8f6ff, 16, 2);
+      return;
+    case 'pan 22L':                                         // the heel straight up: a green ring thrown skyward
+      particles.ring(x, y, 0x8dff7a, 1.1);
+      particles.streaks(x, y, dir, 0xb8ff9a, 8, 1.2);
+      return;
+    case 'pan LLLH':                                        // the flip: a puff of feathers
+      particles.rays(x, y, dir, 0xb8ff9a, 14, 1.9);
+      for (let k = 0; k < 5; k++) effects.fling('feather', x, y, { size: rand(0.14, 0.2), vx: rand(-0.02, 0.02), vy: rand(0.02, 0.045), spin: rand(-0.1, 0.1), gravity: 0.0012, life: 40 }, 0xeaffe0);
+      return;
+    case 'redhood 22L':                                     // the turning kick: one red cut across them
+      effects.fling('slash', x, y, { size: 0.8, angle: -0.4 * dir, life: 12, grow: 0.3, add: true }, 0xff6a5a);
+      particles.rays(x, y, dir, 0xff3b30, 14, 1.8);
+      return;
+    case 'redhood LLLH':                                    // knee, knee, then the uppercut crackles
+      if (!big) { particles.rays(x, y, dir, 0xff3b30, 6, 1); return; }
+      for (let k = 0; k < 3; k++) effects.zap(x + rand(-0.12, 0.12), y + rand(0, 0.2), '#ff2e2e', rand(0.45, 0.7));
+      particles.bolt(x, y, 0xff3b30, 1.3);
+      return;
+    case 'star 22L':                                        // bumped: a few feathers knocked loose
+      for (let k = 0; k < 4; k++) effects.fling('feather', x, y + rand(0, 0.2), { size: rand(0.12, 0.18), vx: dir * rand(0.005, 0.02), vy: rand(0.005, 0.02), spin: rand(-0.12, 0.12), gravity: 0.0006, life: 40 }, 0xffffff);
+      particles.streaks(x, y, dir, 0xd9c8ff, 5, 0.9);
+      return;
+    case 'star LLLH':                                       // the slam: the pillow bursts
+      particles.ring(x, 0, 0xd9c8ff, 1.3, true);
+      for (let k = 0; k < 12; k++) effects.fling('feather', x, y, { size: rand(0.14, 0.24), vx: rand(-0.035, 0.035), vy: rand(0.01, 0.05), spin: rand(-0.2, 0.2), gravity: 0.0008, life: 50 }, 0xffffff);
+      v.punch(0.12);
+      return;
+  }
+}
+
 /** What each fighter says as the combo ends. */
 const LINE: Record<CharId, [string, string, number]> = {
   goldilocks: ['JUST RIGHT!', '#ffd83a', 1.9],
