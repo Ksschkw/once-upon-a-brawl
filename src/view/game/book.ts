@@ -147,8 +147,10 @@ export function story(g: G, text: string, top: number, size = 56) {
   g.font = `${size}px ${face('book')}`;
   let x = left + 236, y = top + size;
   let line = '';
-  const room = () => (y < top + 250 ? width - 236 : width);
-  const start = () => (y < top + 250 ? left + 236 : left);
+  // a line wraps round the initial while any of its letters would reach up beside the gilt square
+  const beside = () => y - size * 0.8 < top + 236;
+  const room = () => (beside() ? width - 236 : width);
+  const start = () => (beside() ? left + 236 : left);
   for (const word of text.slice(1).split(' ')) {
     const trial = line ? `${line} ${word}` : word;
     if (g.measureText(trial).width > room()) {
