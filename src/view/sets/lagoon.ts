@@ -3,7 +3,7 @@
 // keep still. The jetty, where they fight, is wide and flat.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Motes, canvas, dice, glow, inked, outline, scatter, toon, type Scenery } from './kit';
+import { Motes, canvas, dice, glow, inked, noise2, outline, scatter, toon, type Scenery } from './kit';
 
 const DECK = 0xffffff, POST = 0x5c3a26, ROCK = 0x56627a, FOG = 0x0f2240;
 
@@ -320,6 +320,112 @@ function palm(h: number, lean: number) {
   return g;
 }
 
+/** A sea rock: lumpy and cracked, black and weedy where the tide wets it, grey-blue where the moon catches its top. */
+function seaRock(seed: number) {
+  const geo = new THREE.IcosahedronGeometry(1, 2), p = geo.getAttribute('position'), n = noise2(seed);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 0.78 + n(x * 1.6 + 4, z * 1.6 + y * 1.3) * 0.36 + n(x * 4 + 9, y * 4 + z * 2) * 0.1;
+    p.setXYZ(i, x * k, y * k * (y < 0 ? 0.6 : 1), z * k);                  // flatter underneath, where it sits
+  }
+  geo.computeVertexNormals();
+  const top = new THREE.Color(0x8a97b2), mid = new THREE.Color(0x4e5a72), wet = new THREE.Color(0x1c2a28), c = new THREE.Color(), cols: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), x = p.getX(i), z = p.getZ(i);
+    const up = THREE.MathUtils.smoothstep(y, -0.25, 0.75), crack = n(x * 7 + 1, z * 7 + y * 5) > 0.72 ? 0.7 : 1;
+    c.copy(wet).lerp(mid, THREE.MathUtils.smoothstep(y, -0.55, -0.1)).lerp(top, up * 0.8).multiplyScalar(crack);
+    cols.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  return geo;
+}
+
+/** A rope hung between two points, sagging in the middle. */
+function rope(a: THREE.Vector3, b: THREE.Vector3, sag: number, radius = 0.028) {
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    pts.push(new THREE.Vector3().lerpVectors(a, b, t).add(new THREE.Vector3(0, -sag * 4 * t * (1 - t), 0)));
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, radius, 5, false);
+}
+
+/** The deck's wear laid over it: wet dark patches where the spray lands, a few moonlit glints, salt rings. */
+function wetTexture() {
+  const r = dice(91);
+  return canvas(1024, 256, (g) => {
+    for (let i = 0; i < 26; i++) {
+      const x = r(0, 1024), y = r(0, 120) + (r() < 0.5 ? 0 : r(0, 130)), w = r(20, 90), h = r(6, 22);
+      const grad = g.createRadialGradient(x, y, 0, x, y, w);
+      grad.addColorStop(0, `rgba(20,12,16,${r(0.35, 0.55)})`);
+      grad.addColorStop(1, 'rgba(20,12,16,0)');
+      g.fillStyle = grad;
+      g.beginPath(); g.ellipse(x, y, w, h, r(-0.3, 0.3), 0, Math.PI * 2); g.fill();
+      if (r() < 0.45) {                                                       // the moon caught in a puddle
+        g.fillStyle = `rgba(220,235,255,${r(0.18, 0.35)})`;
+        g.beginPath(); g.ellipse(x + r(-w / 3, w / 3), y - h * 0.2, w * 0.25, 1.6, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    const back = g.createLinearGradient(0, 0, 0, 70);                          // the far edge, dark with spray
+    back.addColorStop(0, 'rgba(10,16,24,0.45)');
+    back.addColorStop(1, 'rgba(10,16,24,0)');
+    g.fillStyle = back;
+    g.fillRect(0, 0, 1024, 70);
+  });
+}
+
+/** Lapping foam: broken white strokes along the water's edge, to be scrolled. */
+const foamTex = (() => {
+  const r = dice(37);
+  const t = canvas(512, 64, (g) => {
+    g.lineCap = 'round';
+    for (let i = 0; i < 70; i++) {
+      const x = r(0, 512), y = r(10, 54), len = r(14, 60);
+      for (const ox of [-512, 0, 512]) {
+        g.strokeStyle = `rgba(225,250,248,${r(0.35, 0.85)})`;
+        g.lineWidth = r(1.5, 4);
+        g.beginPath(); g.moveTo(x + ox, y); g.quadraticCurveTo(x + ox + len / 2, y - r(2, 6), x + ox + len, y); g.stroke();
+      }
+    }
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+})();
+
+/** A little rowboat: clinker hull, a thwart across it and an oar laid in. */
+function rowboat() {
+  const g = new THREE.Group();
+  const hullGeo = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1.5, 0.5, 0.62);
+  const hp = hullGeo.getAttribute('position');
+  for (let i = 0; i < hp.count; i++) {                                         // a pointed bow at +x
+    const x = hp.getX(i);
+    if (x > 0) hp.setZ(i, hp.getZ(i) * (1 - (x / 1.5) * 0.55));
+  }
+  hullGeo.computeVertexNormals();
+  const strakes = canvas(64, 64, (c) => {
+    for (let k = 0; k < 4; k++) {
+      c.fillStyle = k % 2 ? '#6a3f2a' : '#5a3424';
+      c.fillRect(0, k * 16, 64, 16);
+      c.fillStyle = '#21110c';
+      c.fillRect(0, k * 16 + 14, 64, 2);
+    }
+  });
+  const hull = new THREE.Mesh(hullGeo, toon(0xffffff, { map: strakes, side: THREE.DoubleSide }));
+  g.add(hull, outline(hull, 0.03));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 5, 32).rotateX(Math.PI / 2).scale(1.5, 1, 0.62), toon(0x8a5a36));
+  g.add(rim);
+  const thwart = inked(new THREE.BoxGeometry(0.12, 0.05, 1.1), toon(0x9a6a40), 0.012);
+  thwart.position.set(-0.2, -0.12, 0);
+  const oar = inked(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 5).rotateZ(Math.PI / 2 - 0.12), toon(0xb48a5a), 0.01);
+  oar.position.set(0, -0.05, 0.18);
+  const blade = inked(new THREE.BoxGeometry(0.42, 0.02, 0.14), toon(0xb48a5a), 0.01);
+  blade.position.set(1.05, 0.08, 0.18);
+  const lamp = glow(0xffc46a, 0.6, 0.6);
+  lamp.position.set(-1.1, 0.25, 0);
+  g.add(thwart, oar, blade, lamp);
+  return g;
+}
+
 /** Neverland Lagoon as a built set. */
 export class Lagoon implements Scenery {
   readonly group = new THREE.Group();
@@ -338,6 +444,8 @@ export class Lagoon implements Scenery {
   private sparkle = new Motes(90, [-30, 30, 0.05, 0.2, -40, -4], 0xbff6ff, 0.12, 12);
   private moonPath: THREE.Mesh;
   private lanterns: THREE.Sprite[] = [];
+  private boat: THREE.Group;
+  private foam: THREE.Mesh;
 
   constructor() {
     const g = this.group, r = dice(19);
@@ -391,6 +499,29 @@ export class Lagoon implements Scenery {
     g.add(post, outline(post, 0.025));
     const caps = scatter(new THREE.CylinderGeometry(0.26, 0.26, 0.1, 8), toon(0x6f472e), posts.length, (i, m) => { m.makeTranslation(posts[i][0], 0.52, posts[i][1]); });
     g.add(caps);
+    // a rope rail sagging from post to post along the back of the jetty
+    const railGeo: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < posts.length - 1; i++) {
+      const [ax, az] = posts[i], [bx, bz] = posts[i + 1];
+      railGeo.push(rope(new THREE.Vector3(ax, 0.5, az), new THREE.Vector3(bx, 0.5, bz), 0.32));
+    }
+    const rail = new THREE.Mesh(mergeGeometries(railGeo)!, toon(0xb89a6a));
+    g.add(rail, outline(rail, 0.012));
+    // the deck's wear: spray, puddles and salt
+    const wear = new THREE.Mesh(new THREE.PlaneGeometry(44, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: wetTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    wear.position.set(0, 0.004, 3.0);
+    g.add(wear);
+    // foam lapping at the jetty's far edge
+    foamTex.repeat.set(18, 1);
+    this.foam = new THREE.Mesh(new THREE.PlaneGeometry(60, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, depthWrite: false }));
+    this.foam.position.set(0, -0.28, -3.35);
+    g.add(this.foam);
+    // a rowboat tied up behind the jetty, its painter run to a post
+    this.boat = rowboat();
+    this.boat.position.set(7.4, 0.02, -5.6);
+    this.boat.rotation.y = 0.35;
+    const painter = new THREE.Mesh(rope(new THREE.Vector3(5.95, 0.3, -5.15), new THREE.Vector3(3.5, 0.45, -2.95), 0.35, 0.022), toon(0xb89a6a));
+    g.add(this.boat, painter);
     for (const x of [-10.5, 10.5]) {                                          // lanterns on tall poles at the far ends
       const pole = inked(new THREE.CylinderGeometry(0.07, 0.09, 2.4, 6), toon(0x3a2a20), 0.015);
       pole.position.set(x, 1.2, -2.95);
@@ -417,16 +548,16 @@ export class Lagoon implements Scenery {
 
     // rocks breaking the water, with a ring of foam round each
     const rocks: [number, number, number][] = [[-6, -7, 1.1], [-12, -11, 1.6], [7.5, -8.5, 0.9], [15, -13, 1.4], [-2.5, -14, 0.8], [22, -9, 1.2], [-20, -8, 1.3]];
-    const rock = scatter(new THREE.DodecahedronGeometry(1, 0), toon(0xffffff), rocks.length, (i, m) => {
+    const rock = scatter(seaRock(29), toon(0xffffff, { vertexColors: true }), rocks.length, (i, m) => {
       const [x, z, s] = rocks[i];
-      m.compose(new THREE.Vector3(x, -0.25, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(r(0, 3), r(0, 3), r(0, 3))), new THREE.Vector3(s * 1.3, s * 0.8, s));
-      return new THREE.Color(ROCK).multiplyScalar(r(0.85, 1.1));
+      m.compose(new THREE.Vector3(x, -0.2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r(0, 6), r(-0.15, 0.15))), new THREE.Vector3(s * 1.3, s * 0.85, s));
+      return new THREE.Color(0xffffff).multiplyScalar(r(0.85, 1.1));
     });
-    const foam = scatter(new THREE.RingGeometry(1, 1.25, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xcff6f2, transparent: true, opacity: 0.6, depthWrite: false }), rocks.length, (i, m) => {
+    const rockFoam = scatter(new THREE.RingGeometry(1, 1.25, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xcff6f2, transparent: true, opacity: 0.6, depthWrite: false }), rocks.length, (i, m) => {
       const [x, z, s] = rocks[i];
       m.compose(new THREE.Vector3(x, -0.24, z), new THREE.Quaternion(), new THREE.Vector3(s * 1.25, 1, s * 0.95));
     });
-    g.add(rock, outline(rock, 0.04), foam);
+    g.add(rock, outline(rock, 0.04), rockFoam);
 
     // Skull Rock, the ship and the islands
     const skull = skullRock();
@@ -484,6 +615,11 @@ export class Lagoon implements Scenery {
       fp.needsUpdate = true;
     }
     this.ship.position.y = -0.3 + Math.sin(t * 0.8) * 0.08;  // bobbing
+    this.boat.position.y = 0.02 + Math.sin(t * 1.3 + 1) * 0.05;               // the rowboat tugging at its line
+    this.boat.rotation.z = Math.sin(t * 1.1) * 0.04;
+    this.boat.rotation.x = Math.sin(t * 0.9 + 2) * 0.03;
+    foamTex.offset.x = Math.sin(t * 0.5) * 0.04;
+    (this.foam.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 1.1) * 0.25;
     for (const [i, l] of this.lanterns.entries()) l.material.opacity = 0.68 + Math.sin(t * 5 + i * 2) * 0.07;
     this.sparkle.tick(t, 0.6);
     // the fairy darts about over the water behind them, leaving a trail of dust
