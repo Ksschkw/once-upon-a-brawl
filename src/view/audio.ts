@@ -166,7 +166,7 @@ const ANNOUNCER_SLUGS = [
   '11_i_felt_that_one', '12_human_anatomy_101', '13_viewer_discretion_is_advised',
   '14_thats_unfortunate', '16_do_something', '17_the_feeding_tube', '18_why_i_love_my_job',
   '19_that_looks_painful', '20_instant_vegetable', '22_fist_and_face',
-  '23_a_raise_for_the_cleanup_crew', '24_stick_and_stones_and_fists', '25_resistant_tissue', '26_weak_sauce',
+  '23_a_raise_for_the_cleanup_crew', '24_stick_and_stones_and_fists', '25_resistant_tissue',
 ];
 
 export const ANNOUNCER_LINES: AudioEntry[] = ANNOUNCER_SLUGS.map((id) => ({
@@ -390,7 +390,7 @@ const ANNOUNCER_POOLS: Record<AnnouncerContext, string[]> = {
     '18_why_i_love_my_job', '24_stick_and_stones_and_fists',
   ],
   low: [
-    '14_thats_unfortunate', '16_do_something', '25_resistant_tissue', '26_weak_sauce',
+    '14_thats_unfortunate', '16_do_something', '25_resistant_tissue',
   ],
 };
 

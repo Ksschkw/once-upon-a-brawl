@@ -365,7 +365,7 @@ function fightFrame() {
     if (ended < 100) say.say(clock <= 0 ? 'TIME!' : 'K.O.!');
     else if (ended < 210) say.say(winner < 0 ? 'DRAW' : perfect ? 'PERFECT!' : solo && winner === 1 ? 'DEFEAT' : `${ROSTER[picks[winner]!].name.toUpperCase()} WINS`, winner < 0 ? '#54397c' : AURA[picks[winner]!]);
     else say.say('');
-    if (ended > 100 && (wins[0] >= TO_WIN || wins[1] >= TO_WIN)) return toResult(wins[0] >= TO_WIN ? 0 : 1);
+    if (ended > 80 && (wins[0] >= TO_WIN || wins[1] >= TO_WIN)) return toResult(wins[0] >= TO_WIN ? 0 : 1);
     if (ended > 290) {
       if (winner >= 0) round++;
       startRound();
@@ -388,7 +388,7 @@ function toResult(winner: number) {
   banter.end();
   arena.finale = { who: winner, t: solo && winner === 1 ? -FINALE_LOSER : 0 };      // a loss opens on the one who lost
   const cheer = () => { if (screen === 'result') playVoice(picks[winner], 'win', 0); };
-  if (solo && winner === 1) setTimeout(cheer, 1400);          // the winner speaks when the camera reaches them
+  if (solo && winner === 1) setTimeout(cheer, 1050);          // the winner speaks when the camera reaches them
   else cheer();
   resultChoice = 0;
 }

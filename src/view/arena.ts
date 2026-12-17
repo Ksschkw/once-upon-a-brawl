@@ -27,13 +27,13 @@ import type { Scenery } from './sets/kit';
 const CALLOUT: Partial<Record<CharId, string[]>> = { goldilocks: ['63214S'] };
 
 /** Frames of the finale: when the face shot starts, and when the walk starts. */
-export const FINALE_FACE = 80, FINALE_WALK = 150;
+export const FINALE_FACE = 45, FINALE_WALK = 90;
 /** A lost match opens before all that on the one who lost, lying there, while DEFEAT is called (frames before 0). */
-export const FINALE_LOSER = 80;
-/** They walk off at full speed for a second and a half, then time runs down under them... */
-export const FINALE_SLOW = FINALE_WALK + 90;
+export const FINALE_LOSER = 60;
+/** They step off at full speed for half a second, then time runs down under them... */
+export const FINALE_SLOW = FINALE_WALK + 35;
 /** ...until the walk away stops dead: time has run out and the last picture holds, as a printed panel. */
-export const FINALE_STILL = FINALE_SLOW + 50;
+export const FINALE_STILL = FINALE_SLOW + 25;
 export const HIPS = 0.95, FACING_ANGLE = THREE.MathUtils.degToRad(72);
 export const hexOf = (colour: string) => new THREE.Color(colour).getHex();
 
@@ -998,7 +998,7 @@ export class Arena {
       return { eye: V(head.x + f * (0.42 - k * 0.12), head.y + 0.02, head.z + 1.05 - k * 0.2), target: V(head.x, head.y - 0.03, head.z), snap: cut ? 1 : 0.08, roll: f * 0.03 };
     }
     // low and wide behind whoever is left on the floor, holding on the back walking off
-    const other = g.f[1 - who], k = Math.min(1, (t - FINALE_WALK) / 400);
+    const other = g.f[1 - who], k = Math.min(1, (t - FINALE_WALK) / 150);
     const from = other.x / 1000 + f * 0.4;
     return { eye: V(from + f * (0.3 + k * 0.5), 0.55 + k * 0.35, 3.6 + k * 0.6), target: V(at.x * 0.85 + from * 0.15, 0.9, at.z * 0.8), snap: cut ? 1 : t >= FINALE_STILL ? 0 : 0.04, roll: 0 };
   }
