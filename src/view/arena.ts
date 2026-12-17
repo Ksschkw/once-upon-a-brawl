@@ -149,6 +149,22 @@ const QUIET = 270, QUIRK_GAP = 420;                // first fidget after 4.5 s s
 
 /** Wins that would leave them sitting or leaning on a chair that is not there get one that stands on its own. */
 const WIN_CLIP: Partial<Record<CharId, string>> = { snowwhite: 'win~victory-idle' };
+/** Wins played as a little routine, one clip after another: [clip, first frame, frames to play]. Snow White is above a
+ *  fist pump: she blows the camera a kiss, smirks, then turns to it and stands like a portrait sitter, chin up. */
+const WIN_ROUTINE: Partial<Record<CharId, [string, number, number][]>> = {
+  snowwhite: [['super~blow-a-kiss', 0, 78], ['win~catwalk-idle-twist-r', 40, 999]],
+};
+/** Where a win routine is, this many frames in: [clip, frame], or null when there is none or its clips are missing. */
+function routine(char: CharId, t: number, clips: Fighter['clips']): [string, number] | null {
+  const steps = WIN_ROUTINE[char];
+  if (!steps || steps.some(([c]) => !clips[c])) return null;
+  for (const [clip, from, length] of steps) {
+    if (t < length) return [clip, from + t];
+    t -= length;
+  }
+  const [clip, from, length] = steps[steps.length - 1];
+  return [clip, from + length];
+}
 
 /** Later rounds open on a quick taunt instead of the full walk-on. */
 const ENCORE: Partial<Record<CharId, string>> = { goldilocks: 'taunt~stomping', snowwhite: 'taunt~angry-point', pan: 'taunt~cocky-head-turn', redhood: 'taunt~insult' };
@@ -179,6 +195,8 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
   if (keyed && !down && p.hp <= 0 && p.state === 'airHit') return ['ko', Math.min(p.frame, ko[0]), 3];
   if (keyed && p.state === 'ko') return ['ko', ko[1] + p.frame, 4];
   if (winner && g.over > 50 && p.y === 0 && p.state !== 'attack') {
+    const step = routine(p.char, g.over - 50, clips);
+    if (step) return [step[0], step[1], 14];
     const won = WIN_CLIP[p.char];
     return [won && clips[won] ? won : 'win', g.over - 50, 12];
   }
@@ -718,7 +736,9 @@ export class Arena {
       const leaving = this.finale?.who === i && this.finale.t >= FINALE_WALK ? this.finale.t - FINALE_WALK : -1;
       const stride = Math.round(2.2 / (ROSTER[p.char].walkF / 1000));       // as far as two metres or so takes at their own walk
       const cheer = CHAMPION[p.char];
-      if (this.finale?.who === i && leaving < 0 && cheer && side.view.clips[cheer]) [clip, frame, blend] = [cheer, Math.max(0, this.finale.t + 10), 12];
+      const sitter = this.finale?.who === i && leaving < 0 ? routine(p.char, Math.max(0, this.finale.t + 10), side.view.clips) : null;
+      if (sitter) [clip, frame, blend] = [sitter[0], sitter[1], 14];
+      else if (this.finale?.who === i && leaving < 0 && cheer && side.view.clips[cheer]) [clip, frame, blend] = [cheer, Math.max(0, this.finale.t + 10), 12];
       if (leaving >= 0) [clip, frame, blend] = leaving < stride && side.view.clips.walkF ? ['walkF', leaving, 14] : ['idle', g.frame, 18];
       const heavyRecoil = p.state === 'attack' && (other.state === 'hit' || other.state === 'airHit') && other.heavy;
       const jitter = g.hitstop > 0 ? (struck ? (g.hitstop % 2 ? 0.055 : -0.055) : heavyRecoil ? (g.hitstop % 2 ? 0.02 : -0.02) : 0) : 0;
