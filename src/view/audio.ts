@@ -309,7 +309,7 @@ export function preloadSfx() {
 // ---------- SFX & Announcer playback ----------
 const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]!;
 
-export function playSfxFile(path: string, gain = 1): boolean {
+export function playSfxFile(path: string, gain = 1, rate = 1): boolean {
   const audioCtx = ensureCtx();
   if (!audioCtx || !sfxBus) return false;
   const buf = buffers.get(path);
@@ -320,6 +320,7 @@ export function playSfxFile(path: string, gain = 1): boolean {
         const g = ctx.createGain();
         g.gain.value = gain;
         src.buffer = b;
+        src.playbackRate.value = rate;
         src.connect(g).connect(sfxBus);
         src.start();
       }
@@ -330,20 +331,45 @@ export function playSfxFile(path: string, gain = 1): boolean {
   const g = audioCtx.createGain();
   g.gain.value = gain;
   src.buffer = buf;
+  src.playbackRate.value = rate;
   src.connect(g).connect(sfxBus);
   src.start();
   return true;
 }
 
+/** A low thump felt under a big blow: a quick sine falling away, so heavies land in the chest, not just the ears. */
+function thump(level: number, from: number) {
+  const audioCtx = ensureCtx();
+  if (!audioCtx || !sfxBus) return;
+  const osc = audioCtx.createOscillator(), g = audioCtx.createGain(), now = audioCtx.currentTime;
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(from, now);
+  osc.frequency.exponentialRampToValueAtTime(38, now + 0.22);
+  g.gain.setValueAtTime(level, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+  osc.connect(g).connect(sfxBus);
+  osc.start(now);
+  osc.stop(now + 0.27);
+}
+
+const lastSfx: Partial<Record<SfxKind, string>> = {};
+
 export function playSfx(kind: SfxKind): boolean {
   preloadSfx();
   const pool = SFX_POOLS[kind];
-  const path = pick(pool);
+  let path = pick(pool);
+  if (path === lastSfx[kind] && pool.length > 1) path = pick(pool.filter((q) => q !== path));    // never the same one twice running
   if (!buffers.has(path)) {
     void loadBuffer(path);
     return false;
   }
-  return playSfxFile(path, kind === 'swing' ? 0.55 : kind === 'block' ? 0.75 : 0.9);
+  lastSfx[kind] = path;
+  // a little spread in pitch so a flurry doesn't sound like one sample on repeat; bigger blows sit a touch lower
+  const low = kind === 'heavy' || kind === 'big' || kind === 'super';
+  const rate = (low ? 0.9 : 0.96) + Math.random() * 0.1;
+  if (kind === 'heavy') thump(0.28, 95);
+  else if (kind === 'big') thump(0.4, 80);
+  return playSfxFile(path, kind === 'swing' ? 0.55 : kind === 'block' ? 0.75 : 0.9, rate);
 }
 
 export type AnnouncerContext = 'ko' | 'counter' | 'sweet' | 'low';
