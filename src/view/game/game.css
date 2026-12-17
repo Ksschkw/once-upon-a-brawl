@@ -100,16 +100,16 @@ kbd.cap.ps-a { color: #8fb6ff; background: #1b1826; } kbd.cap.ps-b { color: #ff6
 kbd.cap.arrow { min-width: 3.3vh; height: 3.3vh; padding: 0; border-radius: .7vh; background: #fff4d0; color: #120a10;
   border: .3vh solid #120a10; box-shadow: .3vh .3vh 0 #120a10; vertical-align: middle; }
 kbd.cap.arrow svg { width: 2.4vh; height: 2.4vh; fill: currentColor; stroke: #120a10; stroke-width: 1.2; stroke-linejoin: round; }
-.pad-map .spot kbd.cap.arrow { min-width: 30px; height: 30px; }
-.pad-map .spot kbd.cap.arrow svg { width: 22px; height: 22px; }
+.pad-map .spot kbd.cap.arrow { min-width: 44px; height: 44px; }
+.pad-map .spot kbd.cap.arrow svg { width: 32px; height: 32px; }
 .pad-map { background: #17101a; border-radius: 1.6vh; padding: 1.4vh 1vw 1vh; box-shadow: .5vh .5vh 0 #000a; }
 .pad-map svg { display: block; width: 100%; height: auto; }
-.pad-map .leads path { fill: none; stroke: #f4ead2; stroke-width: 1.6; stroke-opacity: .75; }
-.pad-map .spot { display: flex; align-items: center; gap: 8px; height: 34px; font: 700 17px/1 var(--f-dev, system-ui, sans-serif); color: #fffaf0; white-space: nowrap; }
+.pad-map .leads path { fill: none; stroke: #f4ead2; stroke-width: 2.2; stroke-opacity: .8; stroke-linejoin: round; }
+.pad-map .spot { display: flex; align-items: center; gap: 12px; height: 50px; font: 700 30px/1 var(--f-dev, system-ui, sans-serif); color: #fffaf0; white-space: nowrap; }
 .pad-map .spot.l { justify-content: flex-end; }
-.pad-map .spot kbd.cap { min-width: 26px; height: 26px; font-size: 15px; border-width: 2px; padding: 0 4px; }
-.pad-map .spot kbd.cap.xbox-plain, .pad-map .spot kbd.cap.ps-plain { font-size: 11px; min-width: 34px; }
-.pad-map p { margin: .6vh 0 0; text-align: center; color: #f4ead2; font: 1.9vh var(--f-dev, system-ui, sans-serif); }
+.pad-map .spot kbd.cap { min-width: 42px; height: 42px; font-size: 24px; border-width: 3px; padding: 0 6px; }
+.pad-map .spot kbd.cap.xbox-plain, .pad-map .spot kbd.cap.ps-plain { font-size: 18px; min-width: 56px; }
+.pad-map p { margin: .8vh 0 0; text-align: center; color: #f4ead2; font: 2.4vh var(--f-dev, system-ui, sans-serif); }
 /* ---------- the lesson book: a lesson card over the practice grid, the move list down the side ---------- */
 .lesson-card { position: fixed; left: 50%; top: 15vh; z-index: 12; transform: translateX(-50%) rotate(-.6deg); width: min(46vw, 80vh); padding: 1.4vh 2vw 1.8vh;
   text-align: center; background: var(--paper) var(--worn); color: var(--ink); box-shadow: 1vh 1vh 0 #000b; font: 2.4vh/1.4 var(--f-dev, system-ui, sans-serif); }
