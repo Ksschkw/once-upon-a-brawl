@@ -1,11 +1,12 @@
 // Move viewer: every move of every fighter from a button, performed in a real fight, with its numbers.
 import './dev.css';
 import { moveOf } from '../../sim/game';
-import { COMMANDS, CharId, ROSTER, commandOf } from '../../sim/moves';
+import { CharId, ROSTER, commandOf } from '../../sim/moves';
 import { Arena, createRenderer, faceCards, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Hud } from '../hud';
 import { STAGES, StageId } from '../stages';
+import { command } from '../pads';
 import { MOVE_ORDER, Stunt } from './stunt';
 
 const params = new URLSearchParams(location.search);
@@ -36,7 +37,9 @@ home.textContent = '← desk';
 home.href = page('dev/');
 home.style.left = '280px';
 document.body.append(panel, card, home);
-document.head.insertAdjacentHTML('beforeend', '<style>.hud .plot.p1{left:290px}</style>');
+document.head.insertAdjacentHTML('beforeend', `<style>.hud .plot.p1{left:290px}
+  .inputs{margin:4px 0}.inputs .way{display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin:2px 0}
+  .inputs .way>small{width:74px;opacity:.7}.inputs i{font-style:normal;opacity:.6;margin:0 1px}.inputs .cap{font-size:12px}</style>`);
 
 function row(title: string) {
   const h = document.createElement('h2');
@@ -75,8 +78,9 @@ function list() {
   }
   const moves = ROSTER[who].moves;
   const groups: [string, (id: string) => boolean][] = [
+    ['Combos and named moves', (id) => CHAIN_IDS.includes(id)],
     ['Normals', (id) => /^([25][LH]|j.|runH|throw)$/.test(id)],
-    ['Specials', (id) => !/^([25][LH]|j.|runH|throw)$/.test(id) && !/^(super|ultra)$/.test(id)],
+    ['Specials', (id) => !/^([25][LH]|j.|runH|throw)$/.test(id) && !/^(super|ultra)$/.test(id) && !CHAIN_IDS.includes(id)],
     ['Supers', (id) => /^(super|ultra)$/.test(id)],
   ];
   for (const [title, test] of groups) {
@@ -97,13 +101,24 @@ function list() {
   panel.scrollTop = scroll;
 }
 
+/** Combos, named moves and the short ultimates: shown first, with their own inputs for each fighter. */
+const CHAIN_IDS = ['combo', 'LLLH', '22L', 'ex'];
+const BASIC: Record<string, string> = { '5L': 'J', '2L': 'down + J', '5H': 'K', '2H': 'down + K', jL: 'in the air: J', jH: 'in the air: K', throw: 'U, or J + K together or one quickly after the other', runH: 'while running: K', jD: 'in the air: down + K' };
+/** The command in the labels of all three: the keys, a PlayStation pad and an Xbox pad. */
+function inputs(text: string) {
+  const short = text.replace(/ together or quickly one after the other/, '').replace(/, each as the last one hits/, ' <small>on hit</small>')
+    .replace(/\s*\((\d) bars?\)/, ' <small>$1 bars</small>');
+  const line = (label: string, on: 'keys' | 'ps' | 'xbox') => `<div class="way"><small>${label}</small> ${command(short, on).replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>')}</div>`;
+  return line('Keys', 'keys') + line('PlayStation', 'ps') + line('Xbox', 'xbox');
+}
+
 function describe() {
   const m = ROSTER[who].moves[move];
   const total = m.startup + m.active + m.recovery;
   const bar = [[m.startup, '#35c46a'], [m.active, '#ff4545'], [m.recovery, '#3d7bff']].map(([n, c]) => `<i style="flex:${n};background:${c}"></i>`).join('');
   const tags = [m.level !== 'mid' && m.level, m.throwMove && 'unblockable', m.armor && 'armoured', m.counter && 'counter', m.invuln && `invulnerable ${m.invuln[0]}–${m.invuln[1]}`, m.launch && 'launches', m.assist && 'calls a helper', m.isSuper && '2 bars'].filter(Boolean);
   card.innerHTML = `<b style="font:400 24px var(--f-book);color:var(--blood)">${m.name}</b><br>
-    <span>${COMMANDS[move] || ['jS', 'j236S'].includes(move) ? commandOf(who, move) : { '5L': 'J', '2L': 'down + J', '5H': 'K', '2H': 'down + K', jL: 'in the air: J', jH: 'in the air: K', throw: 'U, or J + K together or one quickly after the other' }[move] ?? move}</span>
+    <div class="inputs">${inputs(BASIC[move] ?? commandOf(who, move))}</div>
     <div style="display:flex;height:12px;margin:6px 0;border:2px solid var(--ink)">${bar}</div>
     startup <b>${m.startup}</b> · active <b>${m.active}</b> · recovery <b>${m.recovery}</b> (${total} frames)<br>
     damage <b>${m.damage}</b>${m.chip ? ` · chip ${m.chip}` : ''}${tags.length ? `<br><i>${tags.join(' · ')}</i>` : ''}

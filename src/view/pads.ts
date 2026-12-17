@@ -48,9 +48,9 @@ const btnClass = (t: string) => ({ X: 'x', Y: 'y', B: 'b', A: 'a', '□': 'x', '
 
 /** A move's command, written as the keyboard letters it is stored in (L special, K heavy, down), in the labels
  *  of the device in use. */
-export function command(text: string) {
+export function command(text: string, on: Device = device) {
   return text.replace(/forward/g, arrow('→')).replace(/back/g, arrow('←'))
-    .replace(/down/g, glyph('crouch')).replace(/\bL\b/g, glyph('special')).replace(/\bK\b/g, glyph('heavy')).replace(/\bJ\b/g, glyph('light'));
+    .replace(/down/g, glyph('crouch', on)).replace(/\bL\b/g, glyph('special', on)).replace(/\bK\b/g, glyph('heavy', on)).replace(/\bJ\b/g, glyph('light', on));
 }
 
 // ---------- pads in the menus ----------
