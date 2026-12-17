@@ -300,6 +300,11 @@ function texels(mesh: THREE.SkinnedMesh): ImageData | null {
 /** Fighters whose cloth tears at the hip when a leg comes up: the weights there are smoothed so the change from
  *  hips to thigh spreads over a band of the mesh, not one row of triangles. */
 const RELAX_HIPS = new Set(['goldilocks']);
+/** How far out from the line of the thigh (in thigh lengths) its surface reaches, the back of the thigh included, short of the skirt. */
+const LEG_REACH = 0.46;
+/** From how far down the thigh, and how many rows of mesh out from it, the skirt-hung strip behind the thigh is handed to the thigh. */
+const LEG_STRIP: [number, number] = [0.08, 4];
+/** How far down the thigh (hip joint 0, knee 1) the inner thighs part, below the crotch. */
 
 /**
  * Smooths the skin weights around the hips and the tops of the thighs, once per geometry: each vertex there takes
@@ -403,6 +408,51 @@ function relaxHips(mesh: THREE.SkinnedMesh, rounds = 6) {
     if (!free[r] || !free[i]) continue;
     const ws = [w[r * 3], w[r * 3 + 1], w[r * 3 + 2]], ids = [hips, legs[0], legs[1]];
     for (let k = 0; k < 4; k++) { si.setComponent(i, k, k < 3 ? ids[k] : 0); sw.setComponent(i, k, k < 3 ? ws[k] : 0); }
+  }
+  // the back of each thigh is stitched to a strip of mesh hung wholly on the skirt's swinging joints, so a leg
+  // raised high dragged the thigh's skin back to the skirt as a long pale sheet: the strip, found by stepping a
+  // few rows out from the thigh (never up to the joint, where the skirt is sewn on), goes with the thigh instead
+  {
+    const where = (i: number) => {
+      const p = new THREE.Vector3(bind[i * 3], bind[i * 3 + 1], bind[i * 3 + 2]);
+      const nearer = p.distanceTo(legAt[0]) < p.distanceTo(legAt[1]) ? 0 : 1;
+      const axis = new THREE.Line3(legAt[nearer], knees[nearer]), along = axis.closestPointToPointParameter(p, false);
+      return { nearer, along, off: axis.at(along, new THREE.Vector3()).distanceTo(p) / legLen };
+    };
+    const skirtOf = (i: number) => { let x = 0; for (let c = 0; c < 4; c++) if (bones[si.getComponent(i, c)]?.name.startsWith('Skirt')) x += sw.getComponent(i, c); return x; };
+    const legW = (i: number, side2: number) => { let x = 0; for (let c = 0; c < 4; c++) if (si.getComponent(i, c) === legs[side2]) x += sw.getComponent(i, c); return x; };
+    const ring = new Int8Array(n).fill(-1), sideOf = new Int8Array(n);
+    let edge: number[] = [];
+    for (const i of near.keys()) {
+      const w2 = where(i);
+      if (w2.along > LEG_STRIP[0] && w2.off < LEG_REACH && legW(i, w2.nearer) > 0.5) { ring[i] = 0; sideOf[i] = w2.nearer; edge.push(i); }
+    }
+    for (let r = 1; r <= LEG_STRIP[1]; r++) {
+      const next: number[] = [];
+      for (const i of edge) for (const j of near.get(i) ?? []) {
+        if (ring[j] >= 0) continue;
+        const w2 = where(j);
+        if (w2.along < LEG_STRIP[0] || w2.off > LEG_REACH || skirtOf(j) < 0.001) continue;
+        ring[j] = r; sideOf[j] = sideOf[i]; next.push(j);
+      }
+      edge = next;
+    }
+    let moved = 0;
+    for (let i = 0; i < n; i++) {
+      const r = root[i];
+      if (ring[r] < 1) continue;
+      const skirt = skirtOf(i), leg = legs[sideOf[r]], take = 1 - ring[r] / (LEG_STRIP[1] + 1);   // less the further out, so the pull spreads over the rows
+      if (skirt < 0.001) continue;
+      const ws = new Map<number, number>();
+      for (let c = 0; c < 4; c++) {
+        const b2 = si.getComponent(i, c), x2 = sw.getComponent(i, c);
+        if (x2 > 1e-4) ws.set(b2, (ws.get(b2) ?? 0) + x2 * (bones[b2]?.name.startsWith('Skirt') ? 1 - take : 1));
+      }
+      ws.set(leg, (ws.get(leg) ?? 0) + skirt * take);
+      const best = [...ws].sort((m, o) => o[1] - m[1]).slice(0, 4), total = best.reduce((t2, [, x2]) => t2 + x2, 0) || 1;
+      for (let c = 0; c < 4; c++) { si.setComponent(i, c, best[c]?.[0] ?? 0); sw.setComponent(i, c, (best[c]?.[1] ?? 0) / total); }
+      moved++;
+    }
   }
   si.needsUpdate = sw.needsUpdate = true;
 }
