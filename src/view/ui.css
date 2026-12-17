@@ -104,6 +104,7 @@ kbd { font: 14px var(--f-button); background: var(--paper); color: var(--ink); b
 /* ---------- loading ---------- */
 .loading { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--night); font: 44px var(--f-once, var(--f-book)); letter-spacing: .02em; color: var(--paper); transition: opacity .4s; }
 .loading.done { opacity: 0; pointer-events: none; }
+html:not(.lettered) .loading { color: transparent; animation: none; }
 /* the words breathe while the pages are painted, so a slow load never looks stuck */
 .loading { animation: turning 1.6s ease-in-out infinite alternate; }
 @keyframes turning { from { color: var(--paper); } to { color: color-mix(in srgb, var(--paper) 55%, transparent); } }

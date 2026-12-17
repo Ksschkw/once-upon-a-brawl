@@ -113,8 +113,13 @@ const mineReady = () => Promise.all(MINE.map(async (name) => {
   }
 }));
 
-/** Ask for everything the screens and scenes draw with; resolves once it has arrived. */
-export async function artReady() {
+/** Only what the opening book is drawn with: the author's own pictures and the book's two ornaments. */
+export const bookReady = () => Promise.all([mineReady(), ...['cut/initial', 'cut/fleuron'].map((n) => art(n).decode().catch(() => {}))]);
+
+let asked: Promise<void> | null = null;
+/** Ask for everything the screens and scenes draw with; resolves once it has arrived. Asked once, however often called. */
+export const artReady = () => (asked ??= everything());
+async function everything() {
   const mineDone = mineReady(), all: Promise<void>[] = [];
   // painted one at a time with a breath between, so the loading screen keeps moving
   for (const ask of [...SKIES.map((k) => () => sky(k)), ...CUTS.map((k) => () => cut(k)), () => art('cut/scythe'), () => art('cut/spoon_skin'), ...EXTRAS.map((n) => () => art(n))]) {

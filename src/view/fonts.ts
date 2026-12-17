@@ -117,6 +117,15 @@ sheet.textContent = FACES.flatMap((f) => [rule(f, f.file, 'normal'), ...(f.itali
 document.head.append(sheet);
 dress();
 
+// Loading words are lettered in the cover's own face, never a stand-in: they stay invisible (CSS: html:not(.lettered))
+// until that face is in, with a short limit so a font that never arrives cannot hide them for good.
+{
+  const lettered = () => document.documentElement.classList.add('lettered');
+  const ids = [...new Set((['once', 'book'] as Role[]).map((role) => picked(role).id))];
+  void Promise.all(ids.map((id) => document.fonts.load(`44px '${family(id)}'`, 'Turning the page…').catch(() => []))).then(lettered);
+  setTimeout(lettered, 4000);
+}
+
 export function setFace(role: Role, id: string | null) {
   if (id) picks[role] = id;
   else delete picks[role];

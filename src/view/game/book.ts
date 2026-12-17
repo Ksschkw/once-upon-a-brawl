@@ -910,16 +910,11 @@ export class Book {
   private dust: THREE.Points;
   choice = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, roster: Roster) {
-    const panel: Panel = (id, width, height, shot) =>
-      roster.assets[id] ? illustrate(renderer, roster.assets[id], { width, height, crop: 'knees', style: 'poster', colour: AURA[id], high: 0.1, face: { angry: 1 }, ...shot }) : null;
-    const pages = leaves(panel);
+  constructor(private renderer: THREE.WebGLRenderer, roster: Pick<Roster, 'assets'> = { assets: {} as Roster['assets'] }) {
     this.cover = painted(coverArt);
-    this.lefts = pages.lefts.map(painted);
-    this.rights = pages.rights.map(painted);
     this.menuMap = texture(this.menu);
     this.drawMenu();
-    this.rights.push(this.menuMap);
+    this.paintLeaves(roster);
 
     const sheet = (leafed: boolean) => {
       const geometry = new THREE.PlaneGeometry(W, H, leafed ? 64 : 1, 1).translate(W / 2, 0, 0);
@@ -956,6 +951,23 @@ export class Book {
     geometry.setAttribute('position', new THREE.BufferAttribute(motes, 3));
     this.dust = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.012, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.scene.add(this.dust);
+    this.settle();
+  }
+
+  /** The story leaves, drawn with whichever fighters have arrived: the book opens at once, and the pictures are
+   *  inked in again when the rest of the cast has loaded. */
+  private paintLeaves(roster: Pick<Roster, 'assets'>) {
+    const panel: Panel = (id, width, height, shot) =>
+      roster.assets[id] ? illustrate(this.renderer, roster.assets[id], { width, height, crop: 'knees', style: 'poster', colour: AURA[id], high: 0.1, face: { angry: 1 }, ...shot }) : null;
+    const pages = leaves(panel);
+    const old = [...this.lefts, ...this.rights.filter((t) => t !== this.menuMap)];
+    this.lefts = pages.lefts.map(painted);
+    this.rights = [...pages.rights.map(painted), this.menuMap];
+    old.forEach((t) => t.dispose());
+  }
+  /** Draws the pictures in once the fighters have loaded. */
+  fill(roster: Roster) {
+    this.paintLeaves(roster);
     this.settle();
   }
 

@@ -2,12 +2,14 @@
 import './game.css';
 import { MAX_HP } from '../../sim/game';
 import { CharId, ROSTER, SPECIAL_LIST, commandOf } from '../../sim/moves';
-import { Arena, CARD, createRenderer, faceCards, FINALE_FACE, FINALE_LOSER, FINALE_STILL, INTRO, loadRoster } from '../arena';
+import { Arena, CARD, createRenderer, faceCards, Roster, FINALE_FACE, FINALE_LOSER, FINALE_STILL, INTRO, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Cpu } from '../cpu';
 import { onFightStart, playOpeningMusic, playVoice, resetMatchVoices } from '../audio';
 import { sound } from '../effects';
 import { fonts } from '../overlay';
+import { bookReady } from '../paint';
+import { loadFaces } from '../fonts';
 import { AURA, Hud } from '../hud';
 import { illustrate, Portrait } from '../illustrate';
 import { url, wall, weather } from '../graffiti';
@@ -35,24 +37,54 @@ const PARTING: Record<CharId, string> = {
   star: '“…did I win? Wake me if it matters.”',
 };
 
+// The loading words wait, hidden, for their own lettering (never a plain face: see fonts.ts), then the book opens as
+// soon as the lettering and the painted art are in. The fighters (the heavy part) keep loading behind it: the pages are inked in
+// when they arrive, and choosing a chapter waits for them only if they are still on their way.
 document.body.innerHTML = '<div class="loading" id="loading">Turning the page…</div>';
-const roster = await loadRoster();
-await fonts();
+const rosterLoad = loadRoster();                    // the fighters, and all the art the fights are painted with
+await Promise.all([loadFaces(), bookReady()]);
 weather();
 const renderer = createRenderer();
-const arena = new Arena(renderer, roster);
 const hud = new Hud();
-const faces = faceCards(renderer, roster);
-const book = new Book(renderer, roster);
+const book = new Book(renderer);
 const cpu = new Cpu();
-const showcase = new Showcase(roster);              // the fighters alive on select and versus
+let roster!: Roster;
+let arena!: Arena;
+let faces!: ReturnType<typeof faceCards>;
+let showcase!: Showcase;                            // the fighters alive on select and versus
 hud.show(false);
+const picks: CharId[] = ['goldilocks', 'snowwhite'];
+const breath = () => new Promise((done) => setTimeout(done, 30));
+// set up a piece at a time, with a breath between, so the open book keeps moving while the cast is put together
+const cast = rosterLoad.then(async (r) => {
+  await fonts();
+  await breath();
+  arena = new Arena(renderer, r);
+  await breath();
+  faces = faceCards(renderer, r);
+  await breath();
+  showcase = new Showcase(r);
+  await breath();
+  book.fill(r);
+  picks[0] = r.ids[0] ?? picks[0];
+  picks[1] = r.ids[1] ?? picks[0];
+  roster = r;
+  return r;
+});
+/** Runs `then` once the fighters are in, with the loading words up meanwhile if they are not. */
+function withCast(then: () => void) {
+  if (roster) return then();
+  const wait = document.createElement('div');
+  wait.className = 'loading';
+  wait.textContent = 'Gathering the cast…';
+  document.body.append(wait);
+  void cast.then(() => { wait.remove(); then(); });
+}
 
 type Screen = 'book' | 'select' | 'versus' | 'fight' | 'result';
 let screen: Screen = 'book';
 let solo = true;                                    // one player against the book
 let lessons = false;                                // the lesson book: the practice grid, a lesson at a time
-const picks: CharId[] = [roster.ids[0], roster.ids[1] ?? roster.ids[0]];
 let stage: StageId = 'cottage';
 let layer: HTMLElement | null = null;
 let paused: HTMLElement | null = null;
@@ -97,8 +129,8 @@ function toBook(menu = true) {
   close();
   unpause();
   hud.show(false);
-  arena.overlay.say('');
-  arena.overlay.cinema(false);
+  arena?.overlay.say('');
+  arena?.overlay.cinema(false);
   if (menu) book.skip();
   book.resize();
   playOpeningMusic();
@@ -108,11 +140,11 @@ function chapter(i: number) {
   const id = CHOICES[i].id;
   sound('block');
   if (id === 'desk') location.href = page('dev/');
-  else {
+  else withCast(() => {
     lessons = id === 'lessons';
     solo = id === 'cpu' || lessons;
     toSelect();
-  }
+  });
 }
 
 // ---------- choosing ----------
@@ -277,7 +309,7 @@ function drawMovesPanel() {
   document.body.append(movesPanel);
 }
 function leaveLessons() {
-  arena.clearLook();                                   // the held last panel of a finished match, and its grey, go with it
+  arena?.clearLook();                                   // the held last panel of a finished match, and its grey, go with it
   tutorial?.close();
   movesPanel?.remove();
   movesPanel = null;
@@ -550,13 +582,14 @@ window.addEventListener('resize', () => book.resize());
 // ---------- the loop ----------
 // ?skip opens on the select screen; ?show=select|versus|fight opens straight on that screen (the UI lab's live view)
 const showing = new URLSearchParams(location.search).get('show');
-if (showing === 'versus' || showing === 'fight') {
+if (showing === 'versus' || showing === 'fight') withCast(() => {
   solo = true;
   picks[0] = 'goldilocks';
   picks[1] = 'redhood';
   if (showing === 'versus') toVersus();
   else { stage = 'wood'; startMatch(); }
-} else if (showing === 'select' || new URLSearchParams(location.search).has('skip')) { solo = true; toSelect(); }
+});
+else if (showing === 'select' || new URLSearchParams(location.search).has('skip')) withCast(() => { solo = true; toSelect(); });
 else playOpeningMusic();
 document.getElementById('loading')!.remove();
 
@@ -585,7 +618,10 @@ renderer.setAnimationLoop((now) => {
 
 // for screenshots and tests
 (window as unknown as Record<string, unknown>).brawl = {
-  book, chapter, toSelect, toResult, arena,
+  book, chapter, toSelect, toResult,
+  get arena() { return arena; },
+  /** Resolves once the fighters have loaded. */
+  cast,
   fight(a: CharId, b: CharId, frames = 0, where?: StageId) {
     picks[0] = a;
     picks[1] = b;
