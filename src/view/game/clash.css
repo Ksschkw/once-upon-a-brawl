@@ -99,7 +99,8 @@
 @keyframes vs-throb { to { transform: translate(-50%, -50%) rotate(-12deg) scale(1.04); } }
 
 /* ---------- banter: a speech balloon over each fighter while the camera opens on them ---------- */
-.speech { position: fixed; z-index: 30; left: 0; top: 0; width: max-content; max-width: 12vw; pointer-events: none;
+/* the width follows the lettering's size, so a tall narrow screen still gets whole words on a line */
+.speech { position: fixed; z-index: 30; left: 0; top: 0; width: max-content; max-width: min(40vw, max(12vw, 21vh)); pointer-events: none;
   animation: balloon .34s cubic-bezier(.18, 1.55, .4, 1) both; }
 /* the balloon and its tail are drawn behind the words, one shape with one even inked outline */
 .speech svg { position: absolute; overflow: visible; z-index: -1; filter: drop-shadow(.7vh .7vh 0 var(--aura, #e8323c)); }
@@ -107,7 +108,7 @@
 .speech svg .paper { fill: #fffdf6; }
 .speech svg .shine { fill: none; stroke: #fff; stroke-opacity: .55; stroke-width: .5vh; stroke-dasharray: 2vh 40vh; }
 .speech .words { position: relative; font: 2.5vh/1.15 var(--f-speech, 'oub-comic', var(--f-body)); color: #120a10; text-align: center;
-  text-transform: uppercase; letter-spacing: .02em; font-weight: normal; text-wrap: balance; overflow-wrap: anywhere; }
+  text-transform: uppercase; letter-spacing: .02em; font-weight: normal; text-wrap: balance; overflow-wrap: break-word; hyphens: manual; }
 .speech .rest { visibility: hidden; }
 .speech.gone { animation: balloon-out .22s ease-in both; }
 @keyframes balloon { from { scale: .15; opacity: 0; } 60% { opacity: 1; } }

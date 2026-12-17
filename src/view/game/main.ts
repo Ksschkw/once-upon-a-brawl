@@ -422,9 +422,15 @@ const PAUSE: [string, () => void][] = [['Keep reading', () => unpause()], ['Choo
 /** The first fighter's specials, super and ultra, each with its command in the labels of the device in use. */
 function moveList() {
   const moves = ROSTER[picks[0]].moves;
-  const caps = (text: string) => command(text.replace(/\s*\((\d) bars\)/, ' <small>$1 bars</small>')).replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>');
+  // the list is a reminder, so the long words go: "together or quickly one after the other" is just the +, and a
+  // string's "each as the last one hits" a small note, so every command stays on its line beside its name
+  const caps = (text: string) => command(text
+    .replace(/ together or quickly one after the other/, '')
+    .replace(/, each as the last one hits/, ' <small>on hit</small>')
+    .replace(/\s*\((\d) bars\)/, ' <small>$1 bars</small>')).replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>');
   return `<ol>${SPECIAL_LIST.filter((id) => moves[id])
-    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(commandOf(picks[0], id))}</span></li>`).join('')}</ol>`;
+    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(commandOf(picks[0], id))}</span></li>`).join('')}</ol>
+    <p class="plus"><i>+</i> together, or one straight after the other</p>`;
 }
 function pause(choice = 0) {
   pauseChoice = choice;

@@ -497,7 +497,7 @@ function menuPage(g: G, at: number, on: Device = 'keys') {
       const sheet = canvas(PW, PH);
       g = sheet.getContext('2d')!;
       g.save();
-      g.lineCap = 'round';
+      g.lineCap = 'butt';                             // square ends, bitten ragged below, so it stays inside the vines
       g.lineJoin = 'round';
       // Layered wide bristle strokes for a soft, organic painted body
       const bands: [number, number, string, number][] = [
@@ -511,13 +511,13 @@ function menuPage(g: G, at: number, on: Device = 'keys') {
         g.strokeStyle = colour;
         g.lineWidth = width;
         g.beginPath();
-        g.moveTo(132 + r(-14, 18), cy + r(-8, 8));
-        g.quadraticCurveTo(PW * 0.5, cy + r(-14, 14), PW - 128 + r(-18, 14), cy + r(-8, 8));
+        g.moveTo(140 + r(0, 22), cy + r(-8, 8));
+        g.quadraticCurveTo(PW * 0.5, cy + r(-14, 14), PW - 140 - r(0, 22), cy + r(-8, 8));
         g.stroke();
       }
       // Fine dry-brush bristle streaks at the top, bottom, and tapered ends
       for (let b = 0; b < 22; b++) {
-        const bx0 = 96 + r(0, 65), bx1 = PW - 96 - r(0, 65);
+        const bx0 = 132 + r(0, 60), bx1 = PW - 132 - r(0, 60);
         const by = y + r(-66, 80);
         g.globalAlpha = r(0.28, 0.72);
         g.strokeStyle = b % 3 === 0 ? '#8c111b' : '#c11f2b';
@@ -541,7 +541,7 @@ function menuPage(g: G, at: number, on: Device = 'keys') {
         g.stroke();
       }
       for (let k = 0; k < 220; k++) {                 // flecks at the torn ends, bunched toward the very edge
-        const e = r(0, 1) ** 2 * 200, fx = r(0, 1) < 0.5 ? 90 + e : PW - 90 - e, fy = y + r(-70, 86);
+        const e = r(0, 1) ** 2 * 200, fx = r(0, 1) < 0.5 ? 130 + e : PW - 130 - e, fy = y + r(-70, 86);
         g.globalAlpha = r(0.5, 1);
         g.beginPath();
         g.ellipse(fx, fy, r(1, 7), r(0.8, 3), r(-0.3, 0.3), 0, Math.PI * 2);
@@ -554,11 +554,11 @@ function menuPage(g: G, at: number, on: Device = 'keys') {
         g.fill();
       }
       for (const end of [-1, 1]) {                    // ragged ends, bitten in by the bristles
-        for (let k = 0; k < 9; k++) {
-          const ey = y + r(-62, 82), ex = end < 0 ? r(80, 150) : r(PW - 150, PW - 80);
-          g.globalAlpha = 1;
+        for (let k = 0; k < 18; k++) {
+          const ey = y + r(-66, 86), ex = end < 0 ? r(112, 190) : r(PW - 190, PW - 112);
+          g.globalAlpha = k < 12 ? 1 : 0.6;
           g.beginPath();
-          g.ellipse(ex + end * 30, ey, r(30, 70), r(4, 12), r(-0.15, 0.15), 0, Math.PI * 2);
+          g.ellipse(ex + end * 24, ey, r(22, 60), r(3, 10), r(-0.2, 0.2), 0, Math.PI * 2);
           g.fill();
         }
       }
@@ -571,14 +571,14 @@ function menuPage(g: G, at: number, on: Device = 'keys') {
     g.lineJoin = 'round';
     const chosen = i === at;
     // the chosen chapter: bright paper-white letters with a thick ink edge, a size up, so they read on the red
-    fit(g, c.label, chosen ? 96 : 88, PW - 330);
-    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 14; g.strokeText(c.label, PW / 2 + 20, y + 4); }
+    fit(g, c.label, chosen ? 96 : 88, PW - 420);
+    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 14; g.strokeText(c.label, PW / 2 + 44, y + 4); }
     g.fillStyle = chosen ? '#fffaf0' : INK;
-    g.fillText(c.label, PW / 2 + 20, y + 4);
-    fit(g, c.sub, 54, PW - 330);
-    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 9; g.strokeText(c.sub, PW / 2 + 20, y + 62); }
+    g.fillText(c.label, PW / 2 + 44, y + 4);
+    fit(g, c.sub, 54, PW - 420);
+    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 9; g.strokeText(c.sub, PW / 2 + 44, y + 62); }
     g.fillStyle = chosen ? '#ffe9b8' : '#6d4a32';
-    g.fillText(c.sub, PW / 2 + 20, y + 62);
+    g.fillText(c.sub, PW / 2 + 44, y + 62);
     g.font = `${chosen ? 66 : 58}px ${face('numeral')}`;
     if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 10; g.strokeText(c.numeral, 178, y); }
     g.fillStyle = chosen ? '#ffe9b8' : '#8d2a22';
