@@ -149,6 +149,16 @@ const ENCORE: Partial<Record<CharId, string>> = { goldilocks: 'taunt~stomping', 
 /** How they celebrate the whole match, before they walk off. */
 const CHAMPION: Partial<Record<CharId, string>> = { goldilocks: 'win~cheering', snowwhite: 'win~victory-idle', pan: 'win~rallying', redhood: 'win~cheering' };
 
+/** How fast each walk and run plays against its own clip, so the planted foot keeps pace with the ground going by
+ *  instead of skating: the fighter's speed over the speed the clip's standing foot slides back, measured from the
+ *  clips. Peter Pan barely touches down, so his play as they are. */
+const STRIDE: Partial<Record<CharId, { walkF: number; walkB: number; run: number }>> = {
+  goldilocks: { walkF: 1.27, walkB: 0.86, run: 0.77 },
+  snowwhite: { walkF: 0.9, walkB: 0.9, run: 1 },
+  redhood: { walkF: 0.91, walkB: 0.92, run: 0.85 },
+  star: { walkF: 0.88, walkB: 0.88, run: 0.85 },
+};
+
 /** Which clip, at which frame, eased in over how many frames. */
 export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fighter['clips'], intro = 0, encore = false): [string, number, number] {
   const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
@@ -173,7 +183,7 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
     case 'air': return p.vy < -35 && clips.fall ? ['fall', p.frame, 5] : ['jump', p.frame, 3];
     case 'land': return ['land', p.frame * 2.5, 3];
     case 'idle': return ['idle', g.frame, 6];
-    case 'walkF': case 'walkB': case 'run': return [p.state, p.frame, 5];
+    case 'walkF': case 'walkB': case 'run': return [p.state, p.frame * (STRIDE[p.char]?.[p.state] ?? 1), 5];
     case 'crouch': return ['crouch', p.frame, 4];
     // the fall is read off how fast the body rises or drops, so every launch height plays the whole performance
     case 'airHit': return keyed ? ['airHit', p.frame <= 6 ? p.frame : THREE.MathUtils.clamp(28 - p.vy * 0.12, 8, 50), 2] : ['hitHeavy', 10 + Math.min(p.frame * 0.3, 8), 3];
