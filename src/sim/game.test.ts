@@ -1,8 +1,8 @@
 import { summon } from './assists';
 import { describe, expect, it } from 'vitest';
 import { createGame, Game, MAX_HP, save, step } from './game';
-import { ROSTER } from './moves';
-import { CHARGE, DOWN, H, HOLD, L, LEFT, RIGHT, S, specialFor, UP } from './input';
+import { CHAINS, ROSTER } from './moves';
+import { CHARGE, DOWN, H, HOLD, L, LEFT, RIGHT, S, pressesFor, specialFor, UP } from './input';
 
 const run = (g: Game, frames: number, a = 0, b = 0) => {
   for (let i = 0; i < frames; i++) step(g, [a, b]);
@@ -335,22 +335,41 @@ describe('cinematic supers', () => {
   });
 });
 
-describe('combo finishers', () => {
-  const chars = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star'] as const;
-  /** Press a button, then wait until the move it started has hit (or give up). */
-  const chain = (g: Game, button: number, id: string) => {
-    step(g, [button, 0]);
-    for (let i = 0; i < 40 && !(g.f[0].move === id && g.f[0].moveHit); i++) step(g, [0, 0]);
+const BUTTON: Record<string, number> = { j: L, d: DOWN | L, k: H, J: L, K: H, L: S };
+/** Press one link of a chain, then wait until the move it started has hit (or give up). */
+const link = (g: Game, input: number) => {
+  const was = g.f[0].route;
+  step(g, [input, 0]);
+  for (let i = 0; i < 40 && !(g.f[0].route !== was && g.f[0].moveHit); i++) step(g, [input & DOWN, 0]);
+  step(g, [0, 0]);
+};
+/** Lands a fighter's own chain, link by link, and presses its finisher. */
+const playChain = (g: Game, [chain, finish]: [string, string]) => {
+  for (const c of chain) link(g, BUTTON[c]);
+  const before = g.f[0].move;
+  step(g, [BUTTON[finish], 0]);
+  for (let i = 0; i < 30 && g.f[0].move === before && g.f[0].frame > 1; i++) step(g, [0, 0]);
+};
+const landed = (g: Game) => {
+  let blows = 0;
+  for (let i = 0; i < 120 && (g.f[0].state === 'attack' || g.hitstop > 0); i++) {
     step(g, [0, 0]);
-  };
-  for (const who of chars) it(`${who}: J, K, L on hit plays the whole combo`, () => {
+    for (const e of g.events) if (e.type === 'hit' && e.who === 1) blows++;
+  }
+  return blows;
+};
+const chars = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star'] as const;
+
+describe('combo finishers', () => {
+  it('every fighter has a chain of their own', () => {
+    const seen = new Set(chars.map((c) => CHAINS[c].combo.join('+')));
+    expect(seen.size).toBe(chars.length);
+    for (const c of chars) expect(CHAINS[c].combo[0]).not.toBe(CHAINS[c].LLLH[0]);
+  });
+  for (const who of chars) it(`${who}: ${CHAINS[who].combo.join(' then ')} on hit plays the whole combo`, () => {
     const g = createGame(false, who, 'goldilocks');
     g.f[0].x = -300; g.f[1].x = 300;
-    chain(g, L, '5L');
-    chain(g, H, '5H');
-    expect(g.f[0].move).toBe('5H');
-    step(g, [S, 0]);
-    for (let i = 0; i < 30 && g.f[0].move === '5H'; i++) step(g, [0, 0]);
+    playChain(g, CHAINS[who].combo);
     expect(g.f[0].move).toBe('combo');
     const move = ROSTER[who].moves.combo;
     let blows = 0, last = 0;
@@ -361,14 +380,12 @@ describe('combo finishers', () => {
     expect(blows).toBe((move.rehit?.length ?? 0) + 1);
     expect(g.f[1].state === 'airHit' || g.f[1].state === 'down').toBe(true);
     expect(last).toBeGreaterThan(30);
-    console.log(who, 'damage', MAX_HP - g.f[1].hp, 'combo', g.f[1].combo, 'gap', g.f[1].x - g.f[0].x);
   });
 
   it('only the chain that hits, with no direction, makes it', () => {
     const g = createGame(false, 'goldilocks', 'goldilocks');
     g.f[0].x = -300; g.f[1].x = 300;
-    chain(g, L, '5L');
-    chain(g, H, '5H');
+    link(g, L); link(g, H);
     step(g, [RIGHT | S, 0]);
     for (let i = 0; i < 30 && g.f[0].move === '5H'; i++) step(g, [RIGHT, 0]);
     expect(g.f[0].move).toBe('6S');
@@ -382,49 +399,25 @@ describe('combo finishers', () => {
 });
 
 describe('named moves', () => {
-  const chars = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star'] as const;
-  const chain = (g: Game, button: number, id: string) => {
-    step(g, [button, 0]);
-    for (let i = 0; i < 40 && !(g.f[0].move === id && g.f[0].moveHit); i++) step(g, [0, 0]);
-    step(g, [0, 0]);
-  };
-  /** Jab, and hold back the next press until this jab has started and hit. */
-  const jab = (g: Game) => {
-    const before = g.f[0].lights;
-    step(g, [L, 0]);
-    for (let i = 0; i < 40 && !(g.f[0].lights > before && g.f[0].moveHit); i++) step(g, [0, 0]);
-    step(g, [0, 0]);
-  };
-  const landed = (g: Game) => {
-    let blows = 0;
-    for (let i = 0; i < 90 && (g.f[0].state === 'attack' || g.hitstop > 0); i++) {
-      step(g, [0, 0]);
-      for (const e of g.events) if (e.type === 'hit' && e.who === 1) blows++;
-    }
-    return blows;
-  };
-  for (const who of chars) it(`${who}: J, J, J, K on hit ends in the string`, () => {
+  for (const who of chars) it(`${who}: ${CHAINS[who].LLLH.join(' then ')} on hit ends in the string`, () => {
     const g = createGame(false, who, 'goldilocks');
     g.f[0].x = -300; g.f[1].x = 300;
-    jab(g); jab(g); jab(g);
-    expect(g.f[0].lights).toBe(3);
-    step(g, [H, 0]);
-    for (let i = 0; i < 30 && g.f[0].move === '5L'; i++) step(g, [0, 0]);
+    playChain(g, CHAINS[who].LLLH);
     expect(g.f[0].move).toBe('LLLH');
     expect(landed(g)).toBe((ROSTER[who].moves.LLLH.rehit?.length ?? 0) + 1);
     expect(g.f[1].state === 'airHit' || g.f[1].state === 'down' || g.f[1].state === 'hit').toBe(true);
   });
-  for (const who of chars) it(`${who}: down, down, J is their own move and it hits`, () => {
+  for (const who of chars) it(`${who}: their own motion and J is their own move and it hits`, () => {
     const g = createGame(false, who, 'goldilocks');
     g.f[0].x = -350; g.f[1].x = 350;
-    for (const input of [DOWN, 0, 0, DOWN | L]) step(g, [input, 0]);
+    for (const input of pressesFor(who, '22L', RIGHT, LEFT)!) step(g, [input, 0]);
     expect(g.f[0].move).toBe('22L');
     expect(landed(g)).toBeGreaterThan(0);
   });
-  it('two jabs then K is still the plain heavy', () => {
-    const g = createGame(false, 'goldilocks', 'goldilocks');
+  it('two jabs then K is still the plain heavy where that is no chain', () => {
+    const g = createGame(false, 'redhood', 'goldilocks');
     g.f[0].x = -300; g.f[1].x = 300;
-    jab(g); jab(g);
+    link(g, L); link(g, L);
     step(g, [H, 0]);
     for (let i = 0; i < 12 && g.f[0].move === '5L'; i++) step(g, [0, 0]);
     expect(g.f[0].move).toBe('5H');

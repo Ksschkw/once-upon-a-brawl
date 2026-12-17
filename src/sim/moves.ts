@@ -61,7 +61,7 @@ export type AssistKind = 'mama' | 'baby' | 'miner' | 'pixie' | 'hunter' | 'pillo
 export const COMMANDS: Record<string, string> = {
   '5S': 'L', '6S': 'forward + L', '4S': 'back + L', '2S': 'down + L',
   '236S': 'forward, forward, L', '63214S': 'back, forward, L', '22S': 'down, down, L', '22H': 'down, down, K',
-  'combo': 'J, K, L, each as the last one hits', '22L': 'down, down, J', 'LLLH': 'J, J, J, K, each as the last one hits', 'jD': 'in the air: down + K', 'runH': 'while running: K', 'super': 'L + K together or quickly one after the other (2 bars)', 'ultra': 'down + L + K together or quickly one after the other (3 bars)',
+  'combo': 'a chain of blows, then L, each as the last one hits', '22L': 'a motion, then J', 'LLLH': 'a chain of blows, then a finisher, each as the last one hits', 'jD': 'in the air: down + K', 'runH': 'while running: K', 'super': 'L + K together or quickly one after the other (2 bars)', 'ultra': 'down + L + K together or quickly one after the other (3 bars)',
 };
 
 const SPECIALS = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', '22L', 'super', 'ultra'];
@@ -72,7 +72,7 @@ const SPECIALS = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', '22L',
  *  ff forward, forward · bf back, forward · fb forward, back · bb back, back · dd down, down · db down, back ·
  *  charge: hold back a moment, then forward + L
  */
-export type Motion = 'ff' | 'bf' | 'fb' | 'bb' | 'dd' | 'db' | 'charge';
+export type Motion = 'ff' | 'bf' | 'fb' | 'bb' | 'dd' | 'db' | 'df' | 'charge';
 export interface Inputs {
   /** Checked in this order, before the plain directions. */
   motions: [Motion, string][];
@@ -98,15 +98,32 @@ export const INPUTS: Record<CharId, Inputs> = {
   star: { motions: [['fb', '63214S'], ['dd', '5S']], hold: { held: '236S', onRelease: true } },
 };
 
-const MOTION_TEXT: Record<Motion, string> = {
-  ff: 'forward, forward, L', bf: 'back, forward, L', fb: 'forward, back, L', bb: 'back, back, L', dd: 'down, down, L', db: 'down, back, L',
-  charge: 'hold back, then forward + L',
+const MOTION_WAY: Record<Motion, string> = {
+  ff: 'forward, forward', bf: 'back, forward', fb: 'forward, back', bb: 'back, back', dd: 'down, down', db: 'down, back', df: 'down, forward',
+  charge: 'hold back, then forward +',
 };
+const motionText = (kind: Motion, button: string) => kind === 'charge' ? `${MOTION_WAY[kind]} ${button}` : `${MOTION_WAY[kind]}, ${button}`;
+
+/** Each fighter's own chains, so no two play the same: `chain` is the normals that must hit, in order (j is J,
+ *  d is down + J, k is K), then `finish` is the button that ends it as they land. `light` is the motion, then J,
+ *  for their named light move. */
+export interface Chains { combo: [chain: string, finish: 'J' | 'K' | 'L']; LLLH: [chain: string, finish: 'J' | 'K' | 'L']; light: Motion }
+export const CHAINS: Record<CharId, Chains> = {
+  goldilocks: { combo: ['jk', 'L'], LLLH: ['jj', 'K'], light: 'dd' },       // too hot, too cold, just right; a second helping; a tantrum
+  snowwhite: { combo: ['jjk', 'L'], LLLH: ['dj', 'K'], light: 'bf' },      // the march of seven; low, high, the elbow; a head-first charge
+  pan: { combo: ['jjj', 'L'], LLLH: ['jk', 'J'], light: 'df' },            // a flurry of flicks; the flip off a kick; up and over
+  redhood: { combo: ['jdk', 'L'], LLLH: ['jjj', 'K'], light: 'fb' },       // high, low, heavy, then the axe; in, back for the spin
+  star: { combo: ['dk', 'L'], LLLH: ['jk', 'K'], light: 'db' },            // a sleepy low kick and a yawn of a swing; roll over and bump
+};
+const CHAIN_WORD: Record<string, string> = { j: 'J', d: 'down + J', k: 'K' };
+const chainText = ([chain, finish]: [string, string]) => `${[...chain].map((c) => CHAIN_WORD[c]).join(', ')}, ${finish}, each as the last one hits`;
 /** How one fighter's move is made, for the move lists. */
 export function commandOf(char: CharId, id: string): string {
   const own = INPUTS[char];
+  if (id === 'combo' || id === 'LLLH') return chainText(CHAINS[char][id]);
+  if (id === '22L') return motionText(CHAINS[char].light, 'J');
   const motion = own.motions.find(([, m]) => m === id);
-  if (motion) return MOTION_TEXT[motion[0]];
+  if (motion) return motionText(motion[0], 'L');
   if (own.hold?.held === id) return own.hold.onRelease ? 'hold L, then let go' : 'hold L';
   if (own.air?.any === id) return 'in the air: L';
   if (own.air?.ff === id) return 'in the air: forward, forward, L';

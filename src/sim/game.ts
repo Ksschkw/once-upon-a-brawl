@@ -1,7 +1,7 @@
 // Deterministic fight logic: integers only, no clock, no randomness, no DOM.
 import { ASSISTS, Assist, drift, summon } from './assists';
-import { CHARGE, CHARGE_KEEP, DOWN, H, HELD, HISTORY, HOLD, L, M, S, TAP, UP, airSpecialFor, downDown, motion, numpad, specialFor } from './input';
-import { APPLE, Box, CharId, INPUTS, Move, RIPOSTE, ROSTER } from './moves';
+import { CHARGE, CHARGE_KEEP, DOWN, H, HELD, QDIR, HISTORY, HOLD, L, M, S, TAP, UP, airSpecialFor, downDown, madeMotion, motion, numpad, specialFor } from './input';
+import { APPLE, Box, CHAINS, CharId, INPUTS, Move, RIPOSTE, ROSTER } from './moves';
 
 export type State =
   | 'idle' | 'walkF' | 'walkB' | 'crouch' | 'run' | 'backdash' | 'prejump' | 'air' | 'land'
@@ -26,8 +26,13 @@ export interface Fighter {
   charge: number;
   /** Frames L has been held since a plain press, for those whose plain L waits to see; 0 when not counting. */
   holdS: number;
-  /** Jabs landed one after another in the current chain: the third opens the J, J, J, K string. */
+  /** Jabs landed one after another in the current chain. */
   lights: number;
+  /** The normals of the current chain, each one started as the last hit: j J, d down + J, k K, x down + K. */
+  route: string;
+  /** Presses made while an earlier one still waits to be used, oldest first, with their ages: each takes the
+   *  buffer's place in turn once the one before it is used or too old. */
+  queued: number[]; queuedAge: number[];
 }
 
 export interface GameEvent {
@@ -66,7 +71,7 @@ function fighter(x: number, facing: 1 | -1, char: CharId): Fighter {
   return {
     char, armorUsed: false, bounced: false,
     x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0,
-    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, chord: 0, chordAge: 99, floated: 0, charge: 0, holdS: 0, lights: 0,
+    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, chord: 0, chordAge: 99, floated: 0, charge: 0, holdS: 0, lights: 0, route: '', queued: [], queuedAge: [],
   };
 }
 
@@ -120,6 +125,8 @@ function start(g: Game, i: number, id: string): boolean {
   }
   p.prev = p.state === 'attack' && p.moveHit ? p.move : '';
   p.lights = id === '5L' ? (p.prev === '5L' ? p.lights + 1 : 1) : 0;
+  const letter = ROUTE_LETTER[id];
+  p.route = letter ? ((ROUTE_LETTER[p.prev] ? p.route : '') + letter).slice(-6) : '';
   p.struck = 0;
   if (id === 'combo') g.events.push({ type: 'combo', who: i, x: p.x, y: 1100, heavy: true });
   set(p, 'attack');
@@ -131,25 +138,58 @@ function start(g: Game, i: number, id: string): boolean {
   return true;
 }
 
+/** The oldest queued press, if it is still fresh, takes the buffer's place. */
+function promote(p: Fighter) {
+  while (p.queued.length) {
+    const b = p.queued.shift()!, age = p.queuedAge.shift()!;
+    if (age <= BUFFER) { p.buffer = b; p.bufferAge = age; return; }
+  }
+}
+
+const ROUTE_LETTER: Record<string, string> = { '5L': 'j', '2L': 'd', '5H': 'k', '2H': 'x' };
+/** Frames a press waits to be used: long enough to press the next button as the last one is still coming out. */
+export const BUFFER = 10;
+
+/** a held or tapped L is settled where its press waits: queued behind a chain, or at the head */
+function settleHold(p: Fighter, b: number): void {
+  const at = p.queued.findIndex((q) => (q & S) && !(q & (HELD | TAP)));
+  if (at >= 0) { p.queued[at] = b; p.queuedAge[at] = 0; return; }
+  p.buffer = b; p.bufferAge = 0;
+}
+const FINISH_BIT = { J: L, K: H, L: S } as const;
+
+/** The fighter's own chain ender or combo finisher, if this press finishes one of their chains as it lands. */
+function finisher(p: Fighter, foe: Fighter, b: number): string {
+  if (p.y > 0 || p.state !== 'attack' || !p.moveHit || (foe.state !== 'hit' && foe.state !== 'airHit')) return '';
+  const now = b & QDIR ? (b & 15 ? 0 : 5) : p.dirs[p.dirs.length - 1] ?? 5, moves = ROSTER[p.char].moves, own = CHAINS[p.char];
+  for (const id of ['combo', 'LLLH'] as const) {
+    const [chain, finish] = own[id];
+    if (!moves[id] || !p.route.endsWith(chain)) continue;
+    const bit = FINISH_BIT[finish];
+    // the finishing button alone (or with its pair, pressed fast), with no direction: a direction means a special
+    const alone = finish === 'L' ? !!(b & S) : finish === 'K' ? !!(b & H) && !(b & S) : !!(b & L) && !(b & (H | S));
+    if (alone && b & bit && now === 5) return id;
+  }
+  return '';
+}
+
 /** The move the buffered button press asks for, if any. */
 function wanted(p: Fighter, foe: Fighter): string {
-  if (p.bufferAge > 6) return '';
+  if (p.bufferAge > BUFFER) return '';
   const b = p.buffer;
-  const down = (p.dirs[p.dirs.length - 1] ?? 5) <= 3;
+  const down = b & QDIR ? !!(b & DOWN) : (p.dirs[p.dirs.length - 1] ?? 5) <= 3;   // a queued press keeps the way it was made
   const own = INPUTS[p.char], moves = ROSTER[p.char].moves;
   if (p.y > 0) return b & H ? (down ? 'jD' : 'jH') : b & L ? 'jL' : b & S && !(b & (HELD | TAP)) ? airSpecialFor(p.dirs, p.char) : '';
+  // a chain of normals that hit, finished with the right button: the fighter's own combo or string ender
+  const fin = finisher(p, foe, b);
+  if (fin) return fin;
   if (b & S && b & (M | H)) return down && p.meter >= MAX_METER ? 'ultra' : 'super';
-  // light, heavy, special, each pressed as the one before it hits: the fighter's own combo finisher
-  if (b & S && !(b & (L | H | M)) && (p.dirs[p.dirs.length - 1] ?? 5) === 5 && p.state === 'attack' && p.moveHit && p.move === '5H' &&
-    (p.prev === '5L' || p.prev === '2L') && (foe.state === 'hit' || foe.state === 'airHit') && ROSTER[p.char].moves.combo) return 'combo';
   if (b & L && b & H) return 'throw';
-  // three jabs that hit, then K: the fighter's own string ender
-  if (b & H && !(b & (L | S | M)) && p.state === 'attack' && p.moveHit && p.move === '5L' && p.lights >= 3 && (foe.state === 'hit' || foe.state === 'airHit') && moves.LLLH) return 'LLLH';
   if (b & HELD) return own.hold?.held ?? '';
   if (b & TAP) return own.hold?.tap ?? '';
   if (b & S) return specialFor(p.dirs, p.char, p.charge >= CHARGE || p.charge < 0);
   if (b & H) return p.state === 'run' ? 'runH' : !own.noDownDownK && downDown(p.dirs) ? '22H' : down ? '2H' : '5H';
-  if (b & L) return moves['22L'] && downDown(p.dirs) ? '22L' : down ? '2L' : '5L';
+  if (b & L) return moves['22L'] && madeMotion(CHAINS[p.char].light, p.dirs) ? '22L' : down ? '2L' : '5L';
   return '';
 }
 
@@ -165,7 +205,7 @@ function act(g: Game, i: number, input: number) {
   if (free(p)) p.facing = other.x >= p.x ? 1 : -1;
 
   // MAX mode
-  if (p.bufferAge <= 6 && p.buffer & M && !(p.buffer & S) && p.maxTimer === 0 && p.meter >= 2000 && p.y === 0 && (free(p) || p.moveHit)) {
+  if (p.bufferAge <= BUFFER && p.buffer & M && !(p.buffer & S) && p.maxTimer === 0 && p.meter >= 2000 && p.y === 0 && (free(p) || p.moveHit)) {
     p.meter -= 2000;
     p.maxTimer = MAX_TIME;
     p.bufferAge = 99;
@@ -187,6 +227,7 @@ function act(g: Game, i: number, input: number) {
       (id === 'super' || id === 'ultra' || id === 'throw');
     if ((canAct || canCancel || upgrade) && start(g, i, id)) {
       p.bufferAge = 99;
+      promote(p);                                  // the next press waiting behind it
       return;
     }
   }
@@ -250,6 +291,9 @@ function physics(g: Game, p: Fighter) {
     p.floated++;
   }
   if (move?.drive) p.vx = p.frame >= move.drive.from && p.frame <= move.drive.to ? p.facing * move.drive.vx : 0;
+  // a light that follows a light in a chain steps in as it comes out, so the push of the last one doesn't carry the
+  // next one out of reach
+  else if (move && (move.id === '5L' || move.id === '2L') && p.y === 0 && p.route.length >= 2) p.vx = p.frame <= move.startup ? p.facing * 24 : 0;
   p.x += p.vx;
   if (p.y > 0 || p.vy > 0) {
     p.y += p.vy;
@@ -510,17 +554,33 @@ export function step(g: Game, inputs: [number, number]): Game {
     const input = inputs[i];
     const pressed = input & ~p.lastInput & (L | H | S | M);
     if (pressed) {
-      // two buttons a frame or two apart still count as one chord
-      p.buffer = p.bufferAge <= 2 ? p.buffer | pressed : pressed;
-      p.bufferAge = 0;
+      // real frames since the last press: a hit's freeze stops the buffer ageing, not the player's fingers
+      const since = p.chordAge;
       // and two pressed one after the other, quickly, count too: the second finishes the pair the first began
-      p.chord = p.chordAge <= CHORD ? p.chord | pressed : pressed;
+      p.chord = since <= CHORD ? p.chord | pressed : pressed;
       p.chordAge = 0;
-      // but K straight after the third jab of a chain is the J, J, J, K string, not a throw: there only a true
-      // J + K together throws
-      const string = p.lights >= 2 && !!(pressed & H) && !(pressed & L) && !(p.chord & S);
-      if (paired(p.chord) && !string) p.buffer |= p.chord;
-    } else p.bufferAge++;
+      // but in a chain that is hitting, presses one after the other are the next links, not a pair: there only a
+      // true press together makes one
+      const chaining = p.state === 'attack' && p.moveHit;
+      // J then K makes a throw only when nearly together; L then K stays a little more forgiving for the super
+      const loose = !!(p.chord & L && p.chord & H) && !(p.chord & S) && since > 3 && !(pressed & L && pressed & H);
+      const pair = paired(p.chord) && !chaining && !loose ? p.chord : 0;
+      const way = QDIR | (input & (UP | DOWN | 4 | 8));                       // the way the stick was as it was pressed
+      const last = p.queued.length - 1;
+      if (since <= 2 && last >= 0) p.queued[last] |= pressed | pair;          // two buttons a frame or two apart: one chord
+      else if (since <= 2 && p.bufferAge <= BUFFER) { p.buffer |= pressed | pair; p.bufferAge = 0; }
+      else if (p.bufferAge > BUFFER) { p.buffer = pressed | pair | way; p.bufferAge = 0; p.queued.length = 0; p.queuedAge.length = 0; }
+      else if (p.queued.length < 3) {
+        // a press still waits to be used: this one queues behind it, so a quick J, K, L comes out as all three
+        p.queued.push(pressed | pair | way);
+        p.queuedAge.push(0);
+      }
+    }
+    // a press made while their own blow is still coming out waits for it to land before it starts to age
+    const winding = p.state === 'attack' && p.frame <= (moveOf(p)?.startup ?? 0);
+    if (!pressed && !winding) p.bufferAge++;
+    // and one that was never used (the blow missed) takes the presses queued behind it with it: a missed chain stops
+    if (p.bufferAge > BUFFER && p.queued.length) { p.queued.length = 0; p.queuedAge.length = 0; }
     p.chordAge++;
     p.lastInput = input;
     const d = numpad(input & (UP | DOWN | 4 | 8), p.facing);
@@ -535,11 +595,11 @@ export function step(g: Game, inputs: [number, number]): Game {
       if (pressed & S) p.holdS = d === 5 && !(pressed & (H | M | L)) ? 1 : 0;
       else if (input & S && p.holdS > 0) {
         p.holdS++;
-        if (!hold.onRelease && p.holdS === HOLD) { p.buffer = S | HELD; p.bufferAge = 0; p.holdS = 0; }
+        if (!hold.onRelease && p.holdS === HOLD) { settleHold(p, S | HELD); p.holdS = 0; }
       } else if (!(input & S) && p.holdS > 0) {
         const long = p.holdS >= HOLD;
         p.holdS = 0;
-        if (long ? hold.onRelease : !!hold.tap) { p.buffer = S | (long ? HELD : TAP); p.bufferAge = 0; }
+        if (long ? hold.onRelease : !!hold.tap) settleHold(p, S | (long ? HELD : TAP));
       }
     }
   }
@@ -550,7 +610,7 @@ export function step(g: Game, inputs: [number, number]): Game {
   }
   if (g.hitstop > 0) {          // inputs keep buffering while the hit freezes
     g.hitstop--;
-    for (const p of g.f) if (p.bufferAge > 0) p.bufferAge--;
+    for (const p of g.f) if (p.bufferAge > 0 && p.bufferAge < 99) p.bufferAge--;
     return g;
   }
 
