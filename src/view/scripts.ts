@@ -32,12 +32,13 @@ function flurry(len: number, moves: string[], every: number, sky: Shot['sky'], w
     used += n;
     const hit = Math.max(3, Math.round(n * 0.3));
     // one camera for the whole rain of blows: a slow dolly round them from the attacker's side to the victim's,
-    // so the blows change and the picture doesn't cut on each one
-    const at = (k: number): [V3, V3, number] => {
-      const q = k / moves.length;
+    // so the blows change and the picture doesn't cut on each one. It eases in and out over the whole flurry, on its
+    // clock and not each shot's, so it keeps one smooth speed across the cuts.
+    const at = (frame: number): [V3, V3, number] => {
+      const k = frame / len, q = k * k * (3 - 2 * k);
       return [[1.9 - q * 1.4, 1.25 - q * 0.45, 3.3 - q * 0.5], [0.55 + q * 0.25, 1.05 + q * 0.05, 0], -0.06 + q * 0.12];
     };
-    const [eye, look, roll] = at(i), [eye2, look2, roll2] = at(i + 1);
+    const [eye, look, roll] = at(used - n), [eye2, look2, roll2] = at(used);
     void low; void far;
     return {
       len: n, sky, speed: 0.35, ease: 'lin', stop: last ? 9 : heavy ? 6 : 3,
@@ -64,6 +65,13 @@ const circle = (kind: Cut['kind'], n: number, c: V3, r: number, size: number, ex
     return { kind, at: c, to: [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r * 0.75, c[2]], size: [size * 0.4, size], rot: [0, i % 2 ? 2 : -2], from: i, ...extra };
   });
 
+/** Clouds hung in the sky at fixed heights, some behind and some in front: a camera climbing or falling past them
+ *  sees them stream by at different speeds. */
+const clouds = (x: number, low: number, high: number, n: number, seed = 1): Cut[] => Array.from({ length: n }, (_, i): Cut => {
+  const k = (i * 0.618 + seed * 0.37) % 1, near = i % 3 === 0;
+  return { kind: 'cloud', at: [x + (k - 0.5) * (near ? 3 : 6), low + ((high - low) * i) / Math.max(1, n - 1), near ? 1.6 : -3 - k * 3], size: near ? 1.6 : 2.6 + k * 2, soft: true, front: near };
+});
+
 // ====================================================================== Goldilocks
 const porridgeStorm: Shot[] = [
   opening('porridge', '#ffb524', { a: p([0, 0, 0], 'superIntro', [40, 58], { yaw: -0.85, face: SURE }) }),
@@ -83,12 +91,12 @@ const porridgeStorm: Shot[] = [
 const justRight: Shot[] = [
   opening('gold', '#ffb524', { len: 48, a: p([0, 0, 0], 'superIntro', [40, 58], { yaw: -0.85, face: SURE }), cuts: [...circle('star', 6, [0, 1.45, -0.5], 0.95, 0.34)] }),
   // one: Mama Bear, too hard
-  { len: 66, sky: 'porridge', speed: 0.4, ease: 'lin', eye: [0.4, 1.3, 6.2], eye2: [1.1, 1.2, 5.6], look: [0.6, 1.1, 0], look2: [1.3, 1.1, 0], roll: 0.06,
+  { len: 66, sky: 'porridge', speed: 0.4, ease: 'io', eye: [0.4, 1.3, 6.2], eye2: [1.1, 1.2, 5.6], look: [0.6, 1.1, 0], look2: [1.3, 1.1, 0], roll: 0.06,
     a: p([-0.3, 0, 0.3], 'taunt', [0, 60], { face: SMUG }), v: p([1.0, 0, 0], 'hit', [0, 30], { to: [1.0, 0, 0], face: OUCH }),
     cameos: [{ kind: 'mama', at: [-4.2, 0, -0.2], to: [3.8, 0, -0.2] }],
     cues: [[4, 'card', 'TOO BIG!', '#c4560f'], [34, 'hit', 1.0, 1.1, true], [34, 'shake', 0.14], [34, 'sound', 'big'], [34, 'burst', 1.0, 1.1, '#ffd978', 30]] },
   // two: Baby Bear, at the ankles
-  { len: 58, sky: 'cold', speed: 0.3, ease: 'lin', eye: [2.6, 0.35, 3.6], eye2: [1.5, 0.4, 3.4], look: [1.0, 0.8, 0], roll: -0.1,
+  { len: 58, sky: 'cold', speed: 0.3, ease: 'io', eye: [2.6, 0.35, 3.6], eye2: [1.5, 0.4, 3.4], look: [1.0, 0.8, 0], roll: -0.1,
     a: p([-0.3, 0, 0.3], '236S', [0, 30], {}), v: p([1.1, 0, 0], 'airHit', [6, 40], { arc: 1.2, to: [1.0, 0, 0], spin: [0, 6.28], face: OUCH }),
     cameos: [{ kind: 'baby', at: [4.4, 0.42, 0.1], to: [-1.0, 0.42, 0.1], spin: [0, 22] }],
     cues: [[2, 'card', 'TOO SMALL!', '#1e5fae'], [34, 'hit', 1.05, 0.4, true], [34, 'shake', 0.1], [34, 'sound', 'heavy'], [56, 'dust', 1.0, 20]] },
@@ -172,39 +180,39 @@ const neverGrowUp: Shot[] = [
   { len: 34, sky: 'dream', speed: 0.6, ease: 'io', eye: [0.4, 1.0, 5.4], eye2: [1.6, 1.6, 5.0], look: [1.0, 1.3, 0], look2: [1.1, 1.8, 0],
     a: p([0, 0.1, 0], 'run', [0, 34], { to: [1.0, 0.1, 0.5], arc: 1.9, spin: [0, 6.28] }), v: p([1.1, 0, 0], 'airHit', [6, 22], { to: [1.1, 1.0, 0], face: OUCH, spin: [0, 1.0], from: 18 }),
     cues: [[4, 'sound', 'swing'], [18, 'hit', 1.1, 1.2, true], [18, 'dust', 1.1, 20]] },
-  dive(28, [-0.4, 2.5, 0], 20, 1.0, 'dream', 1, [1.0, 2.9]),
-  dive(26, [2.6, 2.5, 0], 18, 1.3, 'night', -1, [2.9, 4.75]),
-  dive(24, [-0.4, 2.8, 0], 16, 1.6, 'dream', 1, [4.75, 6.58]),
+  { ...dive(28, [-0.4, 2.5, 0], 20, 1.0, 'heavens', 1, [1.0, 2.9]), rise: [0.08, 0.16] },
+  { ...dive(26, [2.6, 2.5, 0], 18, 1.3, 'heavens', -1, [2.9, 4.75]), rise: [0.2, 0.3] },
+  { ...dive(24, [-0.4, 2.8, 0], 16, 1.6, 'heavens', 1, [4.75, 6.58]), rise: [0.34, 0.46] },
   { len: 40, sky: 'white', eye: [1.6, 3.4, 4.6], look: [1.1, 2.6, 0], roll: [-0.2, -0.3],
     a: p([0.7, 3.4, 0.25], 'jH', [6, 18], { to: [0.9, 2.55, 0.25], paint: '#14070b', size: [1.3, 1.3] }), v: p([1.1, 1.8, 0], 'airHit', 26, { paint: '#1f9d42', spin: [0.3, 0.55] }),
     cues: [[22, 'hit', 1.1, 2.8, true], [22, 'shake', 0.18], [22, 'sound', 'big'], [23, 'card', 'COCK-A-DOODLE-DOO!', '#1f9d42']] },
-  { len: 36, sky: 'night', ease: 'in', eye: [2.6, 3.0, 6.0], eye2: [2.0, 1.2, 5.6], look: [1.1, 2.6, 0], look2: [1.2, 0.6, 0],
+  { len: 36, sky: 'heavens', rise: [0.45, 0.02], ease: 'in', eye: [2.6, 3.0, 6.0], eye2: [2.0, 1.2, 5.6], look: [1.1, 2.6, 0], look2: [1.2, 0.6, 0],
     a: p([1.0, 2.7, 0], 'jump', [10, 30], { to: [0, 1.0, 0.4] }), v: p([1.1, 2.0, 0], 'airHit', [30, 52], { to: [1.3, 0, 0], face: OUCH, spin: [0.55, 1.3] }),
     cues: [[32, 'dust', 1.3, 34], [32, 'ring', 1.3, 0.05, '#bff7c8', 2.8], [32, 'shake', 0.18], [32, 'sound', 'big']] },
   curtain(42, 'dream', 'idle', [0, 42], { face: { smile: 1 }, at: [-0.15, -0.25, 0.5] }),
 ];
 
 const secondStar: Shot[] = [
-  opening('night', '#4fe06a', { len: 52, a: p([0, 0, 0], 'superIntro', [62, 76], { yaw: -0.5, face: { smile: 1 } }), cuts: [{ kind: 'star', at: [0.5, 1.9, -0.4], to: [1.3, 2.3, -0.4], size: [0.05, 0.45], rot: [0, 4] }] }),
-  ...flurry(60, ['6S', '5H', '2H'], 11, 'dream'),
+  opening('stars', '#4fe06a', { len: 52, a: p([0, 0, 0], 'superIntro', [62, 76], { yaw: -0.5, face: { smile: 1 } }), cuts: [{ kind: 'star', at: [0.5, 1.9, -0.4], to: [1.3, 2.3, -0.4], size: [0.05, 0.45], rot: [0, 4] }] }),
+  ...flurry(60, ['6S', '5H', '2H'], 11, 'heavens'),
   // grab him by the collar and go
-  { len: 58, sky: 'dream', speed: 0.8, ease: 'in', eye: [2.6, 0.4, 4.6], eye2: [2.2, 3.0, 5.0], look: [0.9, 1.0, 0], look2: [0.9, 6.0, 0], roll: [0, 0.2],
+  { len: 58, sky: 'heavens', rise: [0, 0.55], speed: 0.8, ease: 'in', cuts: clouds(0.9, 2.2, 7.5, 9), eye: [2.6, 0.4, 4.6], eye2: [2.2, 3.0, 5.0], look: [0.9, 1.0, 0], look2: [0.9, 6.0, 0], roll: [0, 0.2],
     a: p([0.55, 0, 0], 'throw', [0, 20], { to: [0.55, 6.0, 0] }), v: p([0.95, 0, 0], 'airHit', [4, 16], { to: [0.95, 5.6, 0], face: { wide: 1, open: 1 } }),
     cues: [[0, 'dust', 0.9, 30], [0, 'sound', 'big'], [6, 'word', 'UP WE GO!', 0.9, 2.6, '#4fe06a']] },
-  { len: 84, sky: 'night', ease: 'io', eye: [-1.0, 1.6, 8.2], eye2: [2.6, 1.4, 7.6], look: [0.8, 1.9, 0], look2: [1.2, 2.2, 0], roll: [0.1, -0.1],
+  { len: 84, sky: 'heavens', rise: [0.62, 0.86], ease: 'io', eye: [-1.0, 1.6, 8.2], eye2: [2.6, 1.4, 7.6], look: [0.8, 1.9, 0], look2: [1.2, 2.2, 0], roll: [0.1, -0.1],
     a: p([-2.2, 0.2, -0.3], 'run', [0, 84], { to: [3.0, 1.4, -0.3], arc: 1.0, spin: [-0.3, -0.7] }), v: p([-1.7, -0.2, -0.3], 'airHit', 20, { to: [3.5, 1.0, -0.3], arc: 1.0, spin: [-0.4, 0.3], face: OUCH }),
-    cuts: [...circle('star', 10, [0.8, 2.0, -0.8], 2.6, 0.22)], cues: [[4, 'card', 'SECOND STAR...', '#2740a0'], [44, 'card', 'TO THE RIGHT!', '#1f9d42']] },
-  { len: 60, sky: 'night', speed: 0.3, eye: [1.0, 1.1, 4.0], eye2: [1.1, 1.2, 3.2], look: [1.0, 1.5, 0], roll: [-0.05, 0.05],
+    cuts: [...circle('star', 10, [0.8, 2.0, -0.8], 2.6, 0.22), ...clouds(0.4, -0.4, 0.6, 6, 2)], cues: [[4, 'card', 'SECOND STAR...', '#2740a0'], [44, 'card', 'TO THE RIGHT!', '#1f9d42']] },
+  { len: 60, sky: 'stars', speed: 0.3, eye: [1.0, 1.1, 4.0], eye2: [1.1, 1.2, 3.2], look: [1.0, 1.5, 0], roll: [-0.05, 0.05],
     a: p([0.4, 0.55, 0.1], 'taunt', [0, 60], { yaw: -0.5, face: { smile: 1, blink: 0.6 } }), v: p([1.55, 0.3, -0.2], 'airHit', 12, { spin: [0.3, 1.6], face: { wide: 1, open: 1 } }),
     cues: [[20, 'word', 'BYE!', 0.6, 2.4, '#4fe06a'], [40, 'sound', 'swing']] },
   // and let go
-  { len: 70, sky: 'night', speed: 1, ease: 'in', eye: [1.2, 6.0, 5.4], eye2: [1.2, 1.4, 6.0], look: [1.2, 5.2, 0], look2: [1.2, 0.8, 0], fov: [34, 30],
+  { len: 70, sky: 'heavens', rise: [0.9, 0], speed: 1, ease: 'in', cuts: clouds(1.2, 0.8, 5.4, 8, 3), eye: [1.2, 6.0, 5.4], eye2: [1.2, 1.4, 6.0], look: [1.2, 5.2, 0], look2: [1.2, 0.8, 0], fov: [34, 30],
     a: p([-0.2, 4.6, -0.6], 'idle', [0, 60], { face: SMUG }), v: p([1.2, 4.4, 0], 'airHit', [20, 52], { to: [1.2, 0, 0], spin: [1.6, 11.02], face: { wide: 1, open: 1 } }),
     cues: [[68, 'flash', '#ffffff', 1], [68, 'shake', 0.2], [68, 'sound', 'big'], [68, 'dust', 1.2, 40]] },
   { len: 40, sky: 'white', eye: [1.4, 0.4, 4.0], look: [1.2, 0.9, 0], roll: 0.16,
     a: p([0.9, 2.8, 0.1], 'jH', [6, 18], { to: [1.15, 0.45, 0.1], paint: '#14070b' }), v: p([1.2, 0, 0], 'down', [0, 12], { paint: '#1f9d42' }),
     cues: [[22, 'hit', 1.2, 0.5, true], [22, 'ring', 1.2, 0.2, '#4fe06a', 3.4], [22, 'burst', 1.2, 0.5, '#bff7c8', 60], [22, 'shake', 0.24], [22, 'sound', 'big']] },
-  curtain(56, 'night', 'idle', [0, 56], { face: { smile: 1 }, at: [-0.15, -0.25, 0.5] }),
+  curtain(56, 'heavens', 'idle', [0, 56], { face: { smile: 1 }, at: [-0.15, -0.25, 0.5] }),
 ];
 
 // ====================================================================== Red Riding Hood
@@ -279,7 +287,7 @@ const feathers = (x: number, y: number, n: number, spread: number, from = 0): Cu
 
 const sweetDreams: Shot[] = [
   opening('dream', '#8f7bff', { a: p([0, 0, 0], 'superIntro', [10, 50], { yaw: -0.85, face: { blink: 1, smile: 1 } }), cuts: [zs(0.35, 1.7)] }),
-  { len: 58, sky: 'dream', speed: 0.4, ease: 'lin', eye: [2.4, 0.7, 4.6], eye2: [1.2, 0.8, 4.4], look: [1.0, 1.2, 0], roll: -0.08,
+  { len: 58, sky: 'dream', speed: 0.4, ease: 'io', eye: [2.4, 0.7, 4.6], eye2: [1.2, 0.8, 4.4], look: [1.0, 1.2, 0], roll: -0.08,
     a: p([-0.3, 0, 0], 'super', [0, 56]), v: p([1.25, 0, 0], 'hit', [0, 20], { face: OUCH }),
     cameos: [0, 1, 2, 3, 4].map((i) => ({ kind: 'pillow' as const, key: `pillow${i}`, at: [1.0 + (i % 3) * 0.25, 4.2, (i % 2 ? 0.3 : -0.2)] as V3, to: [1.1 + (i % 3 - 1) * 0.6, 0.15, i % 2 ? 0.4 : -0.3] as V3, size: 1.8, spin: [0, 5] as [number, number], from: i * 8, till: i * 8 + 18 })),
     cues: [[18, 'hit', 1.1, 1.6, true], [26, 'hit', 1.3, 1.2, true], [34, 'hit', 1.0, 1.5, true], [42, 'hit', 1.4, 1.0, true], [50, 'hit', 1.2, 1.4, true]] },
@@ -308,10 +316,10 @@ const hundredYears: Shot[] = [
     cuts: [...thornsRound(1.3, 0), zs(1.3, 1.75, 10), zs(1.0, 1.9, 34)],
     cues: [[4, 'card', 'ONE YEAR...', '#4a2a8a'], [26, 'card', 'TEN YEARS...', '#4a2a8a'], [48, 'card', 'A HUNDRED.', '#2a1a5a'], [48, 'sound', 'super']] },
   ...flurry(120, ['5H', '6S', '236S', '2H', '5H', '236S'], 12, 'dream', ['', '', '', '', 'HUSH!', '']),
-  { len: 40, sky: 'night', speed: 0.8, ease: 'out', eye: [1.6, 0.3, 4.0], eye2: [1.4, 0.6, 4.8], look: [1.2, 1.2, 0], look2: [1.2, 2.8, 0], roll: 0.1,
+  { len: 40, sky: 'stars', speed: 0.8, ease: 'out', eye: [1.6, 0.3, 4.0], eye2: [1.4, 0.6, 4.8], look: [1.2, 1.2, 0], look2: [1.2, 2.8, 0], roll: 0.1,
     a: p([0.3, 0, 0], '2H', [6, 16]), v: p([1.3, 0.2, 0], 'airHit', [8, 24], { to: [1.3, 1.0, 0], spin: [0, 1.6], face: OUCH }),
     cues: [[2, 'hit', 1.2, 1.0, true], [2, 'sound', 'big']] },
-  { len: 72, sky: 'night', ease: 'in', eye: [1.2, 0.7, 7.0], look: [1.2, 1.9, 0], fov: [30, 34],
+  { len: 72, sky: 'stars', ease: 'in', eye: [1.2, 0.7, 7.0], look: [1.2, 1.9, 0], fov: [30, 34],
     a: p([-1.0, 0, 0], 'superIntro', [10, 46], { face: { blink: 1 } }), v: p([1.3, 1.0, 0], 'airHit', 24, { to: [1.3, 0, 0], spin: [1.6, 2.3], face: { wide: 1, open: 1 } }),
     cameos: [{ kind: 'pillow', key: 'giant', at: [1.3, 7.5, 0.2], to: [1.3, 0.5, 0.2], size: [6, 8], till: 66 }],
     cuts: circle('star', 9, [1.3, 3.4, -0.6], 2.4, 0.26),

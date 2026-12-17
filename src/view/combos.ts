@@ -10,6 +10,42 @@ import type { Particles } from './juice';
 interface Piece { clip: string; at: number; until: number; from: number; to: number }
 const piece = (clip: string, at: number, until: number, from: number, to: number): Piece => ({ clip, at, until, from, to });
 
+/** How fast the clip runs into and out of each piece, in clip frames a sim frame. Pieces of one clip that follow on
+ *  from each other are one movement played at changing speed: their speeds are blended across each join (a monotone
+ *  cubic, as in PCHIP), so a flip that speeds up or slows down does it smoothly and never stops dead and starts again.
+ *  A piece that starts a movement eases into it. The frames at the joins, where the blows land, stay
+ *  exactly where they were. */
+const slopes = new WeakMap<Piece[], [number, number][]>();
+function slopesOf(list: Piece[]) {
+  let out = slopes.get(list);
+  if (out) return out;
+  const rate = (p: Piece) => (p.to - p.from) / Math.max(1, p.until - p.at);
+  const joins = (a: Piece | undefined, b: Piece | undefined) => !!a && !!b && a.clip === b.clip && a.until === b.at && Math.abs(a.to - b.from) < 0.01;
+  out = list.map((p, i) => {
+    const before = list[i - 1], after = list[i + 1], here = rate(p);
+    const blend = (a: number, b: number) => (a * b <= 0 ? 0 : (2 * a * b) / (a + b));    // the harmonic mean: no overshoot
+    // a movement's first piece gathers speed from half its pace; its last keeps its pace into the blow it ends on
+    const start = joins(before, p) ? blend(rate(before!), here) : here * 0.5;
+    const end = joins(p, after) ? blend(here, rate(after!)) : here;
+    return [start, end] as [number, number];
+  });
+  slopes.set(list, out);
+  return out;
+}
+
+/** The clip frame `f` sim frames into the list, on the curve described above. */
+function frameIn(list: Piece[], f: number): [Piece, number] {
+  const k = list.findIndex((x) => f < x.until), n = k < 0 ? list.length - 1 : k;
+  const p = list[n]!, len = Math.max(1, p.until - p.at), t = Math.min(1, Math.max(0, (f - p.at) / len));
+  const [s0, s1] = slopesOf(list)[n]!, d = p.to - p.from;
+  // cubic Hermite from (0, from) to (1, to) with the end speeds scaled into the piece's own time
+  const h00 = 2 * t ** 3 - 3 * t ** 2 + 1, h10 = t ** 3 - 2 * t ** 2 + t, h01 = -2 * t ** 3 + 3 * t ** 2, h11 = t ** 3 - t ** 2;
+  let frame = h00 * p.from + h10 * s0 * len + h01 * p.to + h11 * s1 * len;
+  // keep it between the two ends, so a quick piece next to a slow one can't swing back past its own frames
+  if (d !== 0) frame = d > 0 ? Math.min(p.to, Math.max(p.from, frame)) : Math.max(p.to, Math.min(p.from, frame));
+  return [p, frame];
+}
+
 /** Each piece is timed so its blow reaches the victim on the frame the sim lands it. */
 const PIECES: Record<CharId, Piece[]> = {
   goldilocks: [
@@ -45,11 +81,9 @@ const PIECES: Record<CharId, Piece[]> = {
 
 /** The clip and frame for frame `f` of the combo; `has` says which clips the fighter has. */
 export function comboPose(char: CharId, f: number, has: (clip: string) => boolean): [string, number, number] {
-  const list = PIECES[char];
-  const p = list.find((x) => f < x.until) ?? list[list.length - 1]!;
-  const t = Math.min(1, Math.max(0, (f - p.at) / Math.max(1, p.until - p.at)));
+  const [p, frame] = frameIn(PIECES[char], f);
   const clip = has(p.clip) ? p.clip : has('5H') ? '5H' : 'idle';
-  return [clip, p.from + (p.to - p.from) * t, char === 'snowwhite' && f < 30 ? 1 : 3];       // her flurry snaps from punch to punch
+  return [clip, frame, char === 'snowwhite' && f < 30 ? 1 : 3];       // her flurry snaps from punch to punch
 }
 
 /** The named moves (down, down, J and the J, J, J, K string): each piece timed so the blow lands on the sim's contact frame. */
@@ -109,9 +143,8 @@ export function shortPose(char: CharId, f: number, landed: boolean, window: numb
   const list = SHORT[char];
   if (!list) return null;
   if (!landed && f > window + 6) return ['idle', idle, 12];
-  const p = list.find((x) => f < x.until) ?? list[list.length - 1]!;
-  const t = Math.min(1, Math.max(0, (f - p.at) / Math.max(1, p.until - p.at)));
-  return [has(p.clip) ? p.clip : '5H', p.from + (p.to - p.from) * t, 3];
+  const [p, frame] = frameIn(list, f);
+  return [has(p.clip) ? p.clip : '5H', frame, 3];
 }
 
 /** What each of them calls out as a short ultimate's last blow lands. */
@@ -174,9 +207,8 @@ export function shortBlow(char: CharId, n: number, last: boolean, x: number, y: 
 export function namedPose(char: CharId, id: string, f: number, has: (clip: string) => boolean): [string, number, number] | null {
   const list = NAMED[char]?.[id];
   if (!list) return null;
-  const p = list.find((x) => f < x.until) ?? list[list.length - 1]!;
-  const t = Math.min(1, Math.max(0, (f - p.at) / Math.max(1, p.until - p.at)));
-  return [has(p.clip) ? p.clip : '5H', p.from + (p.to - p.from) * t, 3];
+  const [p, frame] = frameIn(list, f);
+  return [has(p.clip) ? p.clip : '5H', frame, 3];
 }
 
 /** Blow `n` of a named move lands at x, y, travelling `dir`; `last` is its closing blow. Pictures only: no words. */

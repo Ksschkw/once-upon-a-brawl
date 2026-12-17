@@ -124,7 +124,7 @@ export class Overlay {
     slot.replaceChildren(this.paint(move, 3.4, colour, `move-${who}` as Role, undefined, true, player ? VP.right : VP.left, 0.12));
     const words = slot.firstElementChild!;
     sprayOn(words, 130);
-    words.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1100, fill: 'forwards' });
+    words.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1100, fill: 'forwards', easing: 'ease-in' });
   }
 
   /** Sweep away everything that was said. */

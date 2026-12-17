@@ -25,7 +25,7 @@ export interface Actor {
   from?: number;               // the shot frame its own moving starts on; it holds its first pose until then
   ease?: 'in' | 'out' | 'io' | 'lin';   // its own timing, where it should not follow the camera's
 }
-export interface Cut { kind: CutKind; at: V3; to?: V3; size: Span; rot?: Span; from?: number; till?: number; arc?: number; front?: boolean; tint?: string }
+export interface Cut { kind: CutKind; at: V3; to?: V3; size: Span; rot?: Span; from?: number; till?: number; arc?: number; front?: boolean; tint?: string; soft?: boolean }
 export type CameoKind = 'mama' | 'baby' | 'papa' | 'miner' | 'pixie' | 'pillow' | 'hunter';
 export interface Cameo { kind: CameoKind; at: V3; to?: V3; key?: string; clip?: string; rate?: number; start?: number; size?: Span; face?: 1 | -1; spin?: Span; from?: number; till?: number; arc?: number }
 export type Cue =
@@ -46,6 +46,7 @@ export interface Shot {
   look: V3; look2?: V3;
   roll?: Span; fov?: Span;
   sky: Sky;
+  rise?: Span;                 // on a tall sky, how far up it the camera sees: 0 the foot, 1 the top
   a: Actor; v: Actor;
   cuts?: Cut[]; cameos?: Cameo[]; cues?: Cue[];
   speed?: number;              // speed lines over the picture
@@ -75,6 +76,8 @@ export interface View { eye: THREE.Vector3; target: THREE.Vector3; roll: number;
 const EASE = { lin: (t: number) => t, in: (t: number) => t * t * t, out: (t: number) => 1 - (1 - t) ** 3, io: (t: number) => t * t * (3 - 2 * t) };
 const span = (s: Span | undefined, t: number, or: number) => (s === undefined ? or : typeof s === 'number' ? s : s[0] + (s[1] - s[0]) * t);
 const between = (a: V3, b: V3 | undefined, t: number): V3 => (b ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] : a);
+
+const TALL = new Set<Sky>(['heavens']);
 
 export class Director {
   private shots: Shot[] = [];
@@ -167,12 +170,11 @@ export class Director {
     const lift = (actor.arc ?? 0) * Math.sin(Math.PI * t);
     stand.holder.visible = !actor.hide;
     stand.view.root.rotation.y = this.facingAngle + span(actor.yaw, t, 0);
-    // a tumble turns at an even rate on the scene's own clock: it doesn't hold through a hit stop or whip round and
-    // creep to a stop, so a spin carried over several shots reads as one spin. A turn or more eases a little on
-    // leaving and landing.
-    const whole = typeof actor.spin === 'object' && Math.abs(actor.spin[1] - actor.spin[0]) >= 3;
+    // a tumble turns on the scene's own clock: it doesn't hold through a hit stop. Where a spin carries on into the
+    // next shot (or on from the last), it crosses the cut at the speed both shots share, so several shots read as
+    // one spin; where it starts or stops, it gathers speed or settles, never starting or stopping dead.
     const turn = Math.min(1, Math.max(0, u - from) / Math.max(1, shot.len - 1 - from));
-    stand.tumble.rotation.z = -span(actor.spin, whole ? turn * 0.7 + EASE.io(turn) * 0.3 : turn, 0);
+    stand.tumble.rotation.z = -this.spun(actor, actor === shot.a ? 'a' : 'v', turn);
     const info = stand.view.clips[actor.clip] ? actor.clip : 'idle';
     const length = stand.view.clips[info].frames;
     const f = actor.f === undefined ? frame : span(actor.f, t, 0);
@@ -186,6 +188,30 @@ export class Director {
     stand.holder.position.x = wx;
     const paint = actor.paint ?? null;
     if (paint !== this.painted[i]) stand.view.paint((this.painted[i] = paint));
+  }
+
+  /** How far round a tumble is at `turn` (0..1) of this shot: a cubic whose speed at each end matches the spin
+   *  in the shot next to it, if that shot carries the same spin on, or is gentle (from rest, or settling) if not. */
+  private spun(actor: Actor, role: 'a' | 'v', turn: number) {
+    const s = actor.spin;
+    if (s === undefined) return 0;
+    if (typeof s === 'number') return s;
+    const d = s[1] - s[0];
+    if (Math.abs(d) < 1e-4) return s[0];
+    const frames = (x: Shot, a: Actor) => Math.max(1, x.len - 1 - (a.from ?? 0));
+    const rate = (x: Shot | undefined) => {
+      const a = x?.[role], sp = a?.spin;
+      return x && a && typeof sp === 'object' ? [sp[0], sp[1], (sp[1] - sp[0]) / frames(x, a)] as const : null;
+    };
+    const here = d / frames(this.shots[this.shot]!, actor);
+    const before = rate(this.shots[this.shot - 1]), after = rate(this.shots[this.shot + 1]);
+    const meet = (r: number) => (r * here <= 0 ? 0 : (2 * r * here) / (r + here));
+    // speeds in this shot's own units (1 = its even pace)
+    const v0 = before && Math.abs(before[1] - s[0]) < 0.05 ? meet(before[2]) / here : 0.35;
+    const v1 = after && Math.abs(after[0] - s[1]) < 0.05 ? meet(after[2]) / here : 0.35;
+    const t = turn, a0 = Math.min(3, v0), a1 = Math.min(3, v1);
+    const k = (t ** 3 - 2 * t ** 2 + t) * a0 + (-2 * t ** 3 + 3 * t ** 2) + (t ** 3 - t ** 2) * a1;
+    return s[0] + d * k;
   }
 
   private prop(n: number, c: Cut, u: number, frame: number) {
@@ -208,7 +234,7 @@ export class Director {
     material.depthTest = !c.front;
     material.needsUpdate = true;
     s.renderOrder = c.front ? 15 : 0;
-    const size = span(c.size, t, 1) * (frame - from < 6 ? 1.35 - ((frame - from) / 6) * 0.35 : 1);       // slaps on
+    const size = span(c.size, t, 1) * (!c.soft && frame - from < 6 ? 1.35 - ((frame - from) / 6) * 0.35 : 1);       // slaps on
     s.scale.set(size, size, 1);
     s.position.set(this.x + this.facing * x, y + (c.arc ?? 0) * Math.sin(Math.PI * t), z);
   }
@@ -216,7 +242,9 @@ export class Director {
   private cameo(c: Cameo, u: number, len: number) {
     if (u < (c.from ?? 0) || u > (c.till ?? len)) return;
     const from = c.from ?? 0, t = Math.min(1, (u - from) / Math.max(1, (c.till ?? len) - from));
-    const [x, y, z] = between(c.at, c.to, t);
+    // a pillow drops the way things drop, gathering speed; the walkers and the rider keep the even pace their feet are
+    // matched to
+    const [x, y, z] = between(c.at, c.to, c.kind === 'pillow' && c.to && c.to[1] < c.at[1] ? t * t : t);
     const wx = this.x + this.facing * x, f = this.facing * (c.face ?? 1);
     if (c.kind === 'hunter') {
       // start: his age carried over; the stride follows the ground he covers (12.7 frames a metre, as in the fight)
@@ -286,6 +314,13 @@ export class Director {
     }
     this.last = script;
     this.effect.speed(shot.speed ?? 0);
+    const back = this.scene.background;
+    if (back instanceof THREE.Texture && TALL.has(shot.sky)) {
+      // a tall sky shows a screen's worth of itself, panned up it as the shot climbs
+      const show = 720 / 2560;
+      back.repeat.set(1, show);
+      back.offset.set(0, (1 - show) * span(shot.rise, t, 0));
+    }
 
     const eye = between(shot.eye, shot.eye2, t), look = between(shot.look, shot.look2, t);
     this.view.eye.set(this.x + this.facing * eye[0], Math.max(0.9, eye[1]), eye[2]);      // never up anyone's skirt

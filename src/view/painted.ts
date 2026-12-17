@@ -228,8 +228,157 @@ const SKY: Record<string, SkyLook> = {
   ink: { dark: [6, 4, 8], mid: [52, 46, 56], light: [200, 192, 196], motif: inkblots },
 };
 
+/** A painted cloud: a heap of round puffs with an ink edge, a lit top and a shaded belly. */
+function cloud(g: G, x: number, y: number, w: number, h: number, lit: number[], belly: number[], r: R, line = 6, alpha = 1) {
+  const puffs: [number, number, number][] = [];
+  const n = 5 + Math.round(r(0, 4));
+  for (let i = 0; i < n; i++) {
+    const q = i / (n - 1), px = x - w / 2 + q * w, rise = Math.sin(Math.PI * q) * h * r(0.45, 0.8);
+    puffs.push([px + r(-0.05, 0.05) * w, y - rise * 0.6, h * r(0.32, 0.5) * (0.65 + Math.sin(Math.PI * q) * 0.55)]);
+  }
+  const shape = new Path2D();
+  for (const [px, py, pr] of puffs) { shape.moveTo(px + pr, py); shape.arc(px, py, pr, 0, TAU); }
+  shape.rect(x - w / 2, y - h * 0.05, w, h * 0.3);
+  g.save();
+  g.globalAlpha = alpha;
+  if (line) { g.lineWidth = line * 2; g.strokeStyle = INK; g.lineJoin = 'round'; g.stroke(shape); }
+  const fill = g.createLinearGradient(0, y - h, 0, y + h * 0.3);
+  fill.addColorStop(0, rgba(lit));
+  fill.addColorStop(0.55, rgba(mix(lit, belly, 0.45)));
+  fill.addColorStop(1, rgba(belly));
+  g.fillStyle = fill;
+  g.fill(shape);
+  g.clip(shape);
+  // a brushed rim of light along the tops, and dry-brush streaks under the belly
+  for (const [px, py, pr] of puffs) {
+    const shine = g.createRadialGradient(px - pr * 0.25, py - pr * 0.45, pr * 0.1, px, py - pr * 0.3, pr);
+    shine.addColorStop(0, rgba(mix(lit, [255, 255, 255], 0.6), 0.75));
+    shine.addColorStop(1, rgba(lit, 0));
+    g.fillStyle = shine;
+    g.fillRect(px - pr, py - pr * 1.4, pr * 2, pr * 2);
+  }
+  for (let i = 0; i < 6; i++) swipe(g, x - w * 0.5 + r(0, w * 0.6), y + h * r(0.05, 0.22), w * r(0.2, 0.45), h * 0.06, r(-0.05, 0.05), belly, r(0.2, 0.4), r);
+  g.restore();
+}
+
+/** A crescent moon: an ink rim and a pale face, the shadowed side bitten clean out of both. */
+function crescent(g: G, x: number, y: number, size: number) {
+  const layer = canvas(Math.ceil(size * 3), Math.ceil(size * 3)), l = layer.getContext('2d')!, c = size * 1.5;
+  const disc = (dx: number, dy: number, rad: number, fill: string) => { l.fillStyle = fill; l.beginPath(); l.arc(c + dx, c + dy, rad, 0, TAU); l.fill(); };
+  disc(0, 0, size + 5, INK);
+  disc(0, 0, size - 2, rgba([255, 242, 206]));
+  disc(-size * 0.25, size * 0.2, size * 0.7, rgba([238, 220, 180], 0.6));
+  l.globalCompositeOperation = 'destination-out';
+  disc(size * 0.48, -size * 0.2, size * 0.86, '#000');
+  l.globalCompositeOperation = 'source-over';
+  g.drawImage(layer, x - c, y - c);
+}
+
+/** A twinkle: a soft glow and a thin four-pointed cross. */
+function twinkle(g: G, x: number, y: number, s: number, colour: number[], alpha = 1) {
+  const glow = g.createRadialGradient(x, y, 0, x, y, s * 2.2);
+  glow.addColorStop(0, rgba(colour, 0.55 * alpha));
+  glow.addColorStop(1, rgba(colour, 0));
+  g.fillStyle = glow;
+  g.fillRect(x - s * 2.2, y - s * 2.2, s * 4.4, s * 4.4);
+  g.fillStyle = rgba(mix(colour, [255, 255, 255], 0.6), alpha);
+  g.beginPath();
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU, d = k % 2 ? s * 0.16 : s * (k % 4 === 0 ? 1.4 : 0.9); g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); }
+  g.fill();
+}
+
+/** Dust of tiny stars, thick or thin, fading where fade says. */
+function starDust(g: G, w: number, top: number, bottom: number, count: number, r: R, fade = (_y: number) => 1) {
+  for (let i = 0; i < count; i++) {
+    const x = r(0, w), y = r(top, bottom), a = fade(y) * r(0.3, 1), s = r() < 0.92 ? r(0.6, 1.6) : r(1.6, 2.8);
+    if (a <= 0.02) continue;
+    g.fillStyle = `rgba(${r() < 0.2 ? '255,226,190' : r() < 0.3 ? '200,214,255' : '255,255,255'},${a})`;
+    g.fillRect(x, y, s, s);
+  }
+}
+
+/** The way up: rooftops and lit windows at the foot, then dusk, blue sky and clouds, then night and stars at the top.
+ *  Tall, so a rising shot can pan up it as the fighters climb. */
+function paintHeavens(w = 1280, h = 2560) {
+  const c = canvas(w, h), g = c.getContext('2d')!, r = dice(424242);
+  const sky = g.createLinearGradient(0, h, 0, 0);
+  [[0, [255, 196, 128]], [0.12, [240, 150, 120]], [0.3, [130, 160, 220]], [0.5, [70, 110, 196]], [0.7, [30, 44, 120]], [0.86, [12, 14, 52]], [1, [4, 5, 22]]]
+    .forEach(([at, col]) => sky.addColorStop(at as number, rgba(col as number[])));
+  g.fillStyle = sky;
+  g.fillRect(0, 0, w, h);
+  // stars come out as the sky darkens
+  starDust(g, w, 0, h * 0.62, 1400, r, (y) => Math.min(1, Math.max(0, (h * 0.6 - y) / (h * 0.35))));
+  for (let i = 0; i < 26; i++) { const y = r(0, h * 0.4); twinkle(g, r(0, w), y, r(5, 13), [230, 236, 255], Math.min(1, (h * 0.45 - y) / (h * 0.2))); }
+  // the brightest of them, to the right
+  twinkle(g, w * 0.78, h * 0.08, 42, [255, 236, 170]);
+  twinkle(g, w * 0.78, h * 0.08, 18, [255, 255, 255]);
+  // a moon peeking over the high clouds
+  crescent(g, w * 0.2, h * 0.17, 70);
+  // clouds: thick and warm low down, thin and blue-grey higher up
+  for (let i = 0; i < 26; i++) {
+    const y = r(0.3, 0.9) * h, warm = (y / h - 0.3) / 0.6;
+    const lit = mix([180, 196, 240], [255, 236, 214], warm), belly = mix([60, 70, 140], [200, 130, 130], warm);
+    cloud(g, r(-0.1, 1.1) * w, y, r(220, 520), r(70, 150), lit, belly, r, 5, r(0.7, 1));
+  }
+  // rooftops and chimneys against the dusk, with lit windows
+  g.fillStyle = INK;
+  let x = -20;
+  while (x < w + 20) {
+    const bw = r(90, 200), top = h - r(90, 210);
+    g.beginPath(); g.moveTo(x, h); g.lineTo(x, top + 30); g.lineTo(x + bw / 2, top); g.lineTo(x + bw, top + 30); g.lineTo(x + bw, h); g.fill();
+    if (r() < 0.7) g.fillRect(x + bw * r(0.2, 0.7), top - r(30, 60), 18, 60);
+    for (let k = 0; k < 3; k++) if (r() < 0.55) {
+      g.fillStyle = rgba([255, 214, 120], r(0.6, 1));
+      g.fillRect(x + bw * r(0.15, 0.75), top + r(50, 120), 14, 20);
+      g.fillStyle = INK;
+    }
+    x += bw - 6;
+  }
+  grit(g, w, h, r, 0.6);
+  return c;
+}
+
+/** A field of stars: a dark, deep sky, the milky band across it, a crescent moon and the twinkles. */
+function paintStarfield(w = 1280, h = 720) {
+  const c = canvas(w, h), g = c.getContext('2d')!, r = dice(777);
+  const sky = g.createRadialGradient(w * 0.5, h * 0.55, h * 0.1, w * 0.5, h * 0.5, w * 0.8);
+  sky.addColorStop(0, rgba([34, 40, 110])); sky.addColorStop(0.5, rgba([14, 16, 56])); sky.addColorStop(1, rgba([3, 3, 16]));
+  g.fillStyle = sky;
+  g.fillRect(0, 0, w, h);
+  // the milky band, brushed across at a slant
+  g.save();
+  g.translate(w / 2, h / 2); g.rotate(-0.42); g.translate(-w / 2, -h / 2);
+  for (let i = 0; i < 70; i++) {
+    const x = r(-0.2, 1.2) * w, y = h * 0.5 + r(-0.11, 0.11) * h, s = r(40, 140);
+    const glow = g.createRadialGradient(x, y, 0, x, y, s);
+    glow.addColorStop(0, `rgba(${r() < 0.5 ? '190,170,255' : '170,200,255'},${r(0.05, 0.14)})`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = glow; g.fillRect(x - s, y - s, s * 2, s * 2);
+  }
+  starDust(g, w * 1.4, h * 0.38, h * 0.62, 1600, r);
+  for (let i = 0; i < 12; i++) swipe(g, r(-0.2, 1) * w, h * 0.5 + r(-0.06, 0.06) * h, r(0.2, 0.5) * w, h * 0.012, r(-0.03, 0.03), [8, 8, 30], r(0.2, 0.45), r);
+  g.restore();
+  starDust(g, w, 0, h, 900, r);
+  for (let i = 0; i < 30; i++) twinkle(g, r(0, w), r(0, h), r(4, 12), r() < 0.3 ? [255, 226, 170] : [214, 224, 255]);
+  // a crescent moon, in ink and paint
+  const mx = w * 0.82, my = h * 0.2;
+  const glow = g.createRadialGradient(mx, my, 40, mx, my, 160);
+  glow.addColorStop(0, 'rgba(255,240,200,0.35)'); glow.addColorStop(1, 'rgba(255,240,200,0)');
+  g.fillStyle = glow; g.fillRect(mx - 160, my - 160, 320, 320);
+  crescent(g, mx, my, 62);
+  // a few thin clouds low down, dark against the stars
+  for (let i = 0; i < 5; i++) cloud(g, r(0, 1) * w, h * r(0.86, 1.02), r(260, 460), r(50, 90), [60, 66, 130], [16, 16, 46], r, 0, r(0.6, 0.9));
+  grit(g, w, h, r, 0.5);
+  const dusk = g.createRadialGradient(w / 2, h / 2, h * 0.35, w / 2, h / 2, w * 0.72);
+  dusk.addColorStop(0, 'rgba(0,0,0,0)'); dusk.addColorStop(1, 'rgba(0,0,0,0.5)');
+  g.fillStyle = dusk; g.fillRect(0, 0, w, h);
+  return c;
+}
+
 /** A splash sky behind a super: focus lines out from the middle, a thrown splash of paint, swipes, drips and grit. */
 export function paintSky(kind: string, w = 1280, h = 720) {
+  if (kind === 'heavens') return paintHeavens();
+  if (kind === 'stars') return paintStarfield(w, h);
   const look = SKY[kind];
   if (!look) return null;
   const c = canvas(w, h), g = c.getContext('2d')!;
@@ -451,6 +600,11 @@ const CUT: Record<string, { w?: number; h?: number; draw: (g: G, r: R, w: number
   star: {
     draw: (g, r) => {
       coat(g, path((p) => { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k / 10) * TAU, d = k % 2 ? 100 : 230; p.lineTo(256 + Math.cos(a) * d, 270 + Math.sin(a) * d); } p.closePath(); }), [246, 190, 40], r, { drip: [200, 320, 440] });
+    },
+  },
+  cloud: {
+    draw: (g, r) => {
+      cloud(g, 256, 330, 420, 200, [250, 246, 255], [150, 160, 210], r, 7);
     },
   },
   zzz: {

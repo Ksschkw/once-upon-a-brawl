@@ -87,8 +87,8 @@ export function textureOf(image: HTMLImageElement) {
   return texture;
 }
 
-const SKIES = ['porridge', 'cold', 'gold', 'poison', 'frost', 'night', 'blood', 'forest', 'dream', 'thorn', 'white', 'ink'] as const;
-const CUTS = ['bowl', 'spoon', 'apple', 'coffin', 'star', 'zzz', 'thorn', 'wolf', 'jaw_top', 'jaw_bottom', 'slash', 'blob', 'feather', 'heart', 'shard', 'crown', 'splat_burst', 'splat_throw', 'splat_mist', 'splat_swipe'] as const;
+const SKIES = ['porridge', 'cold', 'gold', 'poison', 'frost', 'night', 'blood', 'forest', 'dream', 'thorn', 'white', 'ink', 'heavens', 'stars'] as const;
+const CUTS = ['bowl', 'spoon', 'apple', 'coffin', 'star', 'zzz', 'thorn', 'wolf', 'jaw_top', 'jaw_bottom', 'slash', 'blob', 'feather', 'cloud', 'heart', 'shard', 'crown', 'splat_burst', 'splat_throw', 'splat_mist', 'splat_swipe'] as const;
 export type Sky = (typeof SKIES)[number];
 export type CutKind = (typeof CUTS)[number];
 export const sky = (kind: Sky) => art(`sky/${kind}`);
