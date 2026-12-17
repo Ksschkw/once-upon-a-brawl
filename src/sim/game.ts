@@ -31,7 +31,7 @@ export interface Fighter {
 }
 
 export interface GameEvent {
-  type: 'hit' | 'block' | 'sweet' | 'super' | 'max' | 'ko' | 'throw' | 'armor' | 'counter' | 'trap' | 'bounce' | 'cinema' | 'combo';
+  type: 'hit' | 'block' | 'sweet' | 'super' | 'max' | 'ko' | 'throw' | 'armor' | 'counter' | 'trap' | 'bounce' | 'cinema' | 'combo' | 'maxBreak';
   who: number; x: number; y: number; heavy: boolean;
   damage?: number; scaling?: number; tag?: 'COUNTER' | 'PUNISH';
 }
@@ -355,6 +355,10 @@ function apply(g: Game, i: number, move: Move, at?: number) {
     return;
   }
 
+  if (d.maxTimer > 0) {                                // a clean hit knocks you out of MAX mode
+    d.maxTimer = 0;
+    g.events.push({ type: 'maxBreak', who: 1 - i, x: d.x, y: d.y + 1000, heavy: false });
+  }
   const inCombo = d.state === 'hit' || d.state === 'airHit';
   // hitting someone during their own attack: before it ends is a counter hit, after is a punish
   const theirs = moveOf(d);

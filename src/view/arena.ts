@@ -495,6 +495,13 @@ export class Arena {
         sound('super');
         return;
       }
+      case 'maxBreak': {                                  // knocked out of MAX: the glow cracks off them in shards
+        const colour = hexOf(AURA[game.f[e.who].char]);
+        const rand = (a: number, b: number) => a + Math.random() * (b - a);
+        for (let k = 0; k < 12; k++) effects.fling('shard', x + rand(-0.25, 0.25), y + rand(-0.4, 0.4), { size: rand(0.08, 0.16), vx: rand(-0.035, 0.035), vy: rand(0.0, 0.04), spin: rand(-0.3, 0.3), gravity: 0.0018, life: 30, add: true }, colour);
+        particles.ring(x, y, colour, 1.0);
+        return;
+      }
       case 'max': {
         const colour = AURA[game.f[e.who].char];
         effects.word('MAX!', x, 2.1, colour);
@@ -759,10 +766,23 @@ export class Arena {
       this.shadows[i].scale.setScalar(Math.max(0.55, 1 - p.y / 3500));
 
       if (side.flash > 0) side.flash--;
-      const power = p.maxTimer > 0 ? 0.18 + 0.1 * Math.sin(g.frame / 4) : 0;
+      // a super's opening blow is the trigger: until it lands or misses, they burn bright in their own colour,
+      // so it never looks like an ordinary attack, and only if it connects does the rest play out
+      const trigger = !!move?.isSuper && p.state === 'attack' && !p.moveHit && p.frame <= move.startup + move.active;
+      const power = trigger ? 0.3 + 0.1 * Math.sin(g.frame / 1.6) : p.maxTimer > 0 ? 0.18 + 0.1 * Math.sin(g.frame / 4) : 0;
       side.view.flash(side.flash ? side.flashColour : hexOf(AURA[p.char]), side.flash ? Math.min(0.45, side.flash / 16) : power);
 
       if (frozen) return;
+      if (trigger && move) {
+        const aura = hexOf(AURA[p.char]);
+        if (p.frame === 1) this.particles.ring(x, 0, aura, 1.4, true);
+        const tip = side.trail.tip();
+        if (p.frame % 2 === 0) this.particles.streaks(tip ? tip.x : x + p.facing * 0.5, tip ? tip.y : p.y / 1000 + 1.1, p.facing, aura, 2, 0.6);
+        if (p.frame % 6 === 0) this.particles.streaks(x, p.y / 1000 + 0.2, -p.facing, aura, 3, 0.4);
+      } else if (move?.isSuper && p.state === 'attack' && !p.moveHit && p.frame === move.startup + move.active + 1) {
+        this.particles.dust(x + p.facing * 0.4, 6, 0.4);              // missed: the light gutters out
+        this.particles.ring(x, p.y / 1000 + 1, 0x8a8a8a, 0.6);
+      }
       // the swing is followed, so the paint stroke of a hit lies along it, but no ribbon is drawn behind it: in the
       // striker's colour it smeared across their own body
       const swinging = !!move && !move.counter && !move.trap && !move.throwMove && p.frame >= move.startup - 4 && p.frame <= move.startup + move.active + 3;

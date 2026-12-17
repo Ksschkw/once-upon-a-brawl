@@ -465,3 +465,20 @@ describe('pairs pressed in quick succession', () => {
     expect(g.f[0].move).not.toBe('throw');
   });
 });
+
+describe('MAX mode', () => {
+  it('ends when a clean hit lands on you, but not when you block', () => {
+    const g = close();
+    g.f[1].maxTimer = 300;
+    let blocked = false;
+    step(g, [L, RIGHT]);                                         // they hold away: a block keeps MAX going
+    for (let i = 0; i < 20; i++) { step(g, [0, RIGHT]); blocked ||= g.f[1].state === 'block'; }
+    expect(blocked).toBe(true);
+    expect(g.f[1].maxTimer).toBeGreaterThan(0);
+    const h = close();
+    h.f[1].maxTimer = 300;
+    step(h, [L, 0]);
+    run(h, 20);
+    expect(h.f[1].maxTimer).toBe(0);
+  });
+});
