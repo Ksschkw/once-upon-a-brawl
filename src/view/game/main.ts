@@ -5,7 +5,8 @@ import { CharId, ROSTER, SPECIAL_LIST, commandOf } from '../../sim/moves';
 import { Arena, CARD, createRenderer, faceCards, Roster, FINALE_FACE, FINALE_LOSER, FINALE_STILL, INTRO, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Cpu } from '../cpu';
-import { onFightStart, playOpeningMusic, playVoice, resetMatchVoices } from '../audio';
+import { getVolumes, onFightStart, playOpeningMusic, playVoice, resetMatchVoices, setVolumes } from '../audio';
+import { DIFFICULTY_NAME, Difficulty, getDifficulty, setDifficulty } from '../cpu';
 import { sound } from '../effects';
 import { fonts } from '../overlay';
 import { bookReady } from '../paint';
@@ -140,11 +141,52 @@ function chapter(i: number) {
   const id = CHOICES[i].id;
   sound('block');
   if (id === 'desk') location.href = page('dev/');
+  else if (id === 'settings') openSettings();
   else withCast(() => {
     lessons = id === 'lessons';
     solo = id === 'cpu' || lessons;
     toSelect();
   });
+}
+
+// ---------- settings ----------
+let settings: HTMLElement | null = null, settingRow = 0;
+const SOUND: [keyof ReturnType<typeof getVolumes>, string][] = [['master', 'All sound'], ['music', 'Music'], ['sfx', 'Blows'], ['voices', 'Voices'], ['announcer', 'Announcer']];
+const LEVEL_IDS: Difficulty[] = ['easy', 'normal', 'hard'];
+function openSettings() {
+  settings?.remove();
+  settings = document.createElement('div');
+  settings.className = 'screen pause settings';
+  document.body.append(settings);
+  drawSettings();
+}
+function drawSettings() {
+  if (!settings) return;
+  const level = getDifficulty(), vol = getVolumes();
+  const row = (i: number, label: string, body: string) => `<div class="setting${i === settingRow ? ' on' : ''}" data-row="${i}"><b>${label}</b><span>${body}</span></div>`;
+  settings.innerHTML = `<div class="sheet"><h1>Settings</h1>
+    ${row(0, 'Rival', LEVEL_IDS.map((d) => `<button class="tab${d === level ? ' on' : ''}" data-level="${d}">${DIFFICULTY_NAME[d]}</button>`).join(''))}
+    <p class="about">${{ easy: 'Slow to react, rarely blocks, keeps it simple.', normal: 'Reacts like a fair player and mixes things up.', hard: 'Quick, guards well and strings its blows together.' }[level]}</p>
+    ${SOUND.map(([key, label], k) => row(k + 1, label, `<input type="range" min="0" max="100" value="${Math.round(vol[key] * 100)}" data-vol="${key}">`)).join('')}
+    <p class="keys">${glyph('jump')}${glyph('crouch')} choose · ${glyph('walk')} change · ${glyph('back')} back</p></div>`;
+  settings.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => (b.onclick = () => { setDifficulty(b.dataset.level as Difficulty); settingRow = 0; drawSettings(); }));
+  settings.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((input) => (input.oninput = () => setVolumes({ [input.dataset.vol!]: +input.value / 100 })));
+}
+function closeSettings() { settings?.remove(); settings = null; book.refresh(); }
+function settingKey(k: string) {
+  if (k === 'Escape' || k === 'Backspace') return closeSettings();
+  if (UP_KEYS.includes(k)) settingRow = (settingRow + SOUND.length) % (SOUND.length + 1);
+  else if (DOWN_KEYS.includes(k)) settingRow = (settingRow + 1) % (SOUND.length + 1);
+  else if (k === 'KeyA' || k === 'ArrowLeft' || k === 'KeyD' || k === 'ArrowRight') {
+    const step = k === 'KeyA' || k === 'ArrowLeft' ? -1 : 1;
+    if (settingRow === 0) setDifficulty(LEVEL_IDS[Math.max(0, Math.min(2, LEVEL_IDS.indexOf(getDifficulty()) + step))]);
+    else {
+      const key = SOUND[settingRow - 1][0];
+      setVolumes({ [key]: Math.max(0, Math.min(1, Math.round(getVolumes()[key] * 10 + step) / 10)) });
+    }
+  } else return;
+  sound('swing');
+  drawSettings();
 }
 
 // ---------- choosing ----------
@@ -321,8 +363,13 @@ function lessonRival(): number {
   const near = Math.abs(g.f[0].x - g.f[1].x) < 850;
   return near ? (g.frame % 40 < 2 ? L : 0) : g.f[1].facing === 1 ? RIGHT : LEFT;
 }
+/** Every move player one starts, with the sim frame it started on: for checking inputs from the outside. */
+const started: [number, string][] = [];
 function lessonFrame() {
-  arena.tick(read(0), lessonRival());
+  const input = read(0);
+  arena.tick(input, lessonRival());
+  const me = arena.game.f[0];
+  if (me.state === 'attack' && me.frame === 1) started.push([arena.game.frame, me.move]);
   hud.tick(arena.game);
   hud.time(null, 'LESSONS');
   tutorial?.update(arena.game, picks[0]);
@@ -523,6 +570,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(k)) return;
+  if (settings) return settingKey(k);
   if (screen === 'book') {
     if (!book.onMenu) {
       if (k === 'Escape' || k === 'Backspace') book.skip();
@@ -560,7 +608,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('pointermove', (e) => {
-  if (screen !== 'book') return;
+  if (screen !== 'book' || settings) return;
   const i = book.pick(e.clientX, e.clientY);
   if (i !== null) book.select(i);
 });
@@ -571,6 +619,7 @@ function skipTalk() {
 }
 
 window.addEventListener('pointerdown', (e) => {
+  if (settings) { if (!(e.target as Element).closest('.sheet')) closeSettings(); return; }
   if (screen === 'fight' && !paused && !lessons && arena.intro > 0) return skipTalk();
   if (screen !== 'book') return;
   if (!book.onMenu) { book.next(); sound('swing'); return; }
@@ -631,6 +680,9 @@ renderer.setAnimationLoop((now) => {
     arena.draw();
   },
   get screen() { return screen; },
+  /** The lesson room with two fighters picked, for checking real key presses: see `started`. */
+  practice(a: CharId, b: CharId) { picks[0] = a; picks[1] = b; lessons = true; solo = true; started.length = 0; startLessons(); },
+  started,
   /** The ballroom's hour, for trying the three styles: 0 waltz, 1 disco, 2 midnight. */
   ball(mood: 0 | 1 | 2) { band.turn(mood); arena.ballroom?.drive([0, 0.5, 1][mood]); },
   /** Stops the clock without the pause menu, for stills: `step` then runs frames by hand. */

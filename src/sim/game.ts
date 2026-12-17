@@ -16,6 +16,8 @@ export interface Fighter {
   move: string; moveHit: boolean;
   /** The move this one was cancelled out of, if that one hit; and how many blows this move has landed. */
   prev: string; struck: number;
+  /** The last blow of a string that landed, and frames since it recovered: still linkable for LINK frames. */
+  linked: string; linkAge: number;
   stun: number; crouching: boolean; heavy: boolean;
   combo: number; comboDamage: number; juggle: number;
   dirs: number[]; lastInput: number; buffer: number; bufferAge: number;
@@ -70,7 +72,7 @@ const PUSH_WIDTH = 460;
 function fighter(x: number, facing: 1 | -1, char: CharId): Fighter {
   return {
     char, armorUsed: false, bounced: false,
-    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0,
+    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0, linked: '', linkAge: 99,
     stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, chord: 0, chordAge: 99, floated: 0, charge: 0, holdS: 0, lights: 0, route: '', queued: [], queuedAge: [],
   };
 }
@@ -123,7 +125,8 @@ function start(g: Game, i: number, id: string): boolean {
     g.events.push({ type: 'super', who: i, x: p.x, y: p.y + 1100, heavy: true });
     g.hitstop = SUPER_FREEZE;
   }
-  p.prev = p.state === 'attack' && p.moveHit ? p.move : '';
+  p.prev = p.state === 'attack' && p.moveHit ? p.move : p.linkAge <= LINK && free(p) ? p.linked : '';
+  p.linked = '';
   p.lights = id === '5L' ? (p.prev === '5L' ? p.lights + 1 : 1) : 0;
   const letter = ROUTE_LETTER[id];
   p.route = letter ? ((ROUTE_LETTER[p.prev] ? p.route : '') + letter).slice(-6) : '';
@@ -149,6 +152,8 @@ function promote(p: Fighter) {
 const ROUTE_LETTER: Record<string, string> = { '5L': 'j', '2L': 'd', '5H': 'k', '2H': 'x' };
 /** Frames a press waits to be used: long enough to press the next button as the last one is still coming out. */
 export const BUFFER = 10;
+/** Frames after a landed blow recovers in which the next link of a string still counts. */
+const LINK = 8;
 
 /** a held or tapped L is settled where its press waits: queued behind a chain, or at the head */
 function settleHold(p: Fighter, b: number): void {
@@ -160,7 +165,8 @@ const FINISH_BIT = { J: L, K: H, L: S } as const;
 
 /** The fighter's own chain ender or combo finisher, if this press finishes one of their chains as it lands. */
 function finisher(p: Fighter, foe: Fighter, b: number): string {
-  if (p.y > 0 || p.state !== 'attack' || !p.moveHit || (foe.state !== 'hit' && foe.state !== 'airHit')) return '';
+  const landed = p.state === 'attack' ? p.moveHit : !!p.linked && p.linkAge <= LINK && free(p);
+  if (p.y > 0 || !landed || (foe.state !== 'hit' && foe.state !== 'airHit')) return '';
   const now = b & QDIR ? (b & 15 ? 0 : 5) : p.dirs[p.dirs.length - 1] ?? 5, moves = ROSTER[p.char].moves, own = CHAINS[p.char];
   for (const id of ['combo', 'LLLH'] as const) {
     const [chain, finish] = own[id];
@@ -326,10 +332,16 @@ function physics(g: Game, p: Fighter) {
 
 function timers(p: Fighter) {
   p.frame++;
+  if (p.linkAge < 99) p.linkAge++;
+  if (p.state === 'hit' || p.state === 'block' || p.state === 'airHit') p.linked = '';
   if (p.maxTimer > 0) p.maxTimer--;
   const move = moveOf(p);
   if (move?.rehit?.includes(p.frame)) p.moveHit = false;           // a flurry: the next blow may land
-  if (move && p.frame > move.startup + move.active + move.recovery) set(p, p.y > 0 ? 'air' : p.crouching ? 'crouch' : 'idle');
+  if (move && p.frame > move.startup + move.active + move.recovery) {
+    // a blow that landed stays linkable for a few frames after it recovers, so a string can be timed as a link too
+    if (p.moveHit && ROUTE_LETTER[p.move]) { p.linked = p.move; p.linkAge = 0; }
+    set(p, p.y > 0 ? 'air' : p.crouching ? 'crouch' : 'idle');
+  }
   else if ((p.state === 'hit' || p.state === 'block') && p.y === 0 && p.frame > p.stun) set(p, p.crouching ? 'crouch' : 'idle');
   else if (p.state === 'land' && p.frame >= 3) set(p, 'idle');
   else if (p.state === 'down' && p.frame >= 34) set(p, 'getup');

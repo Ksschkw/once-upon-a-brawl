@@ -382,6 +382,26 @@ describe('combo finishers', () => {
     expect(last).toBeGreaterThan(30);
   });
 
+  it('a string still links when the next press comes a moment after the last jab recovered', () => {
+    const g = createGame(false, 'goldilocks', 'goldilocks');
+    g.f[0].x = -300; g.f[1].x = 300;
+    const late = (input: number) => {                   // press, then wait until the blow is over and a few frames more
+      step(g, [input, 0]);
+      for (let i = 0; i < 60 && g.f[0].state === 'attack'; i++) step(g, [0, 0]);
+      run(g, 4);
+    };
+    late(L); late(L);
+    step(g, [H, 0]);
+    for (let i = 0; i < 20 && g.f[0].move === '5L'; i++) step(g, [0, 0]);
+    expect(g.f[0].move).toBe('LLLH');
+    const slow = createGame(false, 'goldilocks', 'goldilocks');     // far too late, and it is a plain heavy again
+    slow.f[0].x = -300; slow.f[1].x = 300;
+    for (const b of [L, L]) { step(slow, [b, 0]); for (let i = 0; i < 60 && slow.f[0].state === 'attack'; i++) step(slow, [0, 0]); run(slow, 30); }
+    step(slow, [H, 0]);
+    run(slow, 2);
+    expect(slow.f[0].move).toBe('5H');
+  });
+
   it('only the chain that hits, with no direction, makes it', () => {
     const g = createGame(false, 'goldilocks', 'goldilocks');
     g.f[0].x = -300; g.f[1].x = 300;
