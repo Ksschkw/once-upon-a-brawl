@@ -97,6 +97,7 @@ export function pressesFor(char: CharId, id: string, fwd: number, back: number):
   const jump = [...Array<number>(6).fill(UP), ...Array<number>(10).fill(0)];
   if (motion) return motionPresses(motion, fwd, back, S);
   if (id === '22L') return motionPresses(CHAINS[char].light, fwd, back, L);
+  if (id === 'ex') return own.ex ? motionPresses(own.ex, fwd, back, S | H) : null;
   if (own.hold?.held === id) return [...Array<number>(HOLD + 2).fill(S), 0];
   if (own.hold?.tap === id && id === '5S') return [S, 0];
   if (own.air?.any === id) return [...jump, S];

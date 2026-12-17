@@ -1,7 +1,7 @@
 // Deterministic fight logic: integers only, no clock, no randomness, no DOM.
 import { ASSISTS, Assist, drift, summon } from './assists';
 import { CHARGE, CHARGE_KEEP, DOWN, H, HELD, QDIR, HISTORY, HOLD, L, M, S, TAP, UP, airSpecialFor, downDown, madeMotion, motion, numpad, specialFor } from './input';
-import { APPLE, Box, CHAINS, CharId, INPUTS, Move, RIPOSTE, ROSTER } from './moves';
+import { APPLE, Box, CHAINS, CharId, INPUTS, Move, RIPOSTE, ROSTER, shortWhiff } from './moves';
 
 export type State =
   | 'idle' | 'walkF' | 'walkB' | 'crouch' | 'run' | 'backdash' | 'prejump' | 'air' | 'land'
@@ -38,7 +38,7 @@ export interface Fighter {
 }
 
 export interface GameEvent {
-  type: 'hit' | 'block' | 'sweet' | 'super' | 'max' | 'ko' | 'throw' | 'armor' | 'counter' | 'trap' | 'bounce' | 'cinema' | 'combo' | 'maxBreak';
+  type: 'hit' | 'block' | 'sweet' | 'super' | 'ex' | 'max' | 'ko' | 'throw' | 'armor' | 'counter' | 'trap' | 'bounce' | 'cinema' | 'combo' | 'maxBreak';
   who: number; x: number; y: number; heavy: boolean;
   damage?: number; scaling?: number; tag?: 'COUNTER' | 'PUNISH';
 }
@@ -66,6 +66,8 @@ export const MAX_TIME = 300;
 const RISE = 13, FALL = 18, HIT_RISE = 11, HIT_FALL = 14, PREJUMP = 3, JUMP_SCALE = 1150;
 /** The stage holds still this long when a super is unleashed: room for the fighter's performance. */
 export const SUPER_FREEZE = 66;
+/** The short stop a short ultimate opens with. */
+export const EX_FREEZE = 18;
 export const APPLE_ARM = 24, APPLE_LIFE = 600;
 const PUSH_WIDTH = 460;
 
@@ -103,6 +105,7 @@ export function hurtbox(p: Fighter): Box | null {
 export function hitbox(p: Fighter): Box | null {
   const move = moveOf(p);
   if (!move || p.moveHit || move.counter || move.trap) return null;
+  if (move.trigger && p.struck === 0 && p.frame > move.startup + move.trigger) return null;   // the trigger missed: no more
   return p.frame > move.startup && p.frame <= move.startup + move.active ? move.box : null;
 }
 
@@ -122,8 +125,13 @@ function start(g: Game, i: number, id: string): boolean {
     if (p.meter < move.cost && p.maxTimer === 0) return false;
     if (p.maxTimer > 0) p.maxTimer = 0;          // a super spends the rest of MAX mode
     else p.meter -= move.cost;
-    g.events.push({ type: 'super', who: i, x: p.x, y: p.y + 1100, heavy: true });
-    g.hitstop = SUPER_FREEZE;
+    if (move.trigger) {                          // a short ultimate: a flash of colour, not the full stop and title
+      g.events.push({ type: 'ex', who: i, x: p.x, y: p.y + 1100, heavy: true });
+      g.hitstop = EX_FREEZE;
+    } else {
+      g.events.push({ type: 'super', who: i, x: p.x, y: p.y + 1100, heavy: true });
+      g.hitstop = SUPER_FREEZE;
+    }
   }
   p.prev = p.state === 'attack' && p.moveHit ? p.move : p.linkAge <= LINK && free(p) ? p.linked : '';
   p.linked = '';
@@ -189,6 +197,7 @@ function wanted(p: Fighter, foe: Fighter): string {
   // a chain of normals that hit, finished with the right button: the fighter's own combo or string ender
   const fin = finisher(p, foe, b);
   if (fin) return fin;
+  if (b & S && b & (M | H) && own.ex && moves.ex && madeMotion(own.ex, p.dirs)) return 'ex';
   if (b & S && b & (M | H)) return down && p.meter >= MAX_METER ? 'ultra' : 'super';
   if (b & L && b & H) return 'throw';
   if (b & HELD) return own.hold?.held ?? '';
@@ -230,7 +239,7 @@ function act(g: Game, i: number, input: number) {
       (p.maxTimer > 0 ? id !== current.id || !current.special : id === 'combo' || id === 'LLLH' || !!current.cancels?.includes(id));
     // the first of a quick pair already started its own blow: the pair takes over before that blow lands
     const upgrade = !!next && !!current && p.state === 'attack' && !p.moveHit && p.frame <= CHORD + 1 && !current.isSuper &&
-      (id === 'super' || id === 'ultra' || id === 'throw');
+      (id === 'super' || id === 'ultra' || id === 'ex' || id === 'throw');
     if ((canAct || canCancel || upgrade) && start(g, i, id)) {
       p.bufferAge = 99;
       promote(p);                                  // the next press waiting behind it
@@ -337,7 +346,8 @@ function timers(p: Fighter) {
   if (p.maxTimer > 0) p.maxTimer--;
   const move = moveOf(p);
   if (move?.rehit?.includes(p.frame)) p.moveHit = false;           // a flurry: the next blow may land
-  if (move && p.frame > move.startup + move.active + move.recovery) {
+  const ends = move?.trigger && p.struck === 0 ? shortWhiff(move) : move ? move.startup + move.active + move.recovery : 0;
+  if (move && p.frame > ends) {
     // a blow that landed stays linkable for a few frames after it recovers, so a string can be timed as a link too
     if (p.moveHit && ROUTE_LETTER[p.move]) { p.linked = p.move; p.linkAge = 0; }
     set(p, p.y > 0 ? 'air' : p.crouching ? 'crouch' : 'idle');

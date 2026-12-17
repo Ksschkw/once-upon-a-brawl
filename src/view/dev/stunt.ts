@@ -38,7 +38,7 @@ export class Stunt {
     const move = ROSTER[char].moves[id];
     arena.setup([char, foe], true);
     const g = arena.game;
-    const gap = move.throwMove ? 650 : move.assist ? 2600 : id === 'runH' ? 3200 : move.dive ? 2200 : id.length > 2 && !move.isSuper ? 1600 : 1300;
+    const gap = id === 'ex' ? 600 : move.throwMove ? 650 : move.assist ? 2600 : id === 'runH' ? 3200 : move.dive ? 2200 : id.length > 2 && !move.isSuper ? 1600 : 1300;
     g.f[0].x = -gap / 2;
     g.f[1].x = gap / 2;
     g.f[0].meter = 3000;
@@ -68,4 +68,4 @@ export class Stunt {
   get done() { return this.age > this.length; }
 }
 
-export const MOVE_ORDER = ['combo', 'LLLH', '22L', '5L', '2L', '5H', '2H', 'jL', 'jH', 'jD', 'runH', 'throw', '5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'jS', 'j236S', 'super', 'ultra'];
+export const MOVE_ORDER = ['combo', 'LLLH', '22L', '5L', '2L', '5H', '2H', 'jL', 'jH', 'jD', 'runH', 'throw', '5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'jS', 'j236S', 'ex', 'super', 'ultra'];

@@ -39,6 +39,7 @@ export interface Move {
   ride?: boolean;              // carried by Papa Bear: the view puts him underneath
   rehit?: number[];            // frames at which it may strike again: a flurry of several blows in one move
   finale?: Finale;             // from this frame on, its blows land as the last, big one
+  trigger?: number;            // frames after startup its opening blow has to land in, or the rest never comes
 }
 /** The closing blow of a flurry: everything it changes from the blows before it. */
 export interface Finale { at: number; damage: number; hitstop: number; hitstun: number; push: number; launch?: { vx: number; vy: number }; knockdown?: boolean }
@@ -49,6 +50,18 @@ const combo = (name: string, hits: number[], each: number, last: Omit<Finale, 'a
   ({ id: 'combo', name, startup: hits[0] - 1, active: hits[hits.length - 1] - hits[0] + 3, recovery: total - hits[hits.length - 1] - 2,
     damage: each, hitstun: 26, blockstun: 14, hitstop: 7, push: 12, box, level: 'mid', juggle: 1, rehit: hits.slice(1),
     finale: { at: hits[hits.length - 1], ...last }, drive: { from: 1, to: hits[hits.length - 1], vx: drive }, cancels: ['super', 'ultra'] });
+
+/** A short ultimate: one bar of meter, no scene and no change of camera. Its opening blow is the trigger, lit in the
+ *  fighter's colour; only if that lands do the rest of `hits` follow, the last as `finale`. A trigger that misses or
+ *  is blocked ends the move a moment later. */
+const SHORT_WHIFF = 22;
+const shortUltimate = (name: string, hits: number[], each: number, last: Omit<Finale, 'at'>, total: number, drive = 40, box: Box = { x: 50, y: 400, w: 950, h: 1150 }): Move =>
+  ({ id: 'ex', name, startup: hits[0] - 1, active: hits[hits.length - 1] - hits[0] + 3, recovery: total - hits[hits.length - 1] - 2,
+    damage: each, hitstun: 30, blockstun: 16, hitstop: 9, push: 10, box, level: 'mid', juggle: 0, rehit: hits.slice(1),
+    finale: { at: hits[hits.length - 1], ...last }, drive: { from: 1, to: hits[hits.length - 1], vx: drive },
+    special: true, isSuper: true, cost: 1000, chip: 20, trigger: 4, invuln: [1, hits[0] - 1] });
+/** Frames a short ultimate whose trigger missed takes to finish. */
+export const shortWhiff = (move: Move) => move.startup + (move.trigger ?? 0) + SHORT_WHIFF;
 
 /** What each fighter's combo is called, for the callout and the move lists. */
 export const COMBO_NAME: Record<CharId, string> = {
@@ -64,7 +77,7 @@ export const COMMANDS: Record<string, string> = {
   'combo': 'a chain of blows, then L, each as the last one hits', '22L': 'a motion, then J', 'LLLH': 'a chain of blows, then a finisher, each as the last one hits', 'jD': 'in the air: down + K', 'runH': 'while running: K', 'super': 'L + K together or quickly one after the other (2 bars)', 'ultra': 'down + L + K together or quickly one after the other (3 bars)',
 };
 
-const SPECIALS = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', '22L', 'super', 'ultra'];
+const SPECIALS = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', '22L', 'ex', 'super', 'ultra'];
 
 /**
  * The taps that make each fighter's own specials. Walk, jump, J, K, L, throw, the super and the plain L,
@@ -84,16 +97,18 @@ export interface Inputs {
   air?: { any?: string; ff?: string };
   /** down, down, K is a plain down + K for them (their 22H moved to L). */
   noDownDownK?: boolean;
+  /** The motion before L + K that makes their short ultimate, for those who have one. */
+  ex?: Motion;
 }
 export const INPUTS: Record<CharId, Inputs> = {
   // all-rounder: the bears come on back, back and down, down
-  goldilocks: { motions: [['ff', '236S'], ['bf', '63214S'], ['bb', '22S'], ['dd', '22H']], noDownDownK: true },
+  goldilocks: { motions: [['ff', '236S'], ['bf', '63214S'], ['bb', '22S'], ['dd', '22H']], noDownDownK: true, ex: 'fb' },
   // slow and steady: the crush is a deliberate forward, back; the mirror goes up when L is held
   snowwhite: { motions: [['fb', '63214S'], ['ff', '236S'], ['dd', '22S']], back: '5S', hold: { held: '4S', tap: '5S', onRelease: false } },
   // fights in the air: the swoop and the dash work off the ground too
-  pan: { motions: [['ff', '236S'], ['db', '63214S'], ['dd', '22S']], air: { any: 'jS', ff: 'j236S' } },
+  pan: { motions: [['ff', '236S'], ['db', '63214S'], ['dd', '22S']], air: { any: 'jS', ff: 'j236S' }, ex: 'bf' },
   // rushes in: the rush is stored by holding back
-  redhood: { motions: [['charge', '236S'], ['bf', '63214S'], ['dd', '22S']] },
+  redhood: { motions: [['charge', '236S'], ['bf', '63214S'], ['dd', '22S']], ex: 'ff' },
   // sleepy: lie down for the nap, wind up the pillow and let it go
   star: { motions: [['fb', '63214S'], ['dd', '5S']], hold: { held: '236S', onRelease: true } },
 };
@@ -122,6 +137,7 @@ export function commandOf(char: CharId, id: string): string {
   const own = INPUTS[char];
   if (id === 'combo' || id === 'LLLH') return chainText(CHAINS[char][id]);
   if (id === '22L') return motionText(CHAINS[char].light, 'J');
+  if (id === 'ex' && own.ex) return `${motionText(own.ex, 'L + K')} (1 bar)`;
   const motion = own.motions.find(([, m]) => m === id);
   if (motion) return motionText(motion[0], 'L');
   if (own.hold?.held === id) return own.hold.onRelease ? 'hold L, then let go' : 'hold L';
@@ -131,7 +147,7 @@ export function commandOf(char: CharId, id: string): string {
   return COMMANDS[id] ?? id;
 }
 /** The specials one fighter has, in move-list order. */
-export const SPECIAL_LIST = ['combo', 'LLLH', '22L', '5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'jS', 'j236S', 'super', 'ultra'];
+export const SPECIAL_LIST = ['combo', 'LLLH', '22L', '5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'jS', 'j236S', 'ex', 'super', 'ultra'];
 
 const m = (move: Move): Move => move;
 const NO_BOX: Box = { x: 0, y: 0, w: 0, h: 0 };
@@ -185,6 +201,8 @@ export const GOLDILOCKS: Record<string, Move> = {
   'runH': dive('runH', 'Bowl Over', 75, 100, 62, false, 'mid'),
   // too hot (a quick spoon tap), too cold (a frosty swing), just right (a leaping smash)
   'combo': combo('Three Bowls', [7, 22, 41], 26, { damage: 62, hitstop: 20, hitstun: 30, push: 40, launch: { vx: 46, vy: 120 }, knockdown: true }, 62),
+  // forward, back, L + K: a spoon stab, and if it lands, a breakfast's worth of blows and a leaping smash
+  'ex': shortUltimate('Porridge Panic', [8, 16, 24, 32, 46], 26, { damage: 80, hitstop: 22, hitstun: 34, push: 40, launch: { vx: 50, vy: 130 }, knockdown: true }, 66),
   // down, down, J: a foot stamped in a tantrum, low enough to catch toes
   '22L': m({ id: '22L', name: 'Tantrum Stomp', startup: 14, active: 4, recovery: 20, damage: 70, hitstun: 24, blockstun: 15, hitstop: 16, push: 40,
     box: { x: 150, y: 0, w: 680, h: 320 }, level: 'low', special: true, juggle: 3, chip: 7, launch: { vx: 18, vy: 104 }, cancels: ['super', 'ultra'] }),
@@ -292,6 +310,8 @@ export const PETER_PAN: Record<string, Move> = {
   'runH': dive('runH', 'Cannonball', 70, 115, 70, false, 'mid'),
   // four dagger slashes darting round them, then a crowing kick up
   'combo': combo("Lost Boys' Rush", [7, 14, 21, 27, 46], 17, { damage: 52, hitstop: 18, hitstun: 30, push: 20, launch: { vx: 16, vy: 196 }, knockdown: true }, 60, 34),
+  // back, forward, L + K: one dagger thrust, and if it lands, a darting cross of cuts and a kick that sends them skyward
+  'ex': shortUltimate('Never Grow Up', [8, 14, 20, 26, 36], 26, { damage: 80, hitstop: 20, hitstun: 34, push: 20, launch: { vx: 14, vy: 205 }, knockdown: true }, 64, 36),
   // down, down, J: onto his hands and a heel straight up, for anyone coming down on him
   '22L': m({ id: '22L', name: 'Tick-Tock Kick', startup: 9, active: 8, recovery: 22, damage: 75, hitstun: 28, blockstun: 14, hitstop: 17, push: 20,
     box: { x: 50, y: 1000, w: 780, h: 1000 }, level: 'mid', special: true, juggle: 3, chip: 7, invuln: [3, 9], launch: { vx: 20, vy: 172 }, knockdown: true, cancels: ['super', 'ultra'] }),
@@ -341,6 +361,8 @@ export const RED_HOOD: Record<string, Move> = {
   'runH': dive('runH', 'Shoulder Charge', 80, 120, 60, false, 'mid'),
   // elbow, knee, then a rising uppercut crackling with red lightning
   'combo': combo('Better to Hit You With', [6, 18, 34], 26, { damage: 58, hitstop: 22, hitstun: 30, push: 50, launch: { vx: 75, vy: 104 }, knockdown: true }, 58, 34),
+  // forward, forward, L + K: an elbow, and if it lands, knee, two fists and an uppercut that crackles red
+  'ex': shortUltimate('Pins and Needles', [6, 12, 18, 22, 32], 26, { damage: 80, hitstop: 22, hitstun: 34, push: 50, launch: { vx: 70, vy: 120 }, knockdown: true }, 60, 40),
   // down, down, J: a turning kick swung round like a woodcutter's axe
   '22L': m({ id: '22L', name: "Woodcutter's Spin", startup: 11, active: 4, recovery: 20, damage: 85, hitstun: 26, blockstun: 16, hitstop: 18, push: 50,
     box: { x: 100, y: 900, w: 820, h: 700 }, level: 'mid', special: true, juggle: 3, chip: 9, launch: { vx: 62, vy: 108 }, knockdown: true, cancels: ['super', 'ultra'] }),

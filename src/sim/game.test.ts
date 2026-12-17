@@ -504,3 +504,57 @@ describe('MAX mode', () => {
     expect(h.f[1].maxTimer).toBe(0);
   });
 });
+
+describe('short ultimates', () => {
+  const WAY: Record<string, number[]> = { fb: [RIGHT, 0, LEFT], bf: [LEFT, 0, RIGHT], ff: [RIGHT, 0, RIGHT] };
+  const own = { goldilocks: 'fb', pan: 'bf', redhood: 'ff' } as const;
+  /** The motion, then L + K on its last direction, from player one on the left facing right. */
+  const press = (g: Game, way: number[]) => {
+    for (const d of way.slice(0, -1)) { step(g, [d, 0]); step(g, [d, 0]); }
+    const last = way[way.length - 1];
+    step(g, [last | S | H, 0]);
+  };
+  it('only some fighters have one, each on a motion of their own', () => {
+    const have = chars.filter((c) => ROSTER[c].moves.ex);
+    expect(have.length).toBeGreaterThan(0);
+    expect(have.length).toBeLessThan(chars.length);
+    expect(new Set(have.map((c) => own[c as keyof typeof own])).size).toBe(have.length);
+  });
+  for (const who of ['goldilocks', 'pan', 'redhood'] as const) {
+    it(`${who}: the trigger lands and every blow follows, for one bar`, () => {
+      const g = createGame(false, who, 'goldilocks');
+      g.f[0].x = -300; g.f[1].x = 300; g.f[0].meter = 1000;
+      press(g, WAY[own[who]]);
+      for (let i = 0; i < 4 && g.f[0].move !== 'ex'; i++) step(g, [0, 0]);
+      expect(g.f[0].move).toBe('ex');
+      expect(g.f[0].meter).toBe(0);
+      const blows = landed(g);
+      expect(blows).toBe((ROSTER[who].moves.ex.rehit?.length ?? 0) + 1);
+      expect(g.f[1].state === 'airHit' || g.f[1].state === 'down').toBe(true);
+    });
+    it(`${who}: a missed trigger plays nothing more and ends soon`, () => {
+      const g = createGame(false, who, 'goldilocks');
+      g.f[0].x = -3000; g.f[1].x = 3000; g.f[0].meter = 1000;
+      press(g, WAY[own[who]]);
+      for (let i = 0; i < 4 && g.f[0].move !== 'ex'; i++) step(g, [0, 0]);
+      expect(g.f[0].move).toBe('ex');
+      let frames = 0;
+      for (; frames < 200 && (g.f[0].state === 'attack' || g.hitstop > 0); frames++) step(g, [0, 0]);
+      const move = ROSTER[who].moves.ex;
+      expect(frames).toBeLessThan(move.startup + move.active + move.recovery);
+      expect(g.f[1].hp).toBe(MAX_HP);
+    });
+  }
+  it('without the meter, or without the motion, it is the usual super or nothing', () => {
+    const g = createGame(false, 'goldilocks', 'goldilocks');
+    g.f[0].x = -300; g.f[1].x = 300;
+    press(g, WAY.fb);
+    run(g, 3);
+    expect(g.f[0].move).not.toBe('ex');
+    const s = createGame(false, 'snowwhite', 'goldilocks');
+    s.f[0].x = -300; s.f[1].x = 300; s.f[0].meter = 2000;
+    press(s, WAY.fb);
+    for (let i = 0; i < 4 && s.f[0].move !== 'super'; i++) step(s, [0, 0]);
+    expect(s.f[0].move).toBe('super');
+  });
+});

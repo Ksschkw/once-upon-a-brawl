@@ -81,6 +81,95 @@ const NAMED: Record<CharId, Record<string, Piece[]>> = {
   },
 };
 
+/** The short ultimates: the trigger first, then the flurry it opens, each blow timed to the sim's frames in moves.ts. */
+const SHORT: Partial<Record<CharId, Piece[]>> = {
+  goldilocks: [
+    piece('5S~standing-torch-melee-attack-stab', 0, 8, 3, 10), piece('5S~standing-torch-melee-attack-stab', 8, 10, 10, 13),   // the trigger: a stab
+    piece('5H~great-sword-slash', 10, 16, 19, 27), piece('5H~great-sword-slash', 16, 18, 27, 30),
+    piece('5S~standing-torch-melee-attack-stab', 18, 24, 5, 10),
+    piece('5H~baseball-hit', 24, 32, 0, 4),
+    piece('jH~mutant-jump-attack', 32, 46, 0, 10), piece('jH~mutant-jump-attack', 46, 66, 10, 24),                        // the leaping smash
+  ],
+  pan: [
+    piece('5S~stabbing', 0, 8, 3, 10),                                                                                  // the trigger: a thrust
+    piece('5H~stable-sword-inward-slash', 8, 14, 4, 11), piece('5S~stabbing', 14, 20, 4, 10), piece('5H~stable-sword-inward-slash', 20, 26, 5, 11),
+    piece('2H~flip-kick-2', 26, 36, 22, 33), piece('2H~flip-kick-2', 36, 44, 33, 34), piece('land', 44, 64, 0, 8),       // up and over, in one go
+  ],
+  redhood: [
+    piece('5S', 0, 6, 4, 10), piece('5S', 6, 8, 10, 14),                                                                // the trigger: an elbow
+    piece('2H', 8, 12, 6, 10), piece('2H', 12, 14, 10, 13),                                                             // knee
+    piece('5L~punching', 14, 18, 1, 7), piece('5L~punching', 18, 22, 1, 7),                                             // two fists
+    piece('5H', 22, 32, 3, 11), piece('5H', 32, 42, 11, 15), piece('5H', 42, 60, 15, 30),                               // the uppercut
+  ],
+};
+
+/** The clip and frame for frame `f` of a short ultimate. Once its trigger has missed (`landed` false past `window`),
+ *  the arm follows through for a moment and then settles back to the guard. */
+export function shortPose(char: CharId, f: number, landed: boolean, window: number, has: (clip: string) => boolean, idle: number): [string, number, number] | null {
+  const list = SHORT[char];
+  if (!list) return null;
+  if (!landed && f > window + 6) return ['idle', idle, 12];
+  const p = list.find((x) => f < x.until) ?? list[list.length - 1]!;
+  const t = Math.min(1, Math.max(0, (f - p.at) / Math.max(1, p.until - p.at)));
+  return [has(p.clip) ? p.clip : '5H', p.from + (p.to - p.from) * t, 3];
+}
+
+/** What each of them calls out as a short ultimate's last blow lands. */
+const SHORT_LINE: Partial<Record<CharId, [string, string, number]>> = {
+  goldilocks: ['BREAKFAST IS SERVED!', '#ffd83a', 3.4],
+  pan: ["I'LL NEVER GROW UP!", '#8dff7a', 3.2],
+  redhood: ['MIND THE PATH!', '#ff4a3d', 2.6],
+};
+
+/** Blow `n` of a short ultimate lands; blow 0 is the trigger, `last` the closing blow. Pictures, and the one line. */
+export function shortBlow(char: CharId, n: number, last: boolean, x: number, y: number, dir: number, v: ComboView) {
+  const { effects, particles } = v;
+  if (n === 0) {                                              // the trigger caught them: the rest is coming
+    particles.ring(x, y, 0xffffff, 1.2);
+    v.flash('#ffffff', 0.3);
+  }
+  if (last) {
+    const said = SHORT_LINE[char];
+    if (said) effects.word(said[0], x, y + 0.85, said[1], said[2]);
+    v.punch(0.18);
+  }
+  switch (char) {
+    case 'goldilocks':
+      if (!last) {
+        for (let k = 0; k < 3 + n; k++) effects.fling('splat_burst', x + rand(-0.1, 0.1), y + rand(-0.1, 0.2), { size: rand(0.1, 0.18), vx: dir * rand(0.005, 0.025), vy: rand(0.005, 0.03), gravity: 0.002, life: 26 }, 0xf3e2a0);
+        particles.rays(x, y, dir, 0xffd23a, 8 + n * 2, 1.2);
+      } else {
+        effects.burst(x, y, 0xffd23a, 1.6);
+        particles.ring(x, 0, 0xffd23a, 1.5, true);
+        effects.fling('bowl', x, y + 0.1, { size: 0.36, vx: dir * 0.03, vy: 0.055, spin: dir * -0.3, gravity: 0.0022, life: 50 });
+        v.flash('#ffd83a', 0.4);
+      }
+      return;
+    case 'pan':
+      if (!last) {
+        effects.fling('slash', x, y + rand(-0.1, 0.15), { size: 0.6, angle: (n % 2 ? 0.7 : -0.7) * dir, life: 10, grow: 0.3, add: true }, 0xd8ffd0);
+        particles.streaks(x, y, dir, 0xb8ff9a, 6, 1);
+      } else {
+        particles.ring(x, y, 0x8dff7a, 1.4);
+        particles.streaks(x, y, 0, 0xb8ff9a, 18, 2.2);
+        for (let k = 0; k < 8; k++) effects.fling('feather', x, y, { size: rand(0.14, 0.22), vx: rand(-0.02, 0.02), vy: rand(0.03, 0.06), spin: rand(-0.1, 0.1), gravity: 0.0012, life: 50 }, 0xeaffe0);
+        v.flash('#c8ffbe', 0.35);
+      }
+      return;
+    case 'redhood':
+      if (!last) {
+        particles.rays(x, y, dir, 0xff3b30, 8 + n * 2, 1.2);
+        if (n > 1) effects.zap(x + rand(-0.1, 0.1), y + rand(0, 0.15), '#ff2e2e', 0.4);
+      } else {
+        for (let k = 0; k < 5; k++) effects.zap(x + rand(-0.18, 0.18), y + rand(-0.15, 0.2), '#ff2e2e', rand(0.5, 0.85));
+        particles.bolt(x, y, 0xff3b30, 1.7);
+        effects.burst(x, y, 0xff2e2e, 1.5);
+        v.flash('#ff2e2e', 0.45);
+      }
+      return;
+  }
+}
+
 /** The clip and frame for frame `f` of a named move, or null when this isn't one. */
 export function namedPose(char: CharId, id: string, f: number, has: (clip: string) => boolean): [string, number, number] | null {
   const list = NAMED[char]?.[id];

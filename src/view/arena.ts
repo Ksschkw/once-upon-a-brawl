@@ -6,7 +6,7 @@ import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, 
 import { Box, CharId, ROSTER } from '../sim/moves';
 import { hushVoices, playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
 import { Director } from './cinema';
-import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedPose, type ComboView } from './combos';
+import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedPose, shortBlow, shortPose, type ComboView } from './combos';
 import { Effects, sound } from './effects';
 import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
 import { HelperViews, Ride, loadHelpers } from './helpers';
@@ -205,6 +205,10 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
   if (g.hitstop > 0 && p.state === 'attack' && moveOf(p)?.isSuper && p.frame <= 1 && clips.superIntro) return ['superIntro', SUPER_FREEZE - g.hitstop, 4];
   switch (p.state) {
     case 'attack': if (p.move === 'combo') return comboPose(p.char, p.frame, (c) => !!clips[c]);
+      if (p.move === 'ex') {
+        const ex = moveOf(p)!, short = shortPose(p.char, p.frame, p.struck > 0, ex.startup + (ex.trigger ?? 0), (c) => !!clips[c], g.frame);
+        if (short) return short;
+      }
       { const named = namedPose(p.char, p.move, p.frame, (c) => !!clips[c]); if (named) return named; }
       return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', p.frame, p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
     case 'hit': return [p.heavy ? 'hitHeavy' : 'hit', (p.frame * (p.heavy ? 34 : 30)) / Math.max(p.stun, 1), 2];
@@ -572,6 +576,14 @@ export class Arena {
         sound('super');
         return;
       }
+      case 'ex': {                                      // a short ultimate: a quick white flash and a ring in their colour, no title
+        const p = game.f[e.who], aura = hexOf(AURA[p.char]);
+        overlay.screenFlash('#ffffff', 0.5);
+        particles.ring(p.x / 1000, 0, aura, 1.6, true);
+        particles.ring(p.x / 1000, 1.1, aura, 1.0);
+        sound('super');
+        return;
+      }
       case 'combo': {                                   // light, heavy, special: the fighter's own finisher
         const p = game.f[e.who];
         overlay.special(e.who, comboName(p.char), AURA[p.char], p.char);
@@ -604,6 +616,13 @@ export class Arena {
     hurt(big ? 0.135 : 0.038);
     const flurry = moveOf(striker);
     if (striker.move === '22L' || striker.move === 'LLLH') namedBlow(striker.char, striker.move, Math.max(0, striker.struck - 1), !flurry?.rehit || (!!flurry.finale && striker.frame >= flurry.finale.at), x, y, dir, this.comboView);
+    if (striker.move === 'ex' && flurry) {
+      if (striker.struck === 1) {                      // the trigger landed: the name goes up and the rest plays out
+        overlay.special(1 - e.who, flurry.name.toUpperCase(), AURA[striker.char], striker.char);
+        playVoice(striker.char, 'special', 900);
+      }
+      shortBlow(striker.char, striker.struck - 1, !!flurry.finale && striker.frame >= flurry.finale.at, x, y, dir, this.comboView);
+    }
     if (striker.move === 'combo' && flurry) comboBlow(striker.char, striker.struck - 1, !!flurry.finale && striker.frame >= flurry.finale.at, x, y, dir, this.comboView);
     if (e.tag === 'COUNTER') {
       effects.word('COUNTER!', x, y + 0.55, '#ff5a4a');

@@ -3,7 +3,7 @@
 // pressed), it blocks some of the time and not all of it, it does not throw the same thing over and over, and it
 // backs off after a long spell of pressure so nobody is pinned in a corner forever.
 import { Game, moveOf } from '../sim/game';
-import { CHAINS } from '../sim/moves';
+import { CHAINS, ROSTER } from '../sim/moves';
 import { DOWN, H, L, LEFT, RIGHT, S, UP, pressesFor } from '../sim/input';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -103,6 +103,7 @@ export class Cpu {
 
     if (me.meter >= 3000 && dist < 1500 && r < 0.3 * lv.meter) return press('ultra', DOWN, DOWN | S | H);
     if (me.meter >= 2000 && dist < 1500 && r < 0.18 * lv.meter) return press('super', S | H);
+    if (me.meter >= 1000 && ROSTER[me.char].moves.ex && dist < 900 && r < 0.12 * lv.meter) return move('ex');   // the short one, up close
     if (view.attacking && dist < 1900 && snow && r < 0.12 * lv.block) return move('4S');        // her counter, now and then
     if (dist > 2400) return Math.random() < 0.3 ? helper() : r < 0.3 ? signature() : hold(r < 0.65 ? fwd : r < 0.8 ? fwd | UP : 0, 16);
     if (dist > 1350) return r < 0.14 ? signature() : r < 0.24 ? helper() : r < 0.34 ? press('dashS', fwd | S) : hold(r < 0.6 ? fwd : r < 0.72 ? fwd | UP : r < 0.85 ? back : 0, 10);

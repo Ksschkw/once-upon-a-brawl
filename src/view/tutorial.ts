@@ -3,7 +3,7 @@ import type { Game } from '../sim/game';
 import { CharId, ROSTER, commandOf } from '../sim/moves';
 import { command as key, glyph as g_ } from './pads';
 
-interface Lesson { title: string; text: (c: CharId) => string; done: (g: Game, seen: Set<string>) => boolean; times?: number }
+interface Lesson { title: string; text: (c: CharId) => string; done: (g: Game, seen: Set<string>) => boolean; times?: number; only?: (c: CharId) => boolean }
 
 const name = (c: CharId, id: string) => ROSTER[c].moves[id].name;
 const HELPER: Record<CharId, string> = { goldilocks: '63214S', snowwhite: '22H', pan: '63214S', redhood: '63214S', star: '236S' };
@@ -21,6 +21,7 @@ const LESSONS: Lesson[] = [
   { title: 'Signature trick', text: (c) => `${name(c, '236S')}: ${key(commandOf(c, '236S'))}.`, done: (_, s) => s.has('236S') },
   { title: 'Call for help', text: (c) => `${name(c, HELPER[c])}: ${key(commandOf(c, HELPER[c]))}.`, done: (_, s) => s.has('helper') },
   { title: 'Grab', text: () => `Stand close and press ${g_('throw')} (or ${g_('light')}+${g_('heavy')}). Blocking cannot stop it.`, done: (_, s) => s.has('throw') },
+  { title: 'A short tale', only: (c) => !!ROSTER[c].moves.ex, text: (c) => `With one bar lit, <b>${name(c, 'ex')}</b>: ${key(commandOf(c, 'ex'))}. Only if its first blow lands does the rest follow.`, done: (_, s) => s.has('ex') },
   { title: 'Happily ever after', text: (c) => `With two bars lit, ${g_('special')}+${g_('heavy')} unleashes <b>${name(c, 'super')}</b>. With all three, hold ${g_('crouch')} too for <b>${name(c, 'ultra')}</b>.`, done: (_, s) => s.has('super') },
 ];
 
@@ -33,18 +34,19 @@ export class Tutorial {
 
   get active() { return this.step >= 0; }
   /** The blocking lesson needs someone to block. */
-  get wantsAttack() { return LESSONS[this.step]?.title === 'Stand your ground'; }
+  get wantsAttack() { return this.list[this.step]?.title === 'Stand your ground'; }
 
-  open(c: CharId) { this.step = 0; this.reset(); this.draw(c); }
+  private list = LESSONS;
+  open(c: CharId) { this.list = LESSONS.filter((l) => !l.only || l.only(c)); this.step = 0; this.reset(); this.draw(c); }
   close() { this.step = -1; this.el.hidden = true; }
 
   private reset() { this.seen.clear(); this.count = 0; this.wait = 0; }
 
   private draw(c: CharId, done = false) {
     this.el.hidden = false;
-    const l = LESSONS[this.step];
+    const l = this.list[this.step];
     this.el.innerHTML = l
-      ? `<small>Lesson ${this.step + 1} of ${LESSONS.length}</small><h3>${l.title}${done ? ' <i>✔</i>' : ''}</h3><p>${l.text(c)}${l.times ? ` <em>${Math.min(this.count, l.times)}/${l.times}</em>` : ''}</p><small>${g_('next')} next lesson · ${g_('pause')} menu</small>`
+      ? `<small>Lesson ${this.step + 1} of ${this.list.length}</small><h3>${l.title}${done ? ' <i>✔</i>' : ''}</h3><p>${l.text(c)}${l.times ? ` <em>${Math.min(this.count, l.times)}/${l.times}</em>` : ''}</p><small>${g_('next')} next lesson · ${g_('pause')} menu</small>`
       : `<h3>The End</h3><p>You know the whole tale. ${g_('pause')} for the menu.</p>`;
   }
 
@@ -55,7 +57,7 @@ export class Tutorial {
 
   /** Once per sim frame, after stepping. */
   update(g: Game, c: CharId) {
-    const l = LESSONS[this.step];
+    const l = this.list[this.step];
     if (!l) return;
     if (this.wait > 0) {
       if (--this.wait === 0) this.skip(c);

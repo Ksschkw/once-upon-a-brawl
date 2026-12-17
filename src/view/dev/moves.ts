@@ -109,7 +109,7 @@ const BASIC: Record<string, string> = { '5L': 'J', '2L': 'down + J', '5H': 'K', 
 /** The command in the labels of all three: the keys, a PlayStation pad and an Xbox pad. */
 function inputs(text: string) {
   const short = text.replace(/ together or quickly one after the other/, '').replace(/, each as the last one hits/, ' <small>on hit</small>')
-    .replace(/\s*\((\d) bars?\)/, ' <small>$1 bars</small>');
+    .replace(/\s*\((\d) (bars?)\)/, ' <small>$1 $2</small>');
   const line = (label: string, on: 'keys' | 'ps' | 'xbox') => `<div class="way"><small>${label}</small> ${command(short, on).replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>')}</div>`;
   return line('Keys', 'keys') + line('PlayStation', 'ps') + line('Xbox', 'xbox');
 }
@@ -118,7 +118,7 @@ function describe() {
   const m = ROSTER[who].moves[move];
   const total = m.startup + m.active + m.recovery;
   const bar = [[m.startup, '#35c46a'], [m.active, '#ff4545'], [m.recovery, '#3d7bff']].map(([n, c]) => `<i style="flex:${n};background:${c}"></i>`).join('');
-  const tags = [m.level !== 'mid' && m.level, m.throwMove && 'unblockable', m.armor && 'armoured', m.counter && 'counter', m.invuln && `invulnerable ${m.invuln[0]}–${m.invuln[1]}`, m.launch && 'launches', m.assist && 'calls a helper', m.isSuper && '2 bars'].filter(Boolean);
+  const tags = [m.level !== 'mid' && m.level, m.throwMove && 'unblockable', m.armor && 'armoured', m.counter && 'counter', m.invuln && `invulnerable ${m.invuln[0]}–${m.invuln[1]}`, m.launch && 'launches', m.assist && 'calls a helper', m.cost && `${m.cost / 1000} bar${m.cost > 1000 ? 's' : ''}`, m.trigger && 'the rest only if the first blow lands'].filter(Boolean);
   card.innerHTML = `<b style="font:400 24px var(--f-book);color:var(--blood)">${m.name}</b><br>
     <div class="inputs">${inputs(BASIC[move] ?? commandOf(who, move))}</div>
     <div style="display:flex;height:12px;margin:6px 0;border:2px solid var(--ink)">${bar}</div>
