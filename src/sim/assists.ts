@@ -19,7 +19,7 @@ export const ASSISTS: Record<AssistKind, AssistData> = {
   baby: { life: 74, active: [4, 70], box: { x: -260, y: 0, w: 520, h: 560 }, move: strike('Baby Bear', 55, 'low', 30, { vx: 14, vy: 132 }) },
   miner: { life: 66, active: [28, 36], box: { x: -360, y: 0, w: 720, h: 1100 }, move: strike('Dwarf', 90, 'low', 30, { vx: 16, vy: 165 }) },
   // Red Riding Hood's ultimate: he rides the whole stage and takes everything in the way
-  hunter: { life: 110, active: [20, 100], box: { x: -600, y: 0, w: 1800, h: 2400 }, move: { ...strike('The Hunter', 320, 'mid', 52, { vx: 70, vy: 190 }), isSuper: true, cinema: 330 } },
+  hunter: { life: 96, active: [16, 86], box: { x: -600, y: 0, w: 1800, h: 2400 }, move: { ...strike('The Hunter', 320, 'mid', 52, { vx: 70, vy: 190 }), isSuper: true, cinema: 330, chip: 40, blockstun: 28 } },
   // Sleeping Beauty's pillow: thrown flat, sinking, and it flops off whatever it hits
   pillow: { life: 60, active: [1, 34], box: { x: -260, y: -220, w: 520, h: 440 }, move: strike('Pillow', 70, 'mid', 24) },
   pixie: { life: 100, active: [8, 96], box: { x: -230, y: -230, w: 460, h: 460 }, move: strike('Pixie', 40, 'mid', 46) },
@@ -40,7 +40,7 @@ export function summon(owner: number, kind: AssistKind, from: { x: number; facin
 export function drift(a: Assist, foe: { x: number; y: number }) {
   a.age++;
   if (a.kind === 'mama') a.x += a.facing * 130;
-  if (a.kind === 'hunter') a.x += a.facing * 110;
+  if (a.kind === 'hunter') a.x += a.facing * 140;
   if (a.kind === 'baby') a.x += a.facing * 72;
   if (a.kind === 'pillow') {
     a.x += a.facing * (a.hit ? -18 : 105);

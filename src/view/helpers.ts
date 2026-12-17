@@ -260,7 +260,7 @@ export class HelperViews {
   /** The Hunter: faceless, in rags, on a black horse, with a scythe. */
   /** `gait`: the horse's stride frame; by default it keeps pace with his age, as he rides in the fight. A scene that
    *  slows time passes the distance ridden instead, so the hooves never slide over the ground. */
-  private hunter(owner: number, x: number, f: number, age: number, gait = age * 1.4) {
+  private hunter(owner: number, x: number, f: number, age: number, gait = age * 1.78) {
     const horse = this.actor(`${owner}:horse`, 'horse');
     this.place(horse, x, 0, -0.15, f, () => {
       this.play(horse, 'horse_Sprint', gait);
@@ -269,7 +269,7 @@ export class HelperViews {
     horse.holder.updateWorldMatrix(true, true);
     const back = (horse.view.bone('spine_04') ?? horse.view.bone('chest'))?.getWorldPosition(v()) ?? v().set(x, 1.3, -0.15);
     const rider = this.actor(`${owner}:rider`, 'rider');
-    const swing = Math.max(0, Math.min(1, (age - 30) / 10)), reap = -1.1 + swing * 2.9 - Math.min(1, Math.max(0, (age - 52) / 16)) * 1.8;   // up, one cut down, then carried; never round again
+    const swing = Math.max(0, Math.min(1, (age - 23) / 8)), reap = -1.1 + swing * 2.9 - Math.min(1, Math.max(0, (age - 41) / 13)) * 1.8;   // up, one cut down, then carried; never round again
     this.place(rider, back.x, back.y - rider.height * 0.47, back.z, f, () => {
       for (const [bone, rest] of rider.rest) bone.quaternion.copy(rest);
       aim(rider, 'Spine', 'Spine1', 0, 1, 0.25 + 0.35 * swing);

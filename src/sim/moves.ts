@@ -318,7 +318,7 @@ export const RED_HOOD: Record<string, Move> = {
   'ultra': m({ id: 'ultra', name: 'What Big Teeth', startup: 14, active: 22, recovery: 40, damage: 440, hitstun: 44, blockstun: 28, hitstop: 32, push: 40,
     box: { x: 0, y: 0, w: 1600, h: 1700 }, level: 'mid', special: true, isSuper: true, cost: 3000, chip: 60, knockdown: true, cinema: 570,
     launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 16], drive: { from: 14, to: 28, vx: 70 } }),
-  'super': m({ id: 'super', name: 'The Hunter', startup: 14, active: 1, recovery: 40, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
+  'super': m({ id: 'super', name: 'The Hunter', startup: 10, active: 1, recovery: 40, damage: 0, hitstun: 0, blockstun: 0, hitstop: 0, push: 0,
     box: { x: 0, y: 0, w: 0, h: 0 }, level: 'mid', assist: 'hunter', special: true, isSuper: true, cost: 2000, juggle: 0, invuln: [1, 30] }),
   'jD': dive('jD', 'Dropkick', 75, 120, -120, true, 'overhead'),
   'runH': dive('runH', 'Shoulder Charge', 80, 120, 60, false, 'mid'),
