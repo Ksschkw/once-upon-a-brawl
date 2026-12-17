@@ -38,14 +38,18 @@ const PS: Record<Action, string> = {
 /** The label for one action on the device in use, as a key cap, coloured like the button on a pad. */
 export function glyph(action: Action, on: Device = device) {
   const text = (on === 'keys' ? KEY : on === 'ps' ? PS : XBOX)[action];
-  return text.split(' ').map((t) => `<kbd class="cap ${on} ${on}-${btnClass(t)}">${t}</kbd>`).join('');
+  return text.split(' ').map((t) => ARROW[t] !== undefined ? arrow(t) : `<kbd class="cap ${on} ${on}-${btnClass(t)}">${t}</kbd>`).join('');
 }
+/** A direction as a bold drawn arrow on a light cap, not a thin arrow character that is lost on the page. */
+const ARROW: Record<string, number> = { '↑': 0, '→': 90, '↓': 180, '←': 270 };
+const arrow = (t: string) =>
+  `<kbd class="cap arrow" aria-label="${t}"><svg viewBox="0 0 24 24" style="transform:rotate(${ARROW[t]}deg)"><path d="M12 2 L22 13 H15.5 V22 H8.5 V13 H2 Z"/></svg></kbd>`;
 const btnClass = (t: string) => ({ X: 'x', Y: 'y', B: 'b', A: 'a', '□': 'x', '△': 'y', '○': 'b', '✕': 'a' } as Record<string, string>)[t] ?? 'plain';
 
 /** A move's command, written as the keyboard letters it is stored in (L special, K heavy, down), in the labels
  *  of the device in use. */
 export function command(text: string) {
-  return text.replace(/forward/g, '<kbd class="cap dir">→</kbd>').replace(/back/g, '<kbd class="cap dir">←</kbd>')
+  return text.replace(/forward/g, arrow('→')).replace(/back/g, arrow('←'))
     .replace(/down/g, glyph('crouch')).replace(/\bL\b/g, glyph('special')).replace(/\bK\b/g, glyph('heavy')).replace(/\bJ\b/g, glyph('light'));
 }
 

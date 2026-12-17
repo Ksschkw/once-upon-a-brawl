@@ -99,7 +99,7 @@
 @keyframes vs-throb { to { transform: translate(-50%, -50%) rotate(-12deg) scale(1.04); } }
 
 /* ---------- banter: a speech balloon over each fighter while the camera opens on them ---------- */
-.speech { position: fixed; z-index: 30; left: 0; top: 0; width: max-content; max-width: 18vw; pointer-events: none;
+.speech { position: fixed; z-index: 30; left: 0; top: 0; width: max-content; max-width: 12vw; pointer-events: none;
   animation: balloon .34s cubic-bezier(.18, 1.55, .4, 1) both; }
 /* the balloon and its tail are drawn behind the words, one shape with one even inked outline */
 .speech svg { position: absolute; overflow: visible; z-index: -1; filter: drop-shadow(.7vh .7vh 0 var(--aura, #e8323c)); }

@@ -2,7 +2,7 @@
 import './game.css';
 import { MAX_HP } from '../../sim/game';
 import { CharId, ROSTER, SPECIAL_LIST, commandOf } from '../../sim/moves';
-import { Arena, CARD, createRenderer, faceCards, FINALE_FACE, FINALE_STILL, INTRO, loadRoster } from '../arena';
+import { Arena, CARD, createRenderer, faceCards, FINALE_FACE, FINALE_LOSER, FINALE_STILL, INTRO, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Cpu } from '../cpu';
 import { onFightStart, playOpeningMusic, playVoice, resetMatchVoices } from '../audio';
@@ -386,15 +386,17 @@ function toResult(winner: number) {
   menuUp = false;
   hud.show(false);
   banter.end();
-  arena.finale = { who: winner, t: 0 };
-  playVoice(picks[winner], 'win', 0);
+  arena.finale = { who: winner, t: solo && winner === 1 ? -FINALE_LOSER : 0 };      // a loss opens on the one who lost
+  const cheer = () => { if (screen === 'result') playVoice(picks[winner], 'win', 0); };
+  if (solo && winner === 1) setTimeout(cheer, 1400);          // the winner speaks when the camera reaches them
+  else cheer();
   resultChoice = 0;
 }
 function finaleFrame() {
   arena.tick(0, 0);
   const t = arena.finale?.t ?? 0, id = picks[winnerSide];
   const lost = solo && winnerSide === 1;
-  arena.overlay.say(t < FINALE_FACE - 10 ? (lost ? 'DEFEAT' : `${ROSTER[id].name.toUpperCase()} WINS`) : '', lost ? '#54397c' : AURA[id]);
+  arena.overlay.say(lost ? (t < 0 ? 'DEFEAT' : '') : t < FINALE_FACE - 10 ? `${ROSTER[id].name.toUpperCase()} WINS` : '', lost ? '#54397c' : AURA[id]);
   if (!menuUp && t >= FINALE_STILL) resultMenu();
 }
 function resultMenu() {

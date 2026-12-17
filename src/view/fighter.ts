@@ -24,7 +24,7 @@ export interface FighterAsset {
 const IDLE_LEAN: Record<string, number> = { pan: 0.26 };
 
 /** Hands closed into loose fists, where a fighter's own open hands read as pinched claws (radians per knuckle). */
-const FISTS: Record<string, number> = { redhood: 1 };
+const FISTS: Record<string, number> = {};
 const FIST_AXIS = new THREE.Vector3(0, 0, 1), THUMB_AXIS = new THREE.Vector3(1, 0, 0);
 
 /** Where a fighter's boots end (height in the modelled pose) and their leather: the model's texture has skin painted
@@ -32,8 +32,9 @@ const FIST_AXIS = new THREE.Vector3(0, 0, 1), THUMB_AXIS = new THREE.Vector3(1, 
 const BOOTS: Record<string, { top: number; colour: [number, number, number] }> = { goldilocks: { top: 0.44, colour: [112, 76, 44] } };
 const booted = new WeakMap<THREE.Texture, THREE.Texture>();
 
-/** Fighters whose hair stays as modelled: Sleeping Beauty's long locks swung into her face in flat broken chunks. */
-const STILL_HAIR = new Set(['star']);
+/** Fighters whose hair stays as modelled: Sleeping Beauty's long locks swung into her face in flat broken chunks, and
+ *  Snow White's bob swung a lock across her mouth (with her lipstick painted onto it) when seen up close. */
+const STILL_HAIR = new Set(['star', 'snowwhite']);
 
 /** How much of its modelled thickness a held cushion keeps. */
 const FLATTEN = 0.5;

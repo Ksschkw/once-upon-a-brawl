@@ -121,7 +121,7 @@ function drawHelp() {
   const specials = [...SPECIAL_LIST, 'jD', 'runH']
     .filter((id) => moves[id]).map((id) => `<div><b>${commandOf(picks[0], id)}</b><span>${moves[id].name}</span></div>`).join('');
   helpEl.innerHTML = `<h2>Getting about</h2>A / D walk · S crouch · W or Space jump<br>tap forward twice to dash · back twice to hop away${picks[0] === 'pan' ? '<br>hold up while falling to float' : ''}
-  <h2>Striking</h2><b>J</b> light · <b>K</b> heavy · <b>L</b> special<br><b>I</b> MAX (2 bars) · <b>U</b> or <b>J+K</b> throw · hold away to block
+  <h2>Striking</h2><b>J</b> light · <b>K</b> heavy · <b>L</b> special<br><b>I</b> MAX (2 bars) · <b>U</b> or <b>J+K</b> (together or one quickly after the other) throw · hold away to block
   <h2>${ROSTER[picks[0]].name}</h2><div class="moves">${specials}</div><h2>Try</h2>J, J, K, L &nbsp;·&nbsp; <b>T</b> opens the lesson book`;
 }
 

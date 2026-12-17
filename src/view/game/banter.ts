@@ -185,7 +185,8 @@ export class Banter {
     const vh = window.innerHeight / 100, vw = window.innerWidth / 100;
     const w = b.node.offsetWidth, h = b.node.offsetHeight;
     // an ellipse through the corners of the words' box is that box times root two; a little more keeps the letters off the ink
-    const rx = w * 0.5 * Math.SQRT2 + 1.2 * vh, ry = h * 0.5 * Math.SQRT2 + 1.4 * vh;
+    // and never flatter than about two to three, so a short wide line still gets a round balloon, not a squashed oval
+    const rx = w * 0.5 * Math.SQRT2 + 1.2 * vh, ry = Math.max(h * 0.5 * Math.SQRT2 + 1.4 * vh, rx * 0.68);
     const [mx, my] = b.at!;
     // up and to the inside of the speaker, kept on screen
     let cx = mx + (side === 0 ? 1 : -1) * rx * 0.45;
@@ -198,12 +199,12 @@ export class Banter {
     const dx = mx - cx, dy = my - cy, len = Math.hypot(dx, dy) || 1;
     const leave = Math.atan2(dy / ry, dx / rx);
     const rim = (a: number): [number, number] => [rx * Math.cos(a), ry * Math.sin(a)];
-    const [ax, ay] = rim(leave - 0.2), [bx, by] = rim(leave + 0.2);
+    const [ax, ay] = rim(leave - 0.11), [bx, by] = rim(leave + 0.11);        // a slim root: the tail is a quill stroke, not a wedge
     const reach = Math.max(0, len - 3.2 * vh);                          // stop short of the face
     const tx = (dx / len) * reach, ty = (dy / len) * reach;
     const bend = (side === 0 ? -1 : 1) * 0.18 * reach;                   // a slight sweep, as a letterer draws it
     const qx = (ax + bx) / 2 * 0.5 + tx * 0.5 + (-dy / len) * bend, qy = (ay + by) / 2 * 0.5 + ty * 0.5 + (dx / len) * bend;
-    const tail = `M${ax},${ay} Q${qx},${qy} ${tx},${ty} Q${qx + (bx - ax) * 0.25},${qy + (by - ay) * 0.25} ${bx},${by} Z`;
+    const tail = `M${ax},${ay} Q${qx},${qy} ${tx},${ty} Q${qx + (bx - ax) * 0.15},${qy + (by - ay) * 0.15} ${bx},${by} Z`;
     const ink = Math.max(2.5, 0.42 * vh);
     const pad = Math.max(rx, ry) + reach + ink * 2;
     const ox = w / 2, oy = h / 2;

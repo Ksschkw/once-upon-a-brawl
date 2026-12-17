@@ -96,6 +96,12 @@ kbd.cap.xbox, kbd.cap.ps { border-radius: 50%; color: #fff; background: #3b3340;
 kbd.cap.xbox-plain, kbd.cap.ps-plain { border-radius: .8vh; min-width: 3.4vh; font-size: 1.5vh; }
 kbd.cap.xbox-a { background: #3fae49; } kbd.cap.xbox-b { background: #d8323c; } kbd.cap.xbox-x { background: #2f6fd8; } kbd.cap.xbox-y { background: #e8b020; color: #120a10; }
 kbd.cap.ps-a { color: #8fb6ff; background: #1b1826; } kbd.cap.ps-b { color: #ff6f7a; background: #1b1826; } kbd.cap.ps-x { color: #f49ad8; background: #1b1826; } kbd.cap.ps-y { color: #5fe0c0; background: #1b1826; }
+/* directions: a bold dark arrow on a light cap with a heavy outline, big enough to read at a glance on any page */
+kbd.cap.arrow { min-width: 3.3vh; height: 3.3vh; padding: 0; border-radius: .7vh; background: #fff4d0; color: #120a10;
+  border: .3vh solid #120a10; box-shadow: .3vh .3vh 0 #120a10; vertical-align: middle; }
+kbd.cap.arrow svg { width: 2.4vh; height: 2.4vh; fill: currentColor; stroke: #120a10; stroke-width: 1.2; stroke-linejoin: round; }
+.pad-map .spot kbd.cap.arrow { min-width: 30px; height: 30px; }
+.pad-map .spot kbd.cap.arrow svg { width: 22px; height: 22px; }
 .pad-map { background: #17101a; border-radius: 1.6vh; padding: 1.4vh 1vw 1vh; box-shadow: .5vh .5vh 0 #000a; }
 .pad-map svg { display: block; width: 100%; height: auto; }
 .pad-map .leads path { fill: none; stroke: #f4ead2; stroke-width: 1.6; stroke-opacity: .75; }

@@ -1,0 +1,176 @@
+// How each fighter's combo finisher looks: its animation, pieced together from their own clips, and what each
+// of its blows throws off. The sim decides when the blows land (src/sim/moves.ts, `combo`); this only dresses them.
+import * as THREE from 'three';
+import type { Fighter as SimFighter } from '../sim/game';
+import { CharId, COMBO_NAME, ROSTER } from '../sim/moves';
+import type { Effects } from './effects';
+import type { Particles } from './juice';
+
+/** One piece of the combo's animation: sim frames `at`..`until` play the clip from frame `from` to `to`. */
+interface Piece { clip: string; at: number; until: number; from: number; to: number }
+const piece = (clip: string, at: number, until: number, from: number, to: number): Piece => ({ clip, at, until, from, to });
+
+/** Each piece is timed so its blow reaches the victim on the frame the sim lands it. */
+const PIECES: Record<CharId, Piece[]> = {
+  goldilocks: [
+    piece('5S~standing-torch-melee-attack-stab', 0, 7, 3, 10), piece('5S~standing-torch-melee-attack-stab', 7, 12, 10, 14),   // too hot: a tap
+    piece('5H~great-sword-slash', 12, 22, 8, 27), piece('5H~great-sword-slash', 22, 27, 27, 32),                            // too cold: a swing
+    piece('jH~mutant-jump-attack', 27, 41, 0, 10), piece('jH~mutant-jump-attack', 41, 62, 10, 24),                          // just right: a leaping smash
+  ],
+  snowwhite: [
+    piece('5L~punching', 0, 4, 0, 3),
+    // left, right, left...: each punch is drawn so its arm is straight on the frame it lands
+    ...[6, 10, 14, 18, 22, 26].map((at, n) => n % 2 ? piece('5L~punching', at - 2, at + 2, 3, 7) : piece('236S~punch-to-elbow-combo', at - 2, at + 2, 0, 4)),
+    piece('236S~two-hand-spell-casting', 30, 43, 5, 18), piece('236S~two-hand-spell-casting', 43, 56, 18, 28),             // both palms
+    piece('236S~two-hand-spell-casting', 56, 64, 28, 44),
+  ],
+  pan: [
+    piece('5S~stabbing', 0, 7, 3, 10), piece('5H~stable-sword-inward-slash', 7, 14, 4, 11),          // each lands at full reach
+    piece('5S~stabbing', 14, 21, 4, 10), piece('5H~stable-sword-inward-slash', 21, 27, 5, 11),
+    piece('2S~spin-flip-kick', 27, 46, 10, 24), piece('2S~spin-flip-kick', 46, 60, 24, 40),                                 // the crowing kick, foot up into them
+  ],
+  redhood: [
+    piece('5S', 0, 6, 4, 10), piece('5S', 6, 11, 10, 14),                       // elbow
+    piece('2H', 11, 18, 4, 10), piece('2H', 18, 24, 10, 22),                  // knee
+    piece('5H', 24, 34, 3, 11), piece('5H', 34, 46, 11, 15), piece('5H', 46, 58, 15, 30),   // a rising uppercut, held up high while it crackles
+  ],
+  star: [
+    piece('6S', 0, 10, 2, 9), piece('6S', 10, 14, 9, 17),                      // a slow swat
+    piece('236S', 14, 22, 8, 16),                                             // a quicker one
+    piece('5H', 22, 29, 8, 15),                                               // quicker still, over the top
+    piece('236S', 29, 38, 22, 30),                                            // a deep breath in...
+    piece('5H', 38, 45, 3, 5), piece('5H', 45, 58, 5, 5), piece('5H', 58, 66, 5, 0),   // ...and the yawn, arms up
+  ],
+};
+
+/** The clip and frame for frame `f` of the combo; `has` says which clips the fighter has. */
+export function comboPose(char: CharId, f: number, has: (clip: string) => boolean): [string, number, number] {
+  const list = PIECES[char];
+  const p = list.find((x) => f < x.until) ?? list[list.length - 1]!;
+  const t = Math.min(1, Math.max(0, (f - p.at) / Math.max(1, p.until - p.at)));
+  const clip = has(p.clip) ? p.clip : has('5H') ? '5H' : 'idle';
+  return [clip, p.from + (p.to - p.from) * t, char === 'snowwhite' && f < 30 ? 1 : 3];       // her flurry snaps from punch to punch
+}
+
+/** What each fighter says as the combo ends. */
+const LINE: Record<CharId, [string, string, number]> = {
+  goldilocks: ['JUST RIGHT!', '#ffd83a', 1.9],
+  snowwhite: ['HI-HO!', '#e9f6ff', 1.5],
+  pan: ['CATCH ME IF YOU CAN!', '#8dff7a', 3.2],
+  redhood: ['ALL THE BETTER TO HIT YOU WITH!', '#ff4a3d', 3.9],
+  star: ['FIVE MORE MINUTES...', '#d9c8ff', 3.1],
+};
+
+export interface ComboView { effects: Effects; particles: Particles; flash: (colour: string, strength: number) => void; punch: (size: number) => void }
+
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** The combo starts: its name across the screen is the overlay's, this is the little stir that goes with it. */
+export function comboStart(char: CharId, x: number, y: number, v: ComboView) {
+  const { effects, particles } = v;
+  if (char === 'star') effects.fling('zzz', x, y + 0.75, { size: 0.3, vy: 0.008, life: 50, rise: 0.002 });
+  particles.ring(x, 0, 0xffffff, 0.8, true);
+}
+export const comboName = (char: CharId) => COMBO_NAME[char] ?? ROSTER[char].name;
+
+/** Blow `n` of the combo lands at x, y (metres), travelling `dir`; `last` is the finisher. */
+export function comboBlow(char: CharId, n: number, last: boolean, x: number, y: number, dir: number, v: ComboView) {
+  const { effects, particles } = v;
+  if (last) {
+    const [line, colour, width] = LINE[char];
+    effects.word(line, x, y + 0.8, colour, width);
+    v.punch(0.16);
+  }
+  switch (char) {
+    case 'goldilocks':
+      if (n === 0) {                                            // too hot: steam and a scald of orange
+        effects.word('TOO HOT!', x, y + 0.6, '#ff6a2e', 1.45);
+        for (let k = 0; k < 5; k++) effects.fling('splat_mist', x + rand(-0.1, 0.1), y + rand(0, 0.15), { size: rand(0.2, 0.32), vx: dir * rand(0, 0.004), vy: rand(0.006, 0.012), life: 30, grow: 0.4 }, 0xfff1e6);
+        particles.rays(x, y, dir, 0xff7a2a, 10, 1.2);
+      } else if (n === 1) {                                     // too cold: a frost ring and splinters of ice
+        effects.word('TOO COLD!', x, y + 0.6, '#8fdcff', 1.55);
+        particles.ring(x, y, 0x9fe4ff, 0.9);
+        for (let k = 0; k < 7; k++) {
+          const a = rand(-1, 1) + (dir > 0 ? 0 : Math.PI);
+          effects.fling('shard', x, y, { size: rand(0.1, 0.18), vx: Math.cos(a) * 0.03, vy: Math.sin(a) * 0.03 + 0.01, spin: rand(-0.3, 0.3), gravity: 0.0012, life: 26, add: true }, 0xbfeaff);
+        }
+      } else {                                                  // just right: the bowl goes flying in a gold blaze
+        effects.burst(x, y, 0xffd23a, 1.5);
+        particles.rays(x, y, dir, 0xffd23a, 24, 2.3);
+        effects.fling('bowl', x, y + 0.1, { size: 0.34, vx: dir * 0.028, vy: 0.05, spin: dir * -0.25, gravity: 0.0022, life: 50 });
+        for (let k = 0; k < 6; k++) effects.fling('splat_burst', x + rand(-0.2, 0.2), y + rand(-0.1, 0.2), { size: rand(0.12, 0.2), vx: dir * rand(0.005, 0.03), vy: rand(0.01, 0.04), gravity: 0.002, life: 30 }, 0xf3e2a0);
+        v.flash('#ffd83a', 0.35);
+      }
+      return;
+    case 'snowwhite':
+      if (!last) {                                              // one for each dwarf
+        effects.word(`${n + 1}!`, x + rand(-0.15, 0.15), y + 0.45 + n * 0.04, '#ffffff', 0.55);
+        effects.fling('star', x, y, { size: 0.16, vx: dir * rand(0.004, 0.014), vy: rand(-0.01, 0.02), spin: 0.2, life: 16, add: true }, 0xfff6c8);
+        particles.streaks(x, y, dir, 0xffffff, 3, 0.6);
+      } else {                                                  // both palms: a sparkle burst and glass splinters
+        effects.burst(x, y, 0xe8f6ff, 1.4);
+        particles.ring(x, y, 0xffffff, 1.4);
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2;
+          effects.fling(k % 2 ? 'star' : 'shard', x, y, { size: rand(0.12, 0.22), vx: Math.cos(a) * 0.035 + dir * 0.015, vy: Math.sin(a) * 0.035, spin: 0.2, gravity: 0.0008, life: 30, add: true }, k % 2 ? 0xfff6c8 : 0xd8f2ff);
+        }
+        v.flash('#eaf6ff', 0.4);
+      }
+      return;
+    case 'pan':
+      if (!last) {                                              // a dagger's glint, crossing one way then the other
+        effects.fling('slash', x, y + rand(-0.1, 0.15), { size: 0.55, angle: (n % 2 ? 0.6 : -0.6) * dir, life: 10, grow: 0.25, add: true }, 0xd8ffd0);
+        particles.streaks(x, y, dir, 0xb8ff9a, 5, 0.9);
+      } else {                                                  // the crowing kick: a ring thrown upward and a puff of feathers
+        particles.ring(x, y, 0x8dff7a, 1.2);
+        particles.rays(x, y, dir, 0xb8ff9a, 16, 2);
+        for (let k = 0; k < 6; k++) effects.fling('feather', x, y, { size: rand(0.14, 0.22), vx: rand(-0.02, 0.02), vy: rand(0.02, 0.05), spin: rand(-0.1, 0.1), gravity: 0.0012, life: 46 }, 0xeaffe0);
+      }
+      return;
+    case 'redhood':
+      if (!last) particles.rays(x, y, dir, 0xff3b30, 8, 1.2);   // elbow, knee
+      else {                                                    // the uppercut: red lightning everywhere
+        for (let k = 0; k < 4; k++) effects.zap(x + rand(-0.15, 0.15), y + rand(-0.15, 0.15), '#ff2e2e', rand(0.5, 0.8));
+        particles.bolt(x, y, 0xff3b30, 1.6);
+        particles.rays(x, y, dir, 0xff3b30, 22, 2.4);
+        effects.burst(x, y, 0xff2e2e, 1.4);
+        v.flash('#ff2e2e', 0.42);
+      }
+      return;
+    case 'star':
+      if (!last) {                                              // pillow swats: a puff of feathers each, more each time
+        for (let k = 0; k < 2 + n * 2; k++) effects.fling('feather', x, y + rand(-0.1, 0.2), { size: rand(0.12, 0.2), vx: dir * rand(0.003, 0.02), vy: rand(0.005, 0.025), spin: rand(-0.12, 0.12), gravity: 0.0006, life: 44 }, 0xffffff);
+        particles.streaks(x, y, dir, 0xd9c8ff, 3 + n * 2, 0.8);
+      } else {                                                  // the yawn: a gust that blows a cloud of feathers away
+        particles.ring(x, y, 0xd9c8ff, 1.6);
+        particles.streaks(x, y, dir, 0xffffff, 26, 2.2);
+        for (let k = 0; k < 16; k++) effects.fling('feather', x - dir * 0.3, y + rand(-0.4, 0.4), { size: rand(0.14, 0.24), vx: dir * rand(0.02, 0.06), vy: rand(-0.01, 0.02), spin: rand(-0.2, 0.2), gravity: 0.0005, life: 56 }, 0xffffff);
+        v.flash('#e6dcff', 0.3);
+      }
+      return;
+  }
+}
+
+/** Every frame of a combo: the things that last through it. `tip` is the striking hand's or weapon's end. */
+export function comboFrame(char: CharId, f: number, tip: THREE.Vector3 | null, v: ComboView) {
+  if (!tip) return;
+  if (char === 'redhood' && f >= 26 && f <= 50 && f % 3 === 0) v.effects.zap(tip.x, tip.y, '#ff3b30', 0.32);           // the fist crackles
+  if (char === 'goldilocks' && f < 12 && f % 3 === 0) v.effects.fling('splat_mist', tip.x, tip.y, { size: 0.14, vy: 0.008, life: 18, grow: 0.5 }, 0xffffff);   // steaming
+  if (char === 'goldilocks' && f >= 30 && f <= 41 && f % 2 === 0) v.effects.fling('star', tip.x, tip.y, { size: 0.12, life: 12, add: true }, 0xffd83a);
+  if (char === 'snowwhite' && f >= 32 && f <= 43 && f % 2 === 0) v.effects.fling('star', tip.x, tip.y, { size: 0.1, life: 10, add: true }, 0xffffff);
+}
+
+/** Peter Pan darts round his victim: in front, behind, in front... in depth, so he never leaves his spot in the sim. */
+export function comboDepth(char: CharId, f: number): number {
+  if (char !== 'pan' || f >= 46) return 0;
+  const k = Math.min(3, Math.floor(f / 7));
+  const side = k % 2 ? -1 : 1, t = (f % 7) / 7;
+  return side * 0.32 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) * (f < 7 ? t : 1);
+}
+
+/** Her face through the combo: eyes shut and mouth wide for the yawn, half asleep before it. */
+export function comboFace(p: SimFighter, face: Record<string, number>) {
+  if (p.char !== 'star') return;
+  if (p.frame >= 36 && p.frame < 60) { face.open = 1; face.blink = 1; face.angry = 0; face.hurt = 0; }
+  else face.blink = Math.max(face.blink ?? 0, 0.55);
+}

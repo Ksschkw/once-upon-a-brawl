@@ -5,6 +5,7 @@ import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, 
 import { Box, CharId, ROSTER } from '../sim/moves';
 import { hushVoices, playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
 import { Director } from './cinema';
+import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, type ComboView } from './combos';
 import { Effects, sound } from './effects';
 import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
 import { HelperViews, Ride, loadHelpers } from './helpers';
@@ -27,8 +28,12 @@ const CALLOUT: Partial<Record<CharId, string[]>> = { goldilocks: ['63214S'] };
 
 /** Frames of the finale: when the face shot starts, and when the walk starts. */
 export const FINALE_FACE = 80, FINALE_WALK = 150;
-/** When the walk away stops dead: time has run down to nothing and the last picture holds, as a printed panel. */
-export const FINALE_STILL = FINALE_WALK + 46;
+/** A lost match opens before all that on the one who lost, lying there, while DEFEAT is called (frames before 0). */
+export const FINALE_LOSER = 80;
+/** They walk off at full speed for a second and a half, then time runs down under them... */
+export const FINALE_SLOW = FINALE_WALK + 90;
+/** ...until the walk away stops dead: time has run out and the last picture holds, as a printed panel. */
+export const FINALE_STILL = FINALE_SLOW + 50;
 export const HIPS = 0.95, FACING_ANGLE = THREE.MathUtils.degToRad(72);
 export const hexOf = (colour: string) => new THREE.Color(colour).getHex();
 
@@ -160,7 +165,8 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
   if (intro > INTRO - INTRO_CLIP && clips[opener]) return [opener, INTRO - intro, encore ? 8 : 0];
   if (g.hitstop > 0 && p.state === 'attack' && moveOf(p)?.isSuper && p.frame <= 1 && clips.superIntro) return ['superIntro', SUPER_FREEZE - g.hitstop, 4];
   switch (p.state) {
-    case 'attack': return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', p.frame, p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
+    case 'attack': if (p.move === 'combo') return comboPose(p.char, p.frame, (c) => !!clips[c]);
+      return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', p.frame, p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
     case 'hit': return [p.heavy ? 'hitHeavy' : 'hit', (p.frame * (p.heavy ? 34 : 30)) / Math.max(p.stun, 1), 2];
     case 'block': return [p.crouching ? 'crouchBlock' : 'block', p.frame, 3];
     case 'air': return p.vy < -35 && clips.fall ? ['fall', p.frame, 5] : ['jump', p.frame, 3];
@@ -497,6 +503,13 @@ export class Arena {
         sound('super');
         return;
       }
+      case 'combo': {                                   // light, heavy, special: the fighter's own finisher
+        const p = game.f[e.who];
+        overlay.special(e.who, comboName(p.char), AURA[p.char], p.char);
+        playVoice(p.char, 'special', 1800);
+        comboStart(p.char, p.x / 1000, 1.1, this.comboView);
+        return;
+      }
       case 'trap':
         particles.dust(x, 5, 0.25);
         sound('swing');
@@ -520,6 +533,8 @@ export class Arena {
     }
     light(0xffffff, big ? 8 : 4);
     hurt(big ? 0.135 : 0.038);
+    const flurry = moveOf(striker);
+    if (striker.move === 'combo' && flurry) comboBlow(striker.char, striker.struck - 1, !!flurry.finale && striker.frame >= flurry.finale.at, x, y, dir, this.comboView);
     if (e.tag === 'COUNTER') {
       effects.word('COUNTER!', x, y + 0.55, '#ff5a4a');
       particles.bolt(x, y, 0xff4438, 1.5);
@@ -659,7 +674,7 @@ export class Arena {
       const leaving = this.finale?.who === i && this.finale.t >= FINALE_WALK ? this.finale.t - FINALE_WALK : -1;
       const stride = Math.round(2.2 / (ROSTER[p.char].walkF / 1000));       // as far as two metres or so takes at their own walk
       const cheer = CHAMPION[p.char];
-      if (this.finale?.who === i && leaving < 0 && cheer && side.view.clips[cheer]) [clip, frame, blend] = [cheer, this.finale.t + 10, 12];
+      if (this.finale?.who === i && leaving < 0 && cheer && side.view.clips[cheer]) [clip, frame, blend] = [cheer, Math.max(0, this.finale.t + 10), 12];
       if (leaving >= 0) [clip, frame, blend] = leaving < stride && side.view.clips.walkF ? ['walkF', leaving, 14] : ['idle', g.frame, 18];
       const heavyRecoil = p.state === 'attack' && (other.state === 'hit' || other.state === 'airHit') && other.heavy;
       const jitter = g.hitstop > 0 ? (struck ? (g.hitstop % 2 ? 0.055 : -0.055) : heavyRecoil ? (g.hitstop % 2 ? 0.02 : -0.02) : 0) : 0;
@@ -679,6 +694,7 @@ export class Arena {
       if (struck) face.hurt = 1;                                         // whatever the clip says, a blow shows
       else if (p.state === 'block') face.angry = Math.max(face.angry ?? 0, 1);
       else if (move && !side.view.clips[clip]?.face.length && p.frame > move.startup - 3 && p.frame <= move.startup + move.active + 4) face.angry = face.open = 1;
+      if (move && p.move === 'combo' && !struck) comboFace(p, face);
       const beat = (g.frame + i * 71) % 197;                             // a blink every three seconds or so, out of step
       if (beat < 9 && p.hp > 0 && !struck) face.blink = Math.max(face.blink ?? 0, 1 - Math.abs(beat - 4) / 5);
       side.view.setFace(face);
@@ -725,7 +741,7 @@ export class Arena {
         : p.state === 'air' && p.vy > 0 && p.frame < 6 ? -0.05 * (1 - p.frame / 6)
         : (p.state === 'run' || p.state === 'backdash') && p.frame < 6 ? 0.08 * (1 - p.frame / 6) : 0;     // pulled long along the dash
       side.holder.scale.set(p.facing * (1 + squash * 0.45), 1 - squash, 1 + squash * 0.45);
-      side.holder.position.set(x + jitter, p.y / 1000 + carried[i], p.state === 'attack' ? 0.03 : 0);
+      side.holder.position.set(x + jitter, p.y / 1000 + carried[i], p.state === 'attack' ? 0.03 + (p.move === 'combo' ? comboDepth(p.char, p.frame) : 0) : 0);
       const guard = this.shields[i];                               // stays up for as long as the block does
       guard.visible = p.state === 'block';
       if (guard.visible) {
@@ -749,6 +765,7 @@ export class Arena {
       // striker's colour it smeared across their own body
       const swinging = !!move && !move.counter && !move.trap && !move.throwMove && p.frame >= move.startup - 4 && p.frame <= move.startup + move.active + 3;
       side.trail.sample(side.view, swinging ? 0xffffff : null, false);
+      if (move && p.move === 'combo') comboFrame(p.char, p.frame, side.trail.tip(), this.comboView);
       side.ghosts.record({ clip, frame: side.view.frame, x, y: p.y / 1000, facing: p.facing });
       const dashing = p.state === 'run' || p.state === 'backdash';
       side.ghosts.show(p.maxTimer > 0 || move?.isSuper || move?.dive || (move?.drive && p.vx !== 0) || dashing ? hexOf(AURA[p.char]) : null);
@@ -799,6 +816,10 @@ export class Arena {
   }
 
   private dreams: { z: THREE.Sprite; age: number }[][] = [[], []];
+  /** What the combo finishers paint with. */
+  private get comboView(): ComboView {
+    return { effects: this.effects, particles: this.particles, flash: (c, k) => this.overlay.screenFlash(c, k), punch: (k) => { this.punch = Math.max(this.punch, k); } };
+  }
   /** Little painted Zs drift up off a sleeper's head, one every second or so. */
   private dream(i: number, asleep: boolean, side: Side, frozen: boolean) {
     const zs = this.dreams[i];
@@ -930,7 +951,12 @@ export class Arena {
     const { who, t } = this.finale!, g = this.game, f = g.f[who].facing, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const view = this.sides[who].view, at = view.root.getWorldPosition(new THREE.Vector3());
     const head = view.bone('Head')?.getWorldPosition(new THREE.Vector3()) ?? V(at.x, at.y + 1.5, at.z);
-    const cut = t === 0 || t === FINALE_FACE || t === FINALE_WALK;
+    const cut = t === -FINALE_LOSER || t === 0 || t === FINALE_FACE || t === FINALE_WALK;
+    if (t < 0) {                              // the one who lost, on the floor, seen from low beside them, drifting in
+      const lost = this.sides[1 - who].view.bone('Hips')?.getWorldPosition(new THREE.Vector3()) ?? V(g.f[1 - who].x / 1000, 0.3, 0);
+      const k = (t + FINALE_LOSER) / FINALE_LOSER, side = -f;
+      return { eye: V(lost.x + side * (1.5 - k * 0.35), 0.75 - k * 0.15, 1.9 - k * 0.3), target: V(lost.x, Math.max(0.15, lost.y - 0.05), lost.z), snap: cut ? 1 : 0.06, roll: side * 0.05 };
+    }
     if (t < FINALE_FACE) {                    // from the floor, looking up, circling slowly
       const k = t / FINALE_FACE;
       return { eye: V(at.x + f * (1.6 - k * 0.5), 0.32, 2.3 + k * 0.4), target: V(head.x, head.y - 0.25, head.z), snap: cut ? 1 : 0.06, roll: -f * 0.07 };
@@ -954,8 +980,10 @@ export class Arena {
     const now = performance.now();
     this.drawStep = THREE.MathUtils.clamp((now - (this.lastDraw || now - 16.7)) / 1000, 1 / 240, 1 / 20);
     this.lastDraw = now;
-    if (this.stage === 'ball') this.ballroom?.tick(this.drawStep);
-    this.set?.tick(this.drawStep);
+    // the stage keeps the fight's time: slowed with the slow motion, and stopped dead with the finale's last panel
+    const stageStep = this.drawStep * (this.finale || this.koTime > 30 ? this.pace : 1);
+    if (this.stage === 'ball') this.ballroom?.tick(stageStep);
+    this.set?.tick(stageStep);
     if (!this.drawn) for (const s of this.sides) s.to.copy(s.holder.position);
     this.drawn = true;
     const smooth = !this.shot && !this.director.running;
@@ -1025,8 +1053,9 @@ export class Arena {
       if (t < FINALE_FACE) return 0.8;
       if (t < FINALE_WALK) return 0.28;
       if (t >= FINALE_STILL) return 0;                                   // stopped: the panel holds
-      const k = (t - FINALE_WALK) / (FINALE_STILL - FINALE_WALK);        // they step off, and time runs down under them
-      return 0.05 + 0.6 * (1 - k) * (1 - k);
+      if (t < FINALE_SLOW) return 1;                                     // they step off at their own pace
+      const k = (t - FINALE_SLOW) / (FINALE_STILL - FINALE_SLOW);        // then time runs down under them
+      return 0.05 + 0.95 * (1 - k) * (1 - k);
     }
     return this.koTime > 30 ? (this.koFlash ? 0.18 : 0.3) : 1;
   }

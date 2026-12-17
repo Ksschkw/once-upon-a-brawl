@@ -4,6 +4,7 @@ import { art, textureOf } from './paint';
 import type { Game } from '../sim/game';
 import type { AssistKind } from '../sim/moves';
 import { Fighter, FighterAsset, loadGltf } from './fighter';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Kind = AssistKind | 'papa' | 'horse' | 'rider';
 type Model = Exclude<Kind, 'hunter'>;
@@ -23,8 +24,40 @@ export async function loadHelpers(): Promise<Record<Model, FighterAsset>> {
 
 interface Actor { view: Fighter; holder: THREE.Group; spin: THREE.Group; rest: Map<THREE.Object3D, THREE.Quaternion>; height: number }
 
-export function buildActor(asset: FighterAsset, height: number): Actor {
-  const view = new Fighter(asset);
+/** The Hunter and his horse are near black: drawn in bold ink, with their colours lifted so the light and shade on
+ *  them still show, rather than washed over with one flat tint (which made them read as cut-outs). */
+const LIFT: Partial<Record<Model, { colour: [number, number, number]; floor: string }>> = {
+  horse: { colour: [1.35, 1.15, 1.35], floor: 'rgb(48,35,50)' },
+  rider: { colour: [1.6, 1.3, 1.4], floor: 'rgb(44,36,40)' },
+};
+const floored = new Map<THREE.Texture, THREE.Texture>();
+/** The same picture with nothing darker than `floor`, so pure black hide still has somewhere for shade to go. */
+function floorOf(map: THREE.Texture, floor: string): THREE.Texture {
+  let out = floored.get(map);
+  const image = map.image as CanvasImageSource & { width: number; height: number } | undefined;
+  if (out || !image?.width) return out ?? map;
+  const c = document.createElement('canvas');
+  c.width = image.width; c.height = image.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(image, 0, 0);
+  g.globalCompositeOperation = 'lighten';
+  g.fillStyle = floor;
+  g.fillRect(0, 0, c.width, c.height);
+  out = new THREE.CanvasTexture(c);
+  out.flipY = map.flipY; out.colorSpace = map.colorSpace; out.wrapS = map.wrapS; out.wrapT = map.wrapT;
+  floored.set(map, out);
+  return out;
+}
+
+export function buildActor(asset: FighterAsset, height: number, kind?: Model): Actor {
+  const lift = kind ? LIFT[kind] : undefined;
+  const view = new Fighter(asset, 0xffffff, lift ? { inked: true } : {});
+  if (lift) view.root.traverse((o) => {
+    const m = (o as THREE.Mesh).material;
+    if (!(m instanceof THREE.MeshToonMaterial)) return;
+    m.color.setRGB(...lift.colour);
+    if (m.map) m.map = floorOf(m.map, lift.floor);
+  });
   const holder = new THREE.Group(), spin = new THREE.Group();
   view.root.rotation.y = SIDE;
   view.root.updateWorldMatrix(true, true);
@@ -96,21 +129,56 @@ export function curlUp(actor: Actor) {
   }
 }
 
+/** An ink line round a solid: the same shape pushed out along its normals and drawn from behind in black. */
+function inked(mesh: THREE.Mesh, width: number): THREE.Group {
+  const g = new THREE.Group();
+  const hull = mergeVertices(mesh.geometry.clone().deleteAttribute('normal').deleteAttribute('uv'), 1e-4);
+  hull.computeVertexNormals();
+  const p = hull.attributes.position, n = hull.attributes.normal;
+  for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) + n.getX(k) * width, p.getY(k) + n.getY(k) * width, p.getZ(k) + n.getZ(k) * width);
+  const line = new THREE.Mesh(hull, new THREE.MeshBasicMaterial({ color: 0x0b0608, side: THREE.BackSide }));
+  line.position.copy(mesh.position); line.rotation.copy(mesh.rotation);
+  g.add(mesh, line);
+  return g;
+}
+
+/** His scythe, built solid: a long dark haft, a ferrule, and a crescent blade with a bloodied bevel, so it turns in the
+ *  light like everything else in the fight. Held at the origin; the blade sits at the top and hooks back (-X). */
 function scythe(): THREE.Group {
   const g = new THREE.Group();
-  const map = textureOf(art('cut/scythe'));
-  // drawn lying down with the blade at the right: stood up, the blade hooks forward
-  const flat = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.41), new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }));
-  flat.rotation.z = Math.PI / 2;
-  flat.position.set(0.28, 0.5, 0);
-  g.add(flat);
+  const wood = new THREE.MeshToonMaterial({ color: 0x4a2c22 }), steel = new THREE.MeshToonMaterial({ color: 0xa9afbb }), blood = new THREE.MeshToonMaterial({ color: 0x8c1622 });
+  const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 2.45, 10, 6), wood);
+  haft.position.set(0, 0.45, 0);
+  const bend = haft.geometry.attributes.position;                 // a gnarled, slightly bowed staff, not a broom handle
+  for (let k = 0; k < bend.count; k++) { const y = bend.getY(k); bend.setX(k, bend.getX(k) + Math.sin(y * 1.3) * 0.035); }
+  haft.geometry.computeVertexNormals();
+  g.add(inked(haft, 0.012));
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.09, 10), steel);
+  collar.position.set(0.03, 1.62, 0);
+  g.add(inked(collar, 0.01));
+  const crescent = new THREE.Shape();
+  crescent.moveTo(0.04, 1.7);
+  crescent.quadraticCurveTo(-0.55, 1.98, -1.18, 1.38);            // the back of the blade sweeps up and over
+  crescent.quadraticCurveTo(-0.6, 1.62, 0.02, 1.52);              // and the edge curls back underneath
+  crescent.closePath();
+  const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(crescent, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.014, bevelSegments: 1, curveSegments: 18 }), steel);
+  blade.position.z = -0.009;
+  g.add(inked(blade, 0.014));
+  const edge = new THREE.Shape();                                 // the cutting edge, stained
+  edge.moveTo(-1.18, 1.38);
+  edge.quadraticCurveTo(-0.6, 1.62, 0.02, 1.52);
+  edge.quadraticCurveTo(-0.6, 1.69, -1.1, 1.43);
+  edge.closePath();
+  const stain = new THREE.Mesh(new THREE.ExtrudeGeometry(edge, { depth: 0.05, bevelEnabled: false, curveSegments: 18 }), blood);
+  stain.position.z = -0.025;
+  g.add(stain);
   return g;
 }
 
 /** Torn strips of black cloth streaming backwards (-X) from his shoulders. */
 function rags(): THREE.Group {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0x3a1420, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
+  const mat = new THREE.MeshToonMaterial({ color: 0x55202f, side: THREE.DoubleSide });       // lit cloth, so its folds show
   for (let i = 0; i < 7; i++) {
     const long = 1.0 + ((i * 37) % 10) / 12, strip = new THREE.PlaneGeometry(long, 0.2, 14, 2).translate(-long / 2, 0, 0);
     const p = strip.attributes.position;
@@ -137,6 +205,7 @@ function ripple(g: THREE.Group, t: number) {
       p.setXYZ(n, rest[n * 3], rest[n * 3 + 1] + wave * 0.16 * along, wave * 0.1 * along);
     }
     p.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
   }
 }
 
@@ -166,7 +235,7 @@ export class HelperViews {
   private actor(key: string, kind: Model): Actor {
     let a = this.actors.get(key);
     if (!a) {
-      this.actors.set(key, (a = buildActor(this.assets[kind], HEIGHT[kind])));
+      this.actors.set(key, (a = buildActor(this.assets[kind], HEIGHT[kind], kind)));
       this.group.add(a.holder);
     }
     return a;
@@ -197,7 +266,6 @@ export class HelperViews {
       this.play(horse, 'horse_Sprint', gait);
       stand(horse, Math.abs(Math.sin(age * 0.23)) * 0.12, ['frontToeL', 'frontToeR', 'rearToeL', 'rearToeR']);
     });
-    horse.view.flash(0x8a2036, 0.2);                       // black on a dark stage: lift him out with a blood-red sheen
     horse.holder.updateWorldMatrix(true, true);
     const back = (horse.view.bone('spine_04') ?? horse.view.bone('chest'))?.getWorldPosition(v()) ?? v().set(x, 1.3, -0.15);
     const rider = this.actor(`${owner}:rider`, 'rider');
@@ -214,7 +282,6 @@ export class HelperViews {
       aim(rider, 'RightArm', 'RightForeArm', -0.6, 0.55 - swing, 0.1 + swing * 0.8);
       aim(rider, 'RightForeArm', 'RightHand', -0.2, 0.9 - swing * 1.4, 0.2 + swing);
     });
-    rider.view.flash(0x9a3a6a, 0.3);
     let gear = this.gear.get(owner);
     if (!gear) {
       const eyes = [0, 1].map(() => glow('rgba(255,250,220,1)', 'rgba(255,40,30,0)'));

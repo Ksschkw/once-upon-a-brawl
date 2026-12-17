@@ -37,7 +37,23 @@ export interface Move {
   dive?: { vx: number; vy: number };   // leaps along this line when startup ends
   cinema?: number;                      // if it connects, both fighters are played through a scene this long
   ride?: boolean;              // carried by Papa Bear: the view puts him underneath
+  rehit?: number[];            // frames at which it may strike again: a flurry of several blows in one move
+  finale?: Finale;             // from this frame on, its blows land as the last, big one
 }
+/** The closing blow of a flurry: everything it changes from the blows before it. */
+export interface Finale { at: number; damage: number; hitstop: number; hitstun: number; push: number; launch?: { vx: number; vy: number }; knockdown?: boolean }
+
+/** A combo finisher: light, heavy, special pressed in a chain that hits. Its blows land on the frames in `hits`,
+ *  the last of them as `finale`; it travels forward to stay on the victim. */
+const combo = (name: string, hits: number[], each: number, last: Omit<Finale, 'at'>, total: number, drive = 30, box: Box = { x: 50, y: 400, w: 900, h: 1100 }): Move =>
+  ({ id: 'combo', name, startup: hits[0] - 1, active: hits[hits.length - 1] - hits[0] + 3, recovery: total - hits[hits.length - 1] - 2,
+    damage: each, hitstun: 26, blockstun: 14, hitstop: 7, push: 12, box, level: 'mid', juggle: 1, rehit: hits.slice(1),
+    finale: { at: hits[hits.length - 1], ...last }, drive: { from: 1, to: hits[hits.length - 1], vx: drive }, cancels: ['super', 'ultra'] });
+
+/** What each fighter's combo is called, for the callout and the move lists. */
+export const COMBO_NAME: Record<CharId, string> = {
+  goldilocks: 'THREE BOWLS', snowwhite: 'HI-HO BARRAGE', pan: "LOST BOYS' RUSH", redhood: 'BETTER TO HIT YOU WITH', star: 'SLEEPWALK',
+};
 
 export type AssistKind = 'mama' | 'baby' | 'miner' | 'pixie' | 'hunter' | 'pillow';
 
@@ -45,7 +61,7 @@ export type AssistKind = 'mama' | 'baby' | 'miner' | 'pixie' | 'hunter' | 'pillo
 export const COMMANDS: Record<string, string> = {
   '5S': 'L', '6S': 'forward + L', '4S': 'back + L', '2S': 'down + L',
   '236S': 'forward, forward, L', '63214S': 'back, forward, L', '22S': 'down, down, L', '22H': 'down, down, K',
-  'jD': 'in the air: down + K', 'runH': 'while running: K', 'super': 'L + K (2 bars)', 'ultra': 'down + L + K (3 bars)',
+  'combo': 'J, K, L, each as the last one hits', 'jD': 'in the air: down + K', 'runH': 'while running: K', 'super': 'L + K together or quickly one after the other (2 bars)', 'ultra': 'down + L + K together or quickly one after the other (3 bars)',
 };
 
 const SPECIALS = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'super', 'ultra'];
@@ -98,7 +114,7 @@ export function commandOf(char: CharId, id: string): string {
   return COMMANDS[id] ?? id;
 }
 /** The specials one fighter has, in move-list order. */
-export const SPECIAL_LIST = ['5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'jS', 'j236S', 'super', 'ultra'];
+export const SPECIAL_LIST = ['combo', '5S', '6S', '4S', '2S', '236S', '63214S', '22S', '22H', 'jS', 'j236S', 'super', 'ultra'];
 
 const m = (move: Move): Move => move;
 const NO_BOX: Box = { x: 0, y: 0, w: 0, h: 0 };
@@ -150,6 +166,8 @@ export const GOLDILOCKS: Record<string, Move> = {
   '22H': call('22H', 'Baby Bear', 'baby', 10, 18),
   'jD': dive('jD', 'Spoon Dive', 70, 80, -105, true, 'overhead'),
   'runH': dive('runH', 'Bowl Over', 75, 100, 62, false, 'mid'),
+  // too hot (a quick spoon tap), too cold (a frosty swing), just right (a leaping smash)
+  'combo': combo('Three Bowls', [7, 22, 41], 26, { damage: 62, hitstop: 20, hitstun: 30, push: 40, launch: { vx: 46, vy: 120 }, knockdown: true }, 62),
   'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 120, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
     box: { x: 100, y: 500, w: 520, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 55, vy: 138 }, juggle: 0 }),
 };
@@ -194,6 +212,8 @@ export const SNOW_WHITE: Record<string, Move> = {
   '22H': call('22H', 'Heigh Ho!', 'miner', 12, 22),
   'jD': dive('jD', 'Heel Drop', 85, 55, -115, true, 'overhead'),
   'runH': dive('runH', 'Shoulder Dive', 90, 85, 55, false, 'mid'),
+  // seven quick punches, one for each dwarf, then both palms
+  'combo': combo('Hi-Ho Barrage', [6, 10, 14, 18, 22, 26, 30, 43], 7, { damage: 50, hitstop: 20, hitstun: 30, push: 40, launch: { vx: 70, vy: 96 }, knockdown: true }, 64, 22),
   'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 140, hitstun: 40, blockstun: 0, hitstop: 20, push: 40,
     box: { x: 100, y: 500, w: 540, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 55, vy: 144 }, juggle: 0 }),
 };
@@ -240,6 +260,8 @@ export const PETER_PAN: Record<string, Move> = {
   'jS': { ...dive('jS', 'Dagger Swoop', 75, 120, -70, true, 'overhead'), special: true, chip: 8 },
   'j236S': { ...dive('j236S', 'Shadow Dash', 65, 165, -12, true, 'mid'), special: true, chip: 7, invuln: [1, 10] },
   'runH': dive('runH', 'Cannonball', 70, 115, 70, false, 'mid'),
+  // four dagger slashes darting round them, then a crowing kick up
+  'combo': combo("Lost Boys' Rush", [7, 14, 21, 27, 46], 17, { damage: 52, hitstop: 18, hitstun: 30, push: 20, launch: { vx: 16, vy: 196 }, knockdown: true }, 60, 34),
   'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 110, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
     box: { x: 100, y: 500, w: 500, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 50, vy: 154 }, juggle: 0 }),
 };
@@ -281,6 +303,8 @@ export const RED_HOOD: Record<string, Move> = {
     box: { x: 0, y: 0, w: 0, h: 0 }, level: 'mid', assist: 'hunter', special: true, isSuper: true, cost: 2000, juggle: 0, invuln: [1, 30] }),
   'jD': dive('jD', 'Dropkick', 75, 120, -120, true, 'overhead'),
   'runH': dive('runH', 'Shoulder Charge', 80, 120, 60, false, 'mid'),
+  // elbow, knee, then a rising uppercut crackling with red lightning
+  'combo': combo('Better to Hit You With', [6, 18, 34], 26, { damage: 58, hitstop: 22, hitstun: 30, push: 50, launch: { vx: 75, vy: 104 }, knockdown: true }, 58, 34),
   'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 130, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
     box: { x: 100, y: 500, w: 500, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 50, vy: 154 }, juggle: 0 }),
 };
@@ -319,6 +343,8 @@ export const STAR: Record<string, Move> = {
     launch: { vx: 45, vy: 172 }, juggle: 0, invuln: [1, 14], drive: { from: 4, to: 22, vx: 50 } }),
   'jD': dive('jD', 'Pillow Plunge', 75, 60, -110, true, 'overhead'),
   'runH': dive('runH', 'Sleep Charge', 75, 95, 55, false, 'mid'),
+  // three drowsy pillow swats, each quicker, then a yawn that blows them away
+  'combo': combo('Sleepwalk', [10, 22, 29, 45], 20, { damage: 56, hitstop: 20, hitstun: 30, push: 30, launch: { vx: 82, vy: 92 }, knockdown: true }, 66, 22),
   'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 115, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
     box: { x: 100, y: 500, w: 500, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 50, vy: 144 }, juggle: 0 }),
 };

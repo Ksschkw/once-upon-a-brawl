@@ -5,7 +5,7 @@ import { playSfx } from './audio';
 import { face } from './fonts';
 import { INK, PAINTS } from './ink';
 import { look } from './looks';
-import { art, ready, textureOf } from './paint';
+import { art, cut, ready, textureOf, type CutKind } from './paint';
 
 function canvas(size: number, draw: (g: CanvasRenderingContext2D) => void, w = size, h = size) {
   const c = document.createElement('canvas');
@@ -484,6 +484,21 @@ export class Effects {
     this.add(this.coldStar, x - dir * 0.12, y, { w: size * 0.55, h: size * 0.55, life: 8, angle: Math.random() * 6, grow: 0.4 });
     this.shards(x - dir * 0.1, y, -dir, 0x9fdcff, heavy ? 12 : 7, 0.06);
     this.shake = Math.max(this.shake, heavy ? 0.03 : 0.016);
+  }
+
+  /** A painted cut-out thrown off a blow (a bowl, a feather, a glint of glass), drifting, turning and falling. */
+  fling(kind: CutKind, x: number, y: number, how: { size?: number; vx?: number; vy?: number; spin?: number; life?: number; gravity?: number; rise?: number; angle?: number; add?: boolean; grow?: number }, colour = 0xffffff) {
+    const size = how.size ?? 0.22;
+    this.add(textureOf(cut(kind)), x, y, { w: size, h: size, life: how.life ?? 34, vx: how.vx ?? 0, vy: how.vy ?? 0, spin: how.spin ?? 0, gravity: how.gravity ?? 0,
+      rise: how.rise, angle: how.angle ?? 0, add: how.add, grow: how.grow ?? 0, order: 14 }, colour);
+  }
+
+  private zaps = new Map<string, THREE.Texture>();
+  /** A crack of lightning in a colour, laid at an angle across a point. */
+  zap(x: number, y: number, colour: string, size = 0.6, angle = Math.random() * 6) {
+    let map = this.zaps.get(colour);
+    if (!map) this.zaps.set(colour, (map = lightning(colour, false)));
+    this.add(map, x, y, { w: size, h: size, life: 8, angle, grow: 0.3, flicker: true, add: true, order: 13 });
   }
 
   word(text: string, x: number, y: number, colour = '#ffd83a', width = 1.9) {

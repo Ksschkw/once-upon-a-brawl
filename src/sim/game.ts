@@ -14,9 +14,13 @@ export interface Fighter {
   hp: number; meter: number; maxTimer: number;
   state: State; frame: number;
   move: string; moveHit: boolean;
+  /** The move this one was cancelled out of, if that one hit; and how many blows this move has landed. */
+  prev: string; struck: number;
   stun: number; crouching: boolean; heavy: boolean;
   combo: number; comboDamage: number; juggle: number;
   dirs: number[]; lastInput: number; buffer: number; bufferAge: number;
+  /** Every button pressed in the last few frames, used or not: two in quick succession count as pressed together. */
+  chord: number; chordAge: number;
   floated: number;
   /** Frames back has been held (a stored charge once past CHARGE); below zero, a charge kept a moment after letting go. */
   charge: number;
@@ -25,7 +29,7 @@ export interface Fighter {
 }
 
 export interface GameEvent {
-  type: 'hit' | 'block' | 'sweet' | 'super' | 'max' | 'ko' | 'throw' | 'armor' | 'counter' | 'trap' | 'bounce' | 'cinema';
+  type: 'hit' | 'block' | 'sweet' | 'super' | 'max' | 'ko' | 'throw' | 'armor' | 'counter' | 'trap' | 'bounce' | 'cinema' | 'combo';
   who: number; x: number; y: number; heavy: boolean;
   damage?: number; scaling?: number; tag?: 'COUNTER' | 'PUNISH';
 }
@@ -59,8 +63,8 @@ const PUSH_WIDTH = 460;
 function fighter(x: number, facing: 1 | -1, char: CharId): Fighter {
   return {
     char, armorUsed: false, bounced: false,
-    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false,
-    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, floated: 0, charge: 0, holdS: 0,
+    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0,
+    stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, chord: 0, chordAge: 99, floated: 0, charge: 0, holdS: 0,
   };
 }
 
@@ -112,6 +116,9 @@ function start(g: Game, i: number, id: string): boolean {
     g.events.push({ type: 'super', who: i, x: p.x, y: p.y + 1100, heavy: true });
     g.hitstop = SUPER_FREEZE;
   }
+  p.prev = p.state === 'attack' && p.moveHit ? p.move : '';
+  p.struck = 0;
+  if (id === 'combo') g.events.push({ type: 'combo', who: i, x: p.x, y: 1100, heavy: true });
   set(p, 'attack');
   p.move = id;
   p.moveHit = false;
@@ -122,13 +129,16 @@ function start(g: Game, i: number, id: string): boolean {
 }
 
 /** The move the buffered button press asks for, if any. */
-function wanted(p: Fighter): string {
+function wanted(p: Fighter, foe: Fighter): string {
   if (p.bufferAge > 6) return '';
   const b = p.buffer;
   const down = (p.dirs[p.dirs.length - 1] ?? 5) <= 3;
   const own = INPUTS[p.char];
   if (p.y > 0) return b & H ? (down ? 'jD' : 'jH') : b & L ? 'jL' : b & S && !(b & (HELD | TAP)) ? airSpecialFor(p.dirs, p.char) : '';
   if (b & S && b & (M | H)) return down && p.meter >= MAX_METER ? 'ultra' : 'super';
+  // light, heavy, special, each pressed as the one before it hits: the fighter's own combo finisher
+  if (b & S && !(b & (L | H | M)) && (p.dirs[p.dirs.length - 1] ?? 5) === 5 && p.state === 'attack' && p.moveHit && p.move === '5H' &&
+    (p.prev === '5L' || p.prev === '2L') && (foe.state === 'hit' || foe.state === 'airHit') && ROSTER[p.char].moves.combo) return 'combo';
   if (b & L && b & H) return 'throw';
   if (b & HELD) return own.hold?.held ?? '';
   if (b & TAP) return own.hold?.tap ?? '';
@@ -160,14 +170,17 @@ function act(g: Game, i: number, input: number) {
     return;
   }
 
-  const id = wanted(p);
+  const id = wanted(p, other);
   if (id) {
     const current = moveOf(p);
     const next = ROSTER[p.char].moves[id];
     const canAct = !!next && (free(p) || p.state === 'prejump' || (p.state === 'air' && !!next.air));
     const canCancel = !!next && !!current && p.moveHit && !next.air === !current.air &&
-      (p.maxTimer > 0 ? id !== current.id || !current.special : !!current.cancels?.includes(id));
-    if ((canAct || canCancel) && start(g, i, id)) {
+      (p.maxTimer > 0 ? id !== current.id || !current.special : id === 'combo' || !!current.cancels?.includes(id));
+    // the first of a quick pair already started its own blow: the pair takes over before that blow lands
+    const upgrade = !!next && !!current && p.state === 'attack' && !p.moveHit && p.frame <= CHORD + 1 && !current.isSuper &&
+      (id === 'super' || id === 'ultra' || id === 'throw');
+    if ((canAct || canCancel || upgrade) && start(g, i, id)) {
       p.bufferAge = 99;
       return;
     }
@@ -266,11 +279,19 @@ function timers(p: Fighter) {
   p.frame++;
   if (p.maxTimer > 0) p.maxTimer--;
   const move = moveOf(p);
+  if (move?.rehit?.includes(p.frame)) p.moveHit = false;           // a flurry: the next blow may land
   if (move && p.frame > move.startup + move.active + move.recovery) set(p, p.y > 0 ? 'air' : p.crouching ? 'crouch' : 'idle');
   else if ((p.state === 'hit' || p.state === 'block') && p.y === 0 && p.frame > p.stun) set(p, p.crouching ? 'crouch' : 'idle');
   else if (p.state === 'land' && p.frame >= 3) set(p, 'idle');
   else if (p.state === 'down' && p.frame >= 34) set(p, 'getup');
   else if (p.state === 'getup' && p.frame >= 22) set(p, 'idle');
+}
+
+/** The move as it strikes now: past a flurry's `finale` frame, its blows land as that last, big one. */
+function blowOf(p: Fighter): Move | undefined {
+  const move = moveOf(p), last = move?.finale;
+  if (!move || !last || p.frame < last.at) return move;
+  return { ...move, damage: last.damage, hitstop: last.hitstop, hitstun: last.hitstun, push: last.push, launch: last.launch, knockdown: last.knockdown };
 }
 
 function resolveHits(g: Game) {
@@ -280,7 +301,7 @@ function resolveHits(g: Game) {
     const a = g.f[i], d = g.f[1 - i];
     const hb = hitbox(a), hurt = hurtbox(d);
     if (!hb || !hurt || !overlap(world(a, hb), world(d, hurt))) continue;
-    const move = moveOf(a)!;
+    const move = blowOf(a)!;
     if (move.throwMove && (d.y > 0 || d.state === 'hit' || d.state === 'block' || d.state === 'airHit')) continue;
     if (d.state === 'airHit' && d.juggle + move.juggle > 10) continue;
     landed.push([i, move]);
@@ -336,10 +357,14 @@ function apply(g: Game, i: number, move: Move, at?: number) {
   const bonus = tag === 'COUNTER' ? 1 : 0;
   if (!inCombo) { d.combo = 0; d.comboDamage = 0; d.juggle = 0; }
   d.combo++;
+  // the blows of one flurry are scaled as one hit, so its many small blows are not worn down to nothing
+  const flurry = move.rehit ? a.struck : 0;
+  if (move.rehit) a.struck++;
+  const counted = d.combo - flurry;
 
   const distance = Math.abs(d.x - a.x);
   const sweet = move.sweet && distance >= move.sweet.min && distance <= move.sweet.max ? move.sweet : undefined;
-  const scaling = Math.max(20, 100 - Math.max(0, d.combo - 2) * 10);   // no one-combo kills
+  const scaling = Math.max(20, 100 - Math.max(0, counted - 2) * 10);   // no one-combo kills
   const damage = Math.max(1, Math.trunc(((move.damage + (sweet?.bonus ?? 0)) * scaling * (a.maxTimer > 0 ? 85 : 100) * (bonus ? 115 : 100)) / 1000000));
   if (move.cinema) {                                   // it connected: the rest is told as a scene
     d.meter = Math.min(MAX_METER, d.meter + damage);
@@ -350,7 +375,7 @@ function apply(g: Game, i: number, move: Move, at?: number) {
     g.events.push({ type: 'cinema', who: i, x: contactX, y: contactY, heavy: true });
     return;
   }
-  d.hp = Math.max(0, d.hp - damage);
+  d.hp = Math.max(g.training ? 1 : 0, d.hp - damage);       // nobody loses in training
   d.comboDamage += damage;
   d.meter = Math.min(MAX_METER, d.meter + damage);
   if (!move.isSuper && a.maxTimer === 0) a.meter = Math.min(MAX_METER, a.meter + damage * 3);
@@ -368,7 +393,7 @@ function apply(g: Game, i: number, move: Move, at?: number) {
     if (d.y === 0) d.y = 1;
   } else {
     set(d, 'hit');
-    d.stun = Math.max(8, move.hitstun + bonus * 4 - Math.max(0, d.combo - 4));   // hitstun shrinks in long combos
+    d.stun = Math.max(8, move.hitstun + bonus * 4 - Math.max(0, counted - 4));   // hitstun shrinks in long combos
     d.vx = a.facing * move.push;
   }
   g.hitstop = Math.max(g.hitstop, move.hitstop + (sweet ? 6 : 0) + bonus * 10 + (d.hp === 0 ? 12 : 0));
@@ -443,7 +468,7 @@ function finish(g: Game) {
   const c = g.cinema!;
   const a = g.f[c.who], d = g.f[1 - c.who];
   g.cinema = null;
-  d.hp = Math.max(0, d.hp - c.damage);
+  d.hp = Math.max(g.training ? 1 : 0, d.hp - c.damage);
   d.combo++;
   d.comboDamage += c.damage;
   d.crouching = false;
@@ -462,6 +487,11 @@ function finish(g: Game) {
   g.events.push({ type: d.hp === 0 ? 'ko' : 'hit', who: 1 - c.who, x: d.x, y: 1000, heavy: true, damage: c.damage });
 }
 
+/** How many frames apart two presses may be and still make a pair (a twelfth of a second). */
+export const CHORD = 5;
+/** The pairs that mean something: L + K (super), J + K (throw). */
+const paired = (b: number) => !!(b & S && b & (H | M)) || !!(b & L && b & H);
+
 /** Advance exactly one frame. Same state + same inputs always gives the same result. */
 export function step(g: Game, inputs: [number, number]): Game {
   g.frame++;
@@ -474,7 +504,12 @@ export function step(g: Game, inputs: [number, number]): Game {
       // two buttons a frame or two apart still count as one chord
       p.buffer = p.bufferAge <= 2 ? p.buffer | pressed : pressed;
       p.bufferAge = 0;
+      // and two pressed one after the other, quickly, count too: the second finishes the pair the first began
+      p.chord = p.chordAge <= CHORD ? p.chord | pressed : pressed;
+      p.chordAge = 0;
+      if (paired(p.chord)) p.buffer |= p.chord;
     } else p.bufferAge++;
+    p.chordAge++;
     p.lastInput = input;
     const d = numpad(input & (UP | DOWN | 4 | 8), p.facing);
     p.dirs.push(d);

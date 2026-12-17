@@ -28,6 +28,9 @@ function keepOut(point: THREE.Vector3, body: THREE.Vector3[], radius: number) {
 export class Springs {
   private parts: { bone: THREE.Object3D; rest: THREE.Quaternion; kind: (typeof KINDS)[number]; tip?: THREE.Vector3; before: THREE.Vector3; root: THREE.Vector3 }[] = [];
   private spare = 0;
+  /** Updates left in which everything is held where it hangs: a model that has just appeared is still blending into
+   *  its first pose, and springs let loose then whip about for a second before they settle. */
+  private calm = 40;
   private torso: THREE.Object3D[] = [];
 
   /** `stillHair` leaves the hair as modelled, riding the head, where swinging it looked worse than not. */
@@ -48,6 +51,7 @@ export class Springs {
     this.spare = Math.min(this.spare + dt, 0.1);
     const steps = Math.floor(this.spare / STEP);
     this.spare -= steps * STEP;
+    if (this.calm > 0) this.calm--;
     for (const part of this.parts) part.bone.quaternion.copy(part.rest);
     this.model.updateWorldMatrix(true, true);
     const body = this.torso.map((b) => b.getWorldPosition(new THREE.Vector3()));
@@ -65,7 +69,7 @@ export class Springs {
         restDir.applyQuaternion(new THREE.Quaternion().slerp(fall, kind.hang[Math.min(joint, kind.hang.length - 1)]!));
       }
       const target = head.clone().addScaledVector(restDir, kind.length);
-      if (!part.tip || head.distanceTo(part.root) > 0.4) {          // first frame, or she was moved
+      if (!part.tip || this.calm > 0 || head.distanceTo(part.root) > 0.4) {          // first frames, or she was moved
         part.tip = target.clone();
         part.before.copy(target);
       }
@@ -82,16 +86,21 @@ export class Springs {
       const dir = tip.clone().sub(head).normalize();
       const angle = restDir.angleTo(dir);
       const limit = kind.limit * (lively ? 1.4 : 1);
-      if (angle > limit) {
+      const held = angle > limit;
+      if (held) {
         const turn = new THREE.Quaternion().setFromUnitVectors(restDir, dir);
         dir.copy(restDir).applyQuaternion(new THREE.Quaternion().slerp(turn, limit / angle));
       }
       tip.copy(head).addScaledVector(dir, kind.length);
+      // stopped at the limit, it stops: the speed it had into the stop is dropped, not kept to bang against it next
+      // step (that rattled hair and ribbons on a fighter standing still)
+      if (held) part.before.lerp(tip, 0.6);
       if (kind.hang) {
         keepOut(tip, body, radius);
         dir.copy(tip).sub(head).normalize();
         tip.copy(head).addScaledVector(dir, kind.length);
       }
+      if (this.calm > 0) part.before.copy(tip);
       const swing = new THREE.Quaternion().setFromUnitVectors(modelled, dir);
       bone.quaternion.copy(parent.invert().multiply(swing.multiply(restQ)));
     }

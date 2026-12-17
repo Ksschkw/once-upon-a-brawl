@@ -1,6 +1,7 @@
 import { summon } from './assists';
 import { describe, expect, it } from 'vitest';
 import { createGame, Game, MAX_HP, save, step } from './game';
+import { ROSTER } from './moves';
 import { CHARGE, DOWN, H, HOLD, L, LEFT, RIGHT, S, specialFor, UP } from './input';
 
 const run = (g: Game, frames: number, a = 0, b = 0) => {
@@ -331,5 +332,86 @@ describe('cinematic supers', () => {
     step(g, [S | H, RIGHT]);
     run(g, 150, 0, RIGHT);
     expect(g.cinema).toBeNull();
+  });
+});
+
+describe('combo finishers', () => {
+  const chars = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star'] as const;
+  /** Press a button, then wait until the move it started has hit (or give up). */
+  const chain = (g: Game, button: number, id: string) => {
+    step(g, [button, 0]);
+    for (let i = 0; i < 40 && !(g.f[0].move === id && g.f[0].moveHit); i++) step(g, [0, 0]);
+    step(g, [0, 0]);
+  };
+  for (const who of chars) it(`${who}: J, K, L on hit plays the whole combo`, () => {
+    const g = createGame(false, who, 'goldilocks');
+    g.f[0].x = -300; g.f[1].x = 300;
+    chain(g, L, '5L');
+    chain(g, H, '5H');
+    expect(g.f[0].move).toBe('5H');
+    step(g, [S, 0]);
+    for (let i = 0; i < 30 && g.f[0].move === '5H'; i++) step(g, [0, 0]);
+    expect(g.f[0].move).toBe('combo');
+    const move = ROSTER[who].moves.combo;
+    let blows = 0, last = 0;
+    for (let i = 0; i < 120 && (g.f[0].state === 'attack' || g.hitstop > 0); i++) {
+      step(g, [0, 0]);
+      for (const e of g.events) if (e.type === 'hit' && e.who === 1) { blows++; last = e.damage ?? 0; }
+    }
+    expect(blows).toBe((move.rehit?.length ?? 0) + 1);
+    expect(g.f[1].state === 'airHit' || g.f[1].state === 'down').toBe(true);
+    expect(last).toBeGreaterThan(30);
+    console.log(who, 'damage', MAX_HP - g.f[1].hp, 'combo', g.f[1].combo, 'gap', g.f[1].x - g.f[0].x);
+  });
+
+  it('only the chain that hits, with no direction, makes it', () => {
+    const g = createGame(false, 'goldilocks', 'goldilocks');
+    g.f[0].x = -300; g.f[1].x = 300;
+    chain(g, L, '5L');
+    chain(g, H, '5H');
+    step(g, [RIGHT | S, 0]);
+    for (let i = 0; i < 30 && g.f[0].move === '5H'; i++) step(g, [RIGHT, 0]);
+    expect(g.f[0].move).toBe('6S');
+    const w = createGame(false, 'goldilocks', 'goldilocks');
+    w.f[0].x = -3000; w.f[1].x = 3000;                    // whiffed: no combo
+    step(w, [L, 0]); run(w, 6);
+    step(w, [H, 0]); run(w, 14);
+    step(w, [S, 0]);
+    expect(w.f[0].move).not.toBe('combo');
+  });
+});
+
+describe('training', () => {
+  it('never lets health run out, so nobody is knocked out', () => {
+    const g = createGame(true, 'redhood', 'goldilocks');
+    g.f[0].x = -300; g.f[1].x = 300;
+    g.f[1].hp = 5;
+    for (let n = 0; n < 6; n++) { run(g, 2, H); run(g, 40); g.f[1].hp = 5; }
+    run(g, 2, H); run(g, 30);
+    expect(g.f[1].hp).toBeGreaterThan(0);
+    expect(g.f[1].state).not.toBe('ko');
+    expect(g.over).toBe(0);
+  });
+});
+
+describe('pairs pressed in quick succession', () => {
+  it('L then K a few frames apart is the super, as if pressed together', () => {
+    const g = close();
+    g.f[0].meter = 2000;
+    step(g, [S, 0]); run(g, 3); step(g, [H, 0]);
+    run(g, 2);
+    expect(g.f[0].move).toBe('super');
+  });
+  it('J then K a few frames apart is a throw', () => {
+    const g = close();
+    step(g, [L, 0]); run(g, 2); step(g, [H, 0]);
+    run(g, 2);
+    expect(g.f[0].move).toBe('throw');
+  });
+  it('presses far apart stay separate', () => {
+    const g = close();
+    step(g, [L, 0]); run(g, 12); step(g, [H, 0]);
+    run(g, 2);
+    expect(g.f[0].move).not.toBe('throw');
   });
 });

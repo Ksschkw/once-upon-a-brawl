@@ -76,7 +76,7 @@ for (const id of roster.ids) {
 
 const HELPER_NAMES: Record<string, string> = { papa: 'Papa Bear', mama: 'Mama Bear', baby: 'Baby Bear', miner: 'The Dwarf', pixie: 'The Pixie', horse: "The Hunter's horse", rider: 'The Hunter', pillow: 'The Pillow' };
 for (const [id, asset] of Object.entries(roster.helpers)) {
-  const actor = buildActor(asset, HELPER_HEIGHT[id as keyof typeof HELPER_HEIGHT]);
+  const actor = buildActor(asset, HELPER_HEIGHT[id as keyof typeof HELPER_HEIGHT], id as keyof typeof HELPER_HEIGHT);
   actor.holder.visible = true;
   studio.add(actor.holder);
   const own = asset.animations.map((a) => a.name);
