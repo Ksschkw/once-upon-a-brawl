@@ -277,7 +277,7 @@ function drawMovesPanel() {
   document.body.append(movesPanel);
 }
 function leaveLessons() {
-  document.body.classList.remove('still-frame');      // the held last panel of a finished match goes with it
+  arena.clearLook();                                   // the held last panel of a finished match, and its grey, go with it
   tutorial?.close();
   movesPanel?.remove();
   movesPanel = null;

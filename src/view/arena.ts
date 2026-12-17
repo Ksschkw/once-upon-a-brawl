@@ -395,6 +395,19 @@ export class Arena {
     return true;
   }
 
+  /** Back to plain colour and full speed: no knockout slow-motion, no finale, no printed still. Leaving a match at any
+   *  point (quit, menu, rematch) calls this, so nothing of the last picture's grading stays on the next screen. */
+  clearLook() {
+    this.koTime = 0;
+    this.koFlash = false;
+    this.finale = null;
+    this.stilled = false;
+    this.renderer.domElement.style.filter = this.graded = '';
+    document.body.classList.remove('still-frame');
+    this.overlay.cinema(false);
+    this.overlay.speed(0);
+  }
+
   /** Where a fighter's mouth is on screen, in pixels, for a speech balloon to point at. */
   mouthOnScreen(side: 0 | 1): [number, number] | null {
     const head = this.sides[side]?.view.bone('Head')?.getWorldPosition(new THREE.Vector3());
@@ -429,12 +442,7 @@ export class Arena {
     this.talk = talk;
     this.held = 0;
     this.chattedAt = 0;
-    this.koTime = 0;
-    this.koFlash = false;
-    this.renderer.domElement.style.filter = this.graded = '';
-    this.finale = null;
-    this.stilled = false;
-    document.body.classList.remove('still-frame');
+    this.clearLook();
     this.stopScene();
     this.superOn = false;
     this.punch = this.kick = this.roll = this.hitDim = this.hitSpeed = this.dashLines = 0;
