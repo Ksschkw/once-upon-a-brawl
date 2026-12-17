@@ -849,9 +849,15 @@ export function leaves(panel: Panel) {
       g.fillStyle = INK;
       ([['Peter', 245], ['Snow', 385], ['Goldilocks', 518], ['Red', 650], ['Beauty', 785]] as const).forEach(([name, x], i) => {
         g.save();
-        g.translate(x, 1080 + (i % 2) * 6);
+        g.translate(x, 1058 + (i % 2) * 40);                                  // staggered, so a long name never runs into the next
         g.rotate((i % 2 ? 1 : -1) * 0.04);
         g.font = `44px ${face('book')}`;
+        const wide = g.measureText(name).width;
+        if (wide > 180) g.font = `${Math.floor((44 * 180) / wide)}px ${face('book')}`;
+        const w = Math.min(wide, 180) + 26;                                     // a scrap of clean paper under it, over the hatching
+        g.fillStyle = 'rgba(240,226,190,0.92)';
+        g.beginPath(); g.roundRect(-w / 2, -36, w, 46, 10); g.fill();
+        g.fillStyle = INK;
         g.fillText(name, 0, 0);
         g.restore();
       });
