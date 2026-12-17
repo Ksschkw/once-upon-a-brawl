@@ -8,6 +8,7 @@ import { illustrate } from '../illustrate';
 import { AURA } from '../hud';
 import { face } from '../fonts';
 import { art, mine, ready } from '../paint';
+import { Device } from '../pads';
 
 const PW = 1024, PH = 1400;            // one page, in canvas pixels
 const W = 1.5, H = W * (PH / PW);      // and in the world
@@ -276,7 +277,162 @@ function coverArt(g: G) {
   g.fillText('a', 0, 0);
   g.restore();
   scrawl(g, 'BRAWL', ...along(left + wa + gap + wb / 2, 0), big, '#ff3440', tilt, face('brawl'), 4);
+  if (!emblem) medallion(g, PW / 2, 905, 255);
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.font = `40px ${face('book')}`;
+  g.fillStyle = '#1d0603';
+  g.fillText('press any button to open the book', PW / 2 + 2, 1232 + 3);
+  g.fillStyle = '#e6b95a';
+  g.fillText('press any button to open the book', PW / 2, 1232);
   scuff(g, PW, PH, 6, 0.9);
+}
+
+/** Gold tooling pressed into the leather: whatever `shape` traces is stamped in shadow, then laid in gold leaf. */
+function tooled(g: G, shape: (g: G) => void, top: number, bottom: number) {
+  // the shape is cut out on its own sheet first, so its knocked-out holes (a bite, a face) never reach the leather
+  const cut = canvas(PW, PH), c = cut.getContext('2d')!;
+  c.fillStyle = c.strokeStyle = '#fff';
+  shape(c);
+  const tint = (fill: string | CanvasGradient) => {
+    const sheet = canvas(PW, PH), s = sheet.getContext('2d')!;
+    s.drawImage(cut, 0, 0);
+    s.globalCompositeOperation = 'source-in';
+    s.fillStyle = fill;
+    s.fillRect(0, 0, PW, PH);
+    return sheet;
+  };
+  const leaf = g.createLinearGradient(0, top, 0, bottom);
+  leaf.addColorStop(0, '#fbe08c');
+  leaf.addColorStop(0.35, '#d9a43c');
+  leaf.addColorStop(0.55, '#f6cf6a');
+  leaf.addColorStop(1, '#a8701f');
+  g.drawImage(tint('rgba(18,2,0,0.85)'), 3, 5);         // pressed in: its shadow sits below and right
+  g.drawImage(tint('rgba(255,240,190,0.55)'), -1, -1);  // and a bright lip where the candle catches the edge
+  g.drawImage(tint(leaf), 0, 0);
+}
+
+/** The cover's emblem, tooled in gold: a cracked crown over an open book, ringed by the five tales. */
+function medallion(g: G, cx: number, cy: number, R: number) {
+  const ring = (g: G) => {
+    g.lineWidth = 9;
+    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 3;
+    g.beginPath(); g.arc(cx, cy, R - 20, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(cx, cy, R - 92, 0, Math.PI * 2); g.stroke();
+    for (let i = 0; i < 60; i++) {                     // a row of beads between the rules
+      const a = (i / 60) * Math.PI * 2;
+      g.beginPath(); g.arc(cx + Math.cos(a) * (R - 10), cy + Math.sin(a) * (R - 10), 3.2, 0, Math.PI * 2); g.fill();
+    }
+  };
+  // the five tales, each a small stamp in the band: spoon, apple, quill, hood and spindle
+  const marks: ((g: G) => void)[] = [
+    (g) => {                                           // a porridge spoon
+      g.lineWidth = 7; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0, 26); g.lineTo(0, -6); g.stroke();
+      g.beginPath(); g.ellipse(0, -18, 11, 15, 0, 0, Math.PI * 2); g.fill();
+    },
+    (g) => {                                           // an apple with a bite gone
+      g.beginPath(); g.arc(-8, 4, 17, 0, Math.PI * 2); g.arc(8, 4, 17, 0, Math.PI * 2); g.fill();
+      g.lineWidth = 4; g.beginPath(); g.moveTo(0, -12); g.quadraticCurveTo(2, -22, 7, -26); g.stroke();
+      g.beginPath(); g.ellipse(10, -18, 9, 4, -0.5, 0, Math.PI * 2); g.fill();
+      g.save(); g.globalCompositeOperation = 'destination-out';
+      g.beginPath(); g.arc(25, 8, 9, 0, Math.PI * 2); g.fill(); g.restore();
+    },
+    (g) => {                                           // a feather from a cap
+      g.beginPath(); g.moveTo(-14, 26); g.quadraticCurveTo(-18, -8, 12, -28); g.quadraticCurveTo(8, 6, -14, 26); g.fill();
+      g.lineWidth = 3; g.beginPath(); g.moveTo(-16, 30); g.lineTo(6, -18); g.stroke();
+    },
+    (g) => {                                           // a riding hood
+      g.beginPath(); g.moveTo(0, -28); g.quadraticCurveTo(24, -20, 22, 6); g.lineTo(26, 28); g.lineTo(-26, 28); g.lineTo(-22, 6); g.quadraticCurveTo(-24, -20, 0, -28); g.fill();
+      g.save(); g.globalCompositeOperation = 'destination-out';
+      g.beginPath(); g.ellipse(0, -2, 11, 13, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    },
+    (g) => {                                           // a spindle
+      g.lineWidth = 4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0, -30); g.lineTo(0, 30); g.stroke();
+      g.beginPath(); g.ellipse(0, 4, 12, 18, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(0, 26, 6, 0, Math.PI * 2); g.fill();
+    },
+  ];
+  const band = (g: G) => {
+    marks.forEach((mark, i) => {
+      const a = -Math.PI / 2 + (i / marks.length) * Math.PI * 2, d = R - 56;
+      g.save();
+      g.translate(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+      g.scale(1.4, 1.4);
+      mark(g);
+      g.restore();
+      const b = a + Math.PI / marks.length;             // a diamond between each pair
+      g.save();
+      g.translate(cx + Math.cos(b) * d, cy + Math.sin(b) * d);
+      g.rotate(b);
+      g.beginPath(); g.moveTo(-9, 0); g.lineTo(0, -5); g.lineTo(9, 0); g.lineTo(0, 5); g.closePath(); g.fill();
+      g.restore();
+    });
+  };
+  const heart = (g: G) => {
+    // an open book, its pages bowed
+    const by = cy + 52;
+    g.lineWidth = 6; g.lineJoin = 'round';
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(cx, by + 6);
+      g.quadraticCurveTo(cx + s * 44, by - 22, cx + s * 98, by - 6);
+      g.lineTo(cx + s * 98, by + 46);
+      g.quadraticCurveTo(cx + s * 44, by + 30, cx, by + 58);
+      g.closePath();
+      g.stroke();
+      for (let k = 0; k < 3; k++) {                    // lines of writing
+        const y0 = by + 8 + k * 13;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(cx + s * 16, y0 + 8);
+        g.quadraticCurveTo(cx + s * 48, y0 - 6, cx + s * 84, y0 + 4);
+        g.stroke();
+      }
+      g.lineWidth = 6;
+    }
+    g.beginPath(); g.moveTo(cx, by + 6); g.lineTo(cx, by + 58); g.stroke();
+    // the crown above it, split down the middle
+    const top = cy - 86, base = cy - 10;
+    g.beginPath();
+    g.moveTo(cx - 70, base);
+    g.lineTo(cx - 78, top + 18);
+    g.lineTo(cx - 40, top + 46);
+    g.lineTo(cx - 6, top - 4);
+    g.lineTo(cx + 2, top + 40);                         // the crack bites in at the middle point
+    g.lineTo(cx + 10, top - 4);
+    g.lineTo(cx + 40, top + 46);
+    g.lineTo(cx + 78, top + 18);
+    g.lineTo(cx + 70, base);
+    g.closePath();
+    g.fill();
+    for (const x of [-78, -8, 8, 78]) { g.beginPath(); g.arc(cx + x, top + (Math.abs(x) > 40 ? 12 : -10), 8, 0, Math.PI * 2); g.fill(); }
+    g.fillRect(cx - 74, base + 4, 148, 12);
+  };
+  // the leather inside the ring sits a little darker, pressed down
+  g.save();
+  g.beginPath(); g.arc(cx, cy, R - 20, 0, Math.PI * 2);
+  const well = g.createRadialGradient(cx, cy - R * 0.3, R * 0.1, cx, cy, R);
+  well.addColorStop(0, 'rgba(90,26,16,0.35)');
+  well.addColorStop(1, 'rgba(10,0,0,0.45)');
+  g.fillStyle = well;
+  g.fill();
+  g.restore();
+  tooled(g, ring, cy - R, cy + R);
+  tooled(g, band, cy - R, cy + R);
+  tooled(g, heart, cy - 100, cy + 120);
+  // the crack itself, cut back through the gold to the leather
+  g.save();
+  g.strokeStyle = '#2a0b06';
+  g.lineWidth = 3.5;
+  g.lineJoin = 'miter';
+  g.beginPath();
+  g.moveTo(cx + 2, cy - 46);
+  g.lineTo(cx - 6, cy - 34); g.lineTo(cx + 5, cy - 24); g.lineTo(cx - 3, cy - 10);
+  g.stroke();
+  g.restore();
 }
 
 /** What somebody has done to a page: paint behind the pictures, and their own opinion on top. */
@@ -289,13 +445,13 @@ function vandal(g: G, n: number) {
 export interface Choice { id: string; numeral: string; label: string; sub: string }
 export const CHOICES: Choice[] = [
   { id: 'cpu', numeral: 'I', label: 'Challenge a Rival', sub: 'one player against the book' },
-  { id: 'versus', numeral: 'II', label: 'Two Readers', sub: 'two players, one keyboard' },
+  { id: 'versus', numeral: 'II', label: 'Two Readers', sub: 'two players side by side' },
   { id: 'lessons', numeral: 'III', label: 'The Lesson Book', sub: 'learn the craft in the practice room' },
   { id: 'desk', numeral: 'IV', label: "The Writer's Desk", sub: 'developer rooms' },
 ];
 const MENU_TOP = 430, MENU_STEP = 190;
 
-function menuPage(g: G, at: number) {
+function menuPage(g: G, at: number, on: Device = 'keys') {
   parchment(g, 404);
   border(g, 8);
   g.textAlign = 'center';
@@ -394,13 +550,79 @@ function menuPage(g: G, at: number) {
     if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 9; g.strokeText(c.sub, PW / 2 + 20, y + 62); }
     g.fillStyle = chosen ? '#ffe9b8' : '#6d4a32';
     g.fillText(c.sub, PW / 2 + 20, y + 62);
-    g.font = `58px ${face('numeral')}`;
-    g.fillStyle = i === at ? '#f6e5b4' : '#8d2a22';
+    g.font = `${chosen ? 66 : 58}px ${face('numeral')}`;
+    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 10; g.strokeText(c.numeral, 178, y); }
+    g.fillStyle = chosen ? '#ffe9b8' : '#8d2a22';
     g.fillText(c.numeral, 178, y);
   });
-  caption(g, 'W S to choose · J or Enter to turn the page', PH - 175, 46);
+  hintLine(g, on, PH - 175);
   splat(g, 130, 210, 36, '#49c6f2', 12);
   scuff(g, PW, PH, 21, 0.5);
+}
+
+/** How to work the menu, in the buttons of whatever was touched last: keycaps for the keyboard, the coloured
+ *  face buttons for an Xbox pad, the shapes for a PlayStation pad. */
+type Bit = string | { cap: string; fill?: string; ink?: string; round?: boolean };
+function hintLine(g: G, on: Device, y: number) {
+  const bits: Bit[] = on === 'keys'
+    ? [{ cap: 'W' }, ' ', { cap: 'S' }, '  to choose  ·  ', { cap: 'J' }, ' or ', { cap: 'Enter' }, '  to turn the page']
+    : [{ cap: '↑' }, ' ', { cap: '↓' }, '  to choose  ·  ',
+      on === 'ps' ? { cap: '✕', fill: '#1b1826', ink: '#8fb6ff', round: true } : { cap: 'A', fill: '#3fae49', ink: '#fff', round: true },
+      '  to turn the page'];
+  const size = 44, capH = 58;
+  g.font = `${size}px ${face('book')}`;
+  const capW = (t: string) => Math.max(capH, t.length > 1 ? g.measureText(t).width * 0.8 + 34 : capH);
+  const width = bits.reduce((sum, b) => sum + (typeof b === 'string' ? g.measureText(b).width : capW(b.cap) + 4), 0);
+  let x = PW / 2 - width / 2;
+  const room = PW - 300, k = Math.min(1, room / width);   // keep clear of the border's vines
+  g.save();
+  g.translate(PW / 2, y);
+  g.scale(k, k);
+  g.translate(-PW / 2, -y);
+  g.textBaseline = 'middle';
+  for (const b of bits) {
+    if (typeof b === 'string') {
+      g.textAlign = 'left';
+      g.fillStyle = INK;
+      g.font = `${size}px ${face('book')}`;
+      g.fillText(b, x, y);
+      x += g.measureText(b).width;
+      continue;
+    }
+    const w = capW(b.cap), cx = x + w / 2 + 2;
+    g.save();
+    g.beginPath();
+    if (b.round) g.arc(cx, y, capH / 2, 0, Math.PI * 2);
+    else g.roundRect(cx - w / 2, y - capH / 2, w, capH, 10);
+    g.fillStyle = 'rgba(29,15,20,0.35)';
+    g.translate(2, 4); g.fill(); g.translate(-2, -4);
+    g.fillStyle = b.fill ?? '#fbf3dc';
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = '#1d0f14';
+    g.stroke();
+    g.fillStyle = b.ink ?? INK;
+    g.textAlign = 'center';
+    if (b.cap === '↑' || b.cap === '↓' || b.cap === '✕') {        // drawn, since the book face has no such letters
+      g.translate(cx, y);
+      g.beginPath();
+      if (b.cap === '✕') {
+        g.strokeStyle = b.ink ?? INK; g.lineWidth = 6; g.lineCap = 'round';
+        g.moveTo(-12, -12); g.lineTo(12, 12); g.moveTo(12, -12); g.lineTo(-12, 12); g.stroke();
+      } else {
+        if (b.cap === '↓') g.rotate(Math.PI);
+        g.moveTo(0, -18); g.lineTo(16, 2); g.lineTo(6, 2); g.lineTo(6, 18); g.lineTo(-6, 18); g.lineTo(-6, 2); g.lineTo(-16, 2); g.closePath(); g.fill();
+      }
+    } else {
+      g.font = `${b.cap.length > 1 ? 34 : 40}px ${b.round ? 'sans-serif' : face('book')}`;
+      if (b.round) g.font = `bold 34px sans-serif`;
+      g.fillText(b.cap, cx, y + 3);
+    }
+    g.restore();
+    x += w + 4;
+  }
+  g.restore();
+  g.textBaseline = 'alphabetic';
 }
 
 const vertex = /* glsl */ `
@@ -704,8 +926,16 @@ export class Book {
   get onMenu() { return this.at >= this.leaves && this.motion === 0; }
   get closed() { return this.at === 0 && this.motion === 0; }
 
+  private device: Device = 'keys';
+  /** Redraw the menu's how-to line for the keyboard or the pad just picked up. */
+  relabel(on: Device) {
+    if (on === this.device) return;
+    this.device = on;
+    this.drawMenu();
+  }
+
   private drawMenu() {
-    menuPage(this.menu.getContext('2d')!, this.choice);
+    menuPage(this.menu.getContext('2d')!, this.choice, this.device);
     this.menuMap.needsUpdate = true;
   }
 
@@ -818,6 +1048,8 @@ export function samplePages(): HTMLCanvasElement[] {
       fleuron(g, PW / 2, y + 80);
     }),
     draw((g) => menuPage(g, 0)),
+    draw((g) => menuPage(g, 1, 'xbox')),
+    draw((g) => menuPage(g, 2, 'ps')),
   ];
 }
 

@@ -444,6 +444,7 @@ function pause(choice = 0) {
 }
 // a pad picked up, or the keyboard touched again: the labels on screen change with it
 onDevice(() => {
+  book.relabel(currentDevice());
   if (paused) { const at = pauseChoice; paused.remove(); paused = null; pause(at); }
   if (movesPanel) drawMovesPanel();
   if (tutorial?.active) tutorial.redraw(picks[0]);
