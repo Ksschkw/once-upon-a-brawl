@@ -13,22 +13,27 @@ function deckTexture() {
   const t = canvas(S, S, (g) => {
     const rows = 10, h = S / rows;
     for (let row = 0; row < rows; row++) {
-      let x = -r(0, 400);
-      while (x < S) {
-        const w = r(380, 700);
-        g.fillStyle = `hsl(${27 + r(-4, 4)}, ${r(30, 42)}%, ${r(36, 46)}%)`;
-        g.fillRect(x, row * h, w, h);
-        g.strokeStyle = 'rgba(50,25,12,0.3)';
-        g.lineWidth = 2;
-        for (let k = 0; k < 4; k++) {
-          const y = row * h + r(8, h - 8);
-          g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + w * 0.3, y + r(-5, 5), x + w * 0.7, y + r(-5, 5), x + w, y); g.stroke();
+      // each row wraps round the tile's edge, so tiled boards run on instead of all breaking on one line
+      const x0 = -r(0, 400);
+      let x = x0;
+      while (x < S + x0 - 1) {
+        const w = Math.min(r(380, 700), S + x0 - x);
+        const fill = `hsl(${27 + r(-4, 4)}, ${r(30, 42)}%, ${r(36, 46)}%)`;
+        const grain = Array.from({ length: 4 }, () => [row * h + r(8, h - 8), r(-5, 5), r(-5, 5)]);
+        for (const bx of [x, x + S]) {                                         // drawn twice: here, and again past the edge
+          g.fillStyle = fill;
+          g.fillRect(bx, row * h, w, h);
+          g.strokeStyle = 'rgba(50,25,12,0.3)';
+          g.lineWidth = 2;
+          for (const [y, a1, a2] of grain) {
+            g.beginPath(); g.moveTo(bx, y); g.bezierCurveTo(bx + w * 0.3, y + a1, bx + w * 0.7, y + a2, bx + w, y); g.stroke();
+          }
+          g.fillStyle = 'rgba(255,255,255,0.07)';
+          g.fillRect(bx, row * h + 6, w, h * 0.22);
+          g.fillStyle = '#1d0f14';
+          g.fillRect(bx, row * h, 3, h);
+          for (const ny of [row * h + 16, row * h + h - 16]) { g.beginPath(); g.arc(bx + 14, ny, 3.5, 0, Math.PI * 2); g.fill(); }
         }
-        g.fillStyle = 'rgba(255,255,255,0.07)';
-        g.fillRect(x, row * h + 6, w, h * 0.22);
-        g.fillStyle = '#1d0f14';
-        g.fillRect(x, row * h, 3, h);
-        for (const ny of [row * h + 16, row * h + h - 16]) { g.beginPath(); g.arc(x + 14, ny, 3.5, 0, Math.PI * 2); g.fill(); }
         x += w;
       }
       g.fillStyle = '#140a08';
