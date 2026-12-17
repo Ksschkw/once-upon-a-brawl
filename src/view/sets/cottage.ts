@@ -77,6 +77,64 @@ function stones() {
   return t;
 }
 
+/** Bark and grain for the wall logs: runs along the log, darker where one log beds on the next. */
+function logTexture() {
+  const W = 128, H = 512, r = dice(29);
+  const t = canvas(W, H, (g) => {
+    const round = g.createLinearGradient(0, 0, W, 0);                    // across the log: shadowed top and bottom
+    round.addColorStop(0, '#6b4a34');
+    round.addColorStop(0.3, '#f4e6d6');
+    round.addColorStop(0.55, '#ffffff');
+    round.addColorStop(0.8, '#d9c2ab');
+    round.addColorStop(1, '#5a3c2a');
+    g.fillStyle = round;
+    g.fillRect(0, 0, W, H);
+    g.lineCap = 'round';
+    for (let i = 0; i < 70; i++) {                                         // grain, running the length of it
+      const x = r(4, W - 4), y = r(-40, H), len = r(40, 160);
+      g.strokeStyle = `rgba(60,32,18,${r(0.15, 0.4)})`;
+      g.lineWidth = r(1, 2.4);
+      g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + r(-4, 4), y + len * 0.3, x + r(-4, 4), y + len * 0.7, x + r(-3, 3), y + len); g.stroke();
+    }
+    for (let i = 0; i < 5; i++) {                                          // knots where branches were
+      const x = r(30, W - 30), y = r(20, H - 20);
+      g.fillStyle = 'rgba(60,32,18,0.55)';
+      g.beginPath(); g.ellipse(x, y, r(5, 9), r(9, 16), 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(60,32,18,0.4)'; g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(x, y, r(10, 14), r(16, 24), 0, 0, Math.PI * 2); g.stroke();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** The family portrait over the dresser: three bears in their Sunday best, biggest at the back. */
+const portrait = canvas(256, 320, (g) => {
+  const bg = g.createRadialGradient(128, 140, 20, 128, 160, 200);
+  bg.addColorStop(0, '#e9d7a8');
+  bg.addColorStop(1, '#8a6a42');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 256, 320);
+  const bear = (x: number, y: number, s: number, fur: string, collar: string) => {
+    g.fillStyle = collar;                                                  // shoulders, dressed
+    g.beginPath(); g.ellipse(x, y + 78 * s, 70 * s, 46 * s, 0, Math.PI, Math.PI * 2); g.fill();
+    g.fillStyle = fur;
+    for (const ex of [-34, 34]) { g.beginPath(); g.arc(x + ex * s, y - 34 * s, 16 * s, 0, Math.PI * 2); g.fill(); }
+    g.beginPath(); g.ellipse(x, y, 46 * s, 44 * s, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#e8c89a';
+    g.beginPath(); g.ellipse(x, y + 14 * s, 20 * s, 15 * s, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1d0f14';
+    g.beginPath(); g.ellipse(x, y + 6 * s, 7 * s, 5 * s, 0, 0, Math.PI * 2); g.fill();
+    for (const ex of [-16, 16]) { g.beginPath(); g.arc(x + ex * s, y - 8 * s, 4 * s, 0, Math.PI * 2); g.fill(); }
+  };
+  bear(128, 110, 1.15, '#5a3420', '#2f4a6a');
+  bear(74, 190, 0.9, '#8a5a34', '#9a3a3a');
+  bear(186, 214, 0.62, '#b07a44', '#c89a3a');
+  g.strokeStyle = 'rgba(40,20,10,0.35)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 60; i++) { const y = (i * 37) % 320; g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + 4); g.stroke(); }
+});
+
 /** The view out of the window: a sunset over the pines. */
 const windowView = canvas(512, 384, (g) => {
   const sky = g.createLinearGradient(0, 0, 0, 384);
@@ -201,11 +259,15 @@ export class BearsCottage implements Scenery {
 
     // the walls: stacked logs, the back one and a side wall each way, so the room closes round the fight
     const logGeo = (len: number) => new THREE.CylinderGeometry(0.24, 0.24, len, 9).rotateZ(Math.PI / 2);
-    const back = scatter(logGeo(30), toon(0xffffff), 16, (i, m) => {
+    const bark = logTexture();
+    bark.repeat.set(1, 9);
+    const sideBark = bark.clone();
+    sideBark.repeat.set(1, 3);
+    const back = scatter(logGeo(30), toon(0xffffff, { map: bark }), 16, (i, m) => {
       m.makeTranslation(0, 0.24 + i * 0.44, BACK);
       return new THREE.Color(i % 3 === 1 ? LOG_DARK : LOG).multiplyScalar(r(0.9, 1.08));
     });
-    const sideLen = 10, sides = scatter(new THREE.CylinderGeometry(0.24, 0.24, sideLen, 9).rotateX(Math.PI / 2), toon(0xffffff), 32, (i, m) => {
+    const sideLen = 10, sides = scatter(new THREE.CylinderGeometry(0.24, 0.24, sideLen, 9).rotateX(Math.PI / 2), toon(0xffffff, { map: sideBark }), 32, (i, m) => {
       const side = i < 16 ? -1 : 1, k = i % 16;
       m.makeTranslation(side * 10.2, 0.24 + k * 0.44, BACK + sideLen / 2 - 0.3);
       return new THREE.Color(k % 3 === 1 ? LOG_DARK : LOG).multiplyScalar(r(0.85, 1.0));
@@ -372,6 +434,89 @@ export class BearsCottage implements Scenery {
     snapped.position.set(1.95, 0.02, -2.95);
     snapped.rotation.set(Math.PI / 2, 0, 0.9);
     g.add(papa, mama, baby, snapped);
+
+    // rafters running out over the room, so the ceiling closes in overhead
+    for (const x of [-7.5, -2.5, 2.5, 7.5]) {
+      const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.4, 11), toon(LOG_DARK, { map: bark }));
+      rafter.position.set(x, 4.75, BACK + 5.3);
+      g.add(rafter, outline(rafter, 0.02));
+    }
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(24, 0.3, 0.36), toon(LOG_DARK));
+    plate.position.set(0, 4.5, BACK + 0.25);
+    g.add(plate, outline(plate, 0.02));
+
+    // the family portrait over the dresser, in an oval frame
+    const picture = new THREE.Mesh(new THREE.CircleGeometry(1, 40).scale(0.42, 0.52, 1), toon(0xffffff, { map: portrait }));
+    const pu = picture.geometry.getAttribute('uv'), pp = picture.geometry.getAttribute('position');
+    for (let i = 0; i < pu.count; i++) pu.setXY(i, pp.getX(i) / 0.84 + 0.5, pp.getY(i) / 1.04 + 0.5);
+    picture.position.set(0.3, 2.95, BACK + 0.3);
+    const oval = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 8, 40).scale(0.44, 0.54, 0.6), toon(0xc8953a));
+    oval.position.copy(picture.position);
+    g.add(picture, oval, outline(oval, 0.012));
+
+    // the front door, planked and strapped with iron, off to the right
+    const doorMap = canvas(128, 256, (c) => {
+      for (let k = 0; k < 5; k++) {
+        c.fillStyle = `hsl(${24 + k * 2}, 40%, ${30 + (k % 2) * 5}%)`;
+        c.fillRect(k * 26, 0, 26, 256);
+        c.fillStyle = '#1d0f14';
+        c.fillRect(k * 26, 0, 2, 256);
+      }
+      c.strokeStyle = 'rgba(30,14,8,0.35)'; c.lineWidth = 1.5;
+      for (let i = 0; i < 30; i++) { const x = (i * 47) % 128; c.beginPath(); c.moveTo(x, (i * 31) % 256); c.lineTo(x + 2, (i * 31) % 256 + 60); c.stroke(); }
+    });
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 0.12), toon(0xffffff, { map: doorMap }));
+    door.position.set(7.4, 1.3, BACK + 0.32);
+    const jamb = new THREE.Mesh(mergeGeometries([
+      new THREE.BoxGeometry(0.2, 2.9, 0.24).translate(-0.85, 1.45, 0), new THREE.BoxGeometry(0.2, 2.9, 0.24).translate(0.85, 1.45, 0),
+      new THREE.BoxGeometry(1.9, 0.24, 0.26).translate(0, 2.82, 0),
+    ])!, toon(LOG_DARK));
+    jamb.position.set(7.4, 0, BACK + 0.32);
+    g.add(door, outline(door, 0.015), jamb, outline(jamb, 0.015));
+    for (const y of [0.55, 2.05]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 0.03), toon(IRON));
+      strap.position.set(7.25, y, BACK + 0.4);
+      g.add(strap);
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 14), toon(IRON));
+    ring.position.set(7.95, 1.25, BACK + 0.42);
+    g.add(ring);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.6), toon(0xffffff, { map: stoneMap }));
+    sill.position.set(7.4, 0.04, BACK + 0.6);
+    g.add(sill, outline(sill, 0.012));
+
+    // pans and a ladle on pegs by the chimney, and a basket of split logs on the hearth's end
+    for (const [x, size, y] of [[-5.6, 0.32, 2.0], [-6.25, 0.24, 2.25], [-6.8, 0.18, 1.95]] as const) {
+      const pan = new THREE.Group();
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(size, size * 0.85, 0.07, 18).rotateX(Math.PI / 2), toon(IRON));
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, size * 1.4, 0.03).translate(0, size + size * 0.7, 0), toon(IRON));
+      pan.add(dish, outline(dish, 0.012), handle);
+      pan.position.set(x, y - size, BACK + 0.32);
+      pan.rotation.z = (x + 6) * 0.08;
+      g.add(pan);
+      const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 5).rotateX(Math.PI / 2), toon(LOG_DARK));
+      peg.position.set(x, y + size * 1.4, BACK + 0.3);
+      g.add(peg);
+    }
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.42, 14, 1, true), toon(0xb08a4a, { side: THREE.DoubleSide, map: canvas(64, 32, (c) => {
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, 64, 32);
+      c.strokeStyle = 'rgba(80,50,20,0.7)'; c.lineWidth = 2;
+      for (let y = 4; y < 32; y += 6) { c.beginPath(); c.moveTo(0, y); c.lineTo(64, y); c.stroke(); }
+      for (let x = 0; x < 64; x += 8) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 32); c.stroke(); }
+    }) }));
+    basket.position.set(-1.35, 0.21, BACK + 1.35);
+    g.add(basket, outline(basket, 0.015));
+    g.add(scatter(new THREE.CylinderGeometry(0.07, 0.08, 0.7, 6).rotateZ(Math.PI / 2), toon(0x7a4a2a), 5, (i, m) => {
+      m.compose(new THREE.Vector3(-1.35 + ((i % 3) - 1) * 0.12, 0.42 + Math.floor(i / 3) * 0.12, BACK + 1.35 + ((i * 5) % 3 - 1) * 0.1), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, i * 0.5, 0)), new THREE.Vector3(1, 1, 1));
+    }));
+    // a broom left against the wall by the door
+    const broom = new THREE.Group();
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.5, 6).translate(0, 0.95, 0), toon(0x9a6a3a));
+    const bristles = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.4, 10).translate(0, 0.2, 0), toon(0xd8b060));
+    broom.add(stick, bristles, outline(bristles, 0.012));
+    broom.position.set(5.75, 0, BACK + 0.55);
+    broom.rotation.z = -0.2;
+    g.add(broom);
 
     g.add(this.embers.points, this.dust.points);
   }

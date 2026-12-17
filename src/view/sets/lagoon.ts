@@ -85,6 +85,93 @@ const skyTex = canvas(1024, 512, (g) => {
   g.beginPath(); g.arc(700, 70, 40, 0, Math.PI * 2); g.fill();
   g.fillStyle = 'rgba(220,200,130,0.6)';
   for (const [x, y, s] of [[688, 58, 8], [716, 82, 6], [694, 88, 4]]) { g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fill(); }
+  // long night clouds: dark bellies, their tops caught silver where they pass near the moon
+  for (let i = 0; i < 9; i++) {
+    const cx = r(-60, 1080), cy = r(110, 300), w = r(160, 340), near = Math.max(0, 1 - Math.abs(cx - 700) / 420);
+    for (let k = 0; k < 7; k++) {
+      const x = cx + r(-w / 2, w / 2), y = cy + r(-8, 8), rx = r(40, 90), ry = r(8, 18);
+      g.fillStyle = `rgba(20,36,74,${r(0.45, 0.7)})`;
+      g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = `rgba(210,220,240,${0.12 + near * 0.4})`;
+      g.beginPath(); g.ellipse(x, y - ry * 0.55, rx * 0.8, ry * 0.35, 0, Math.PI, Math.PI * 2); g.fill();
+    }
+  }
+});
+
+/** Sailcloth: old canvas in panels, stitched seams, patches and a grubby foot. */
+const sailTex = canvas(256, 256, (g) => {
+  const r = dice(41);
+  g.fillStyle = '#efe3c4';
+  g.fillRect(0, 0, 256, 256);
+  const dirt = g.createLinearGradient(0, 0, 0, 256);
+  dirt.addColorStop(0, 'rgba(120,90,60,0)');
+  dirt.addColorStop(1, 'rgba(120,90,60,0.35)');
+  g.fillStyle = dirt;
+  g.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 32) {                                     // the panels it was sewn from
+    g.fillStyle = `rgba(150,120,80,${r(0.04, 0.12)})`;
+    g.fillRect(x, 0, 32, 256);
+    g.strokeStyle = 'rgba(90,64,44,0.6)';
+    g.lineWidth = 1.5;
+    g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke();
+  }
+  g.setLineDash([]);
+  for (let i = 0; i < 3; i++) {                                           // patches, sewn on crooked
+    const x = r(20, 200), y = r(30, 200), w = r(26, 46), h = r(22, 40);
+    g.save(); g.translate(x, y); g.rotate(r(-0.2, 0.2));
+    g.fillStyle = i % 2 ? '#d6c49a' : '#c9b48a';
+    g.fillRect(-w / 2, -h / 2, w, h);
+    g.strokeStyle = 'rgba(60,40,28,0.8)'; g.setLineDash([3, 3]); g.lineWidth = 1.5;
+    g.strokeRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4);
+    g.restore();
+  }
+  g.setLineDash([]);
+  g.strokeStyle = 'rgba(40,24,20,0.9)';
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, 252, 252);
+});
+
+/** The hull's strakes: tarred planks, lapped, with lines of nail heads; one tile is a metre square. */
+const hullTex = (() => {
+  const t = canvas(128, 128, (g) => {
+    const r = dice(53);
+    for (let k = 0; k < 4; k++) {
+      g.fillStyle = `hsl(${328 + r(-6, 6)}, ${r(22, 30)}%, ${r(15, 21)}%)`;
+      g.fillRect(0, k * 32, 128, 32);
+      g.fillStyle = 'rgba(255,220,200,0.08)';
+      g.fillRect(0, k * 32 + 3, 128, 6);
+      g.fillStyle = '#120810';
+      g.fillRect(0, k * 32 + 29, 128, 3);
+      for (let x = 6; x < 128; x += 20) { g.fillStyle = 'rgba(200,170,120,0.5)'; g.fillRect(x + (k % 2) * 10, k * 32 + 24, 2, 2); }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+})();
+
+/** The black flag: a grinning skull over crossed bones, frayed at the fly. */
+const flagTex = canvas(256, 160, (g) => {
+  g.fillStyle = '#121014';
+  g.fillRect(0, 0, 256, 160);
+  g.fillStyle = '#121014';
+  g.globalCompositeOperation = 'destination-out';
+  for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(256, 10 + k * 26); g.lineTo(228 - (k % 2) * 14, 23 + k * 26); g.lineTo(256, 36 + k * 26); g.fill(); }
+  g.globalCompositeOperation = 'source-over';
+  g.strokeStyle = '#f1ead6';
+  g.lineCap = 'round';
+  g.lineWidth = 12;
+  for (const [a, b, c, d] of [[70, 120, 170, 40], [70, 40, 170, 120]]) {
+    g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke();
+    for (const [x, y] of [[a, b], [c, d]]) { g.fillStyle = '#f1ead6'; g.beginPath(); g.arc(x - 6, y, 9, 0, Math.PI * 2); g.arc(x + 6, y, 9, 0, Math.PI * 2); g.fill(); }
+  }
+  g.fillStyle = '#f1ead6';
+  g.beginPath(); g.arc(120, 66, 34, 0, Math.PI * 2); g.fill();
+  g.fillRect(100, 84, 40, 26);
+  g.fillStyle = '#121014';
+  for (const x of [106, 134]) { g.beginPath(); g.ellipse(x, 66, 10, 12, 0, 0, Math.PI * 2); g.fill(); }
+  g.beginPath(); g.moveTo(120, 76); g.lineTo(114, 88); g.lineTo(126, 88); g.fill();
+  for (let k = 0; k < 4; k++) g.fillRect(104 + k * 9, 98, 3, 12);
 });
 
 /** Skull Rock: a hunched dome of stone with hollow eyes, a nose cave and a jaw at the waterline. */
@@ -97,8 +184,26 @@ function skullRock() {
     p.setXYZ(i, x * k, y * k, z * k);
   }
   dome.geometry.computeVertexNormals();
+  // moonlit on the crown, dark and weed-green where the tide reaches, streaked where water has run down it
+  const shade: number[] = [], top = new THREE.Color(0x8794ad), wet = new THREE.Color(0x26342e), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i);
+    const up = THREE.MathUtils.smoothstep(y, -3.4, 3.2), streak = 0.88 + 0.12 * Math.sin(x * 9.0 + Math.sin(y * 3) * 0.6);
+    c.copy(wet).lerp(top, up).multiplyScalar(streak);
+    shade.push(c.r, c.g, c.b);
+  }
+  dome.geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+  dome.material = toon(0xffffff, { vertexColors: true });
   dome.position.y = 3.0;
   g.add(dome, outline(dome, 0.06));
+  for (const x of [-1.55, 1.55]) {                                          // a heavy brow over each eye, and the cheekbones under
+    const brow = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10).scale(1.35, 0.45, 0.7), toon(0x7c88a2));
+    brow.position.set(x, 5.0, 2.75);
+    brow.rotation.z = x < 0 ? 0.25 : -0.25;
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(1.1, 0.6, 0.8), toon(0x5d6a82));
+    cheek.position.set(x * 1.2, 2.6, 2.55);
+    g.add(brow, outline(brow, 0.04), cheek, outline(cheek, 0.04));
+  }
   const dark = new THREE.MeshBasicMaterial({ color: 0x050812 });
   for (const x of [-1.5, 1.5]) {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 12).scale(1, 1.15, 0.5), dark);
@@ -135,7 +240,7 @@ function pirateShip() {
   hullShape.lineTo(-3.6, 1.3);
   hullShape.lineTo(-4.2, 1.9);
   hullShape.closePath();
-  const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape, { depth: 2.4, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.4, bevelSegments: 2 }).translate(0, 0, -1.2), toon(0x3b2130));
+  const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape, { depth: 2.4, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.4, bevelSegments: 2 }).translate(0, 0, -1.2), toon(0xffffff, { map: hullTex }));
   g.add(hull, outline(hull, 0.05));
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.16, 3.4), toon(0xc8953a));
   stripe.position.set(0.3, 0.9, 0);
@@ -147,26 +252,49 @@ function pirateShip() {
     lamp.position.set(-3 + k * 1.2, 0.4, 1.8);
     g.add(port, lamp);
   }
-  const sailCloth = toon(0xd8cfb4, { side: THREE.DoubleSide });
+  const sailCloth = toon(0xffffff, { side: THREE.DoubleSide, map: sailTex });
+  const spar = toon(0x2a1a14), rigging: number[] = [];
+  const tops: THREE.Vector3[] = [];
   for (const [x, h] of [[-2.6, 7.2], [0.6, 8.2], [3.4, 6.4]]) {
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, h, 6), toon(0x2a1a14));
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, h, 6), spar);
     mast.position.set(x, 1.3 + h / 2, 0);
     g.add(mast, outline(mast, 0.02));
-    for (const [y, w, sh] of [[h * 0.42, 2.8, 2.1], [h * 0.75, 2.2, 1.6]]) {
-      const sail = new THREE.Mesh(new THREE.PlaneGeometry(w, sh, 6, 3), sailCloth);
+    tops.push(new THREE.Vector3(x, 1.3 + h, 0));
+    for (const [y, w, sh] of [[h * 0.4, 3.0, 2.3], [h * 0.72, 2.3, 1.7]]) {
+      // a square sail hung from its yard, bellied forward, its foot cut in a shallow curve
+      const sail = new THREE.Mesh(new THREE.PlaneGeometry(w, sh, 12, 8), sailCloth);
       const sp = sail.geometry.getAttribute('position');
-      for (let i = 0; i < sp.count; i++) sp.setZ(i, Math.cos((sp.getX(i) / w) * Math.PI) * 0.35);       // billowed
+      for (let i = 0; i < sp.count; i++) {
+        const u = sp.getX(i) / w, v = sp.getY(i) / sh;                       // -0.5..0.5 each way
+        const belly = Math.cos(u * Math.PI) * (0.5 + v * 0.3) * (1 - (v + 0.5) * 0.25);
+        sp.setZ(i, belly * 0.55);
+        if (v < -0.45) sp.setY(i, sp.getY(i) + (1 - Math.cos(u * Math.PI)) * 0.18);
+        sp.setX(i, sp.getX(i) * (1 - (0.5 - v) * 0.06));
+      }
       sail.geometry.computeVertexNormals();
-      sail.position.set(x, 1.3 + y, 0.15);
-      sail.rotation.y = 0.35;
-      g.add(sail, outline(sail, 0.02));
+      sail.position.set(x, 1.3 + y, 0.2);
+      sail.rotation.y = 0.18;
+      const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, w + 0.5, 6).rotateZ(Math.PI / 2), spar);
+      yard.position.set(x, 1.3 + y + sh / 2, 0.2);
+      yard.rotation.y = 0.18;
+      g.add(sail, outline(sail, 0.025), yard);
+      // its sheets, running from the clews down to the rail
+      for (const s of [-1, 1]) rigging.push(x + s * w * 0.48, 1.3 + y - sh / 2, 0.3, x + s * w * 0.7, 1.4, s * 1.1);
     }
   }
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.7), toon(0x111111, { side: THREE.DoubleSide }));
-  flag.position.set(1.15, 1.3 + 8.0, 0);
-  const skull = new THREE.Mesh(new THREE.CircleGeometry(0.13, 10), new THREE.MeshBasicMaterial({ color: 0xf1ead6 }));
-  skull.position.set(1.15, 1.3 + 8.05, 0.01);
-  g.add(flag, skull);
+  // stays from each masthead fore and aft, and shrouds down to the rails
+  const bow = new THREE.Vector3(-5.6, 1.6, 0), sternTop = new THREE.Vector3(5.6, 2.3, 0);
+  rigging.push(bow.x, bow.y, bow.z, tops[0].x, tops[0].y, 0);
+  for (let i = 0; i < tops.length - 1; i++) rigging.push(tops[i].x, tops[i].y, 0, tops[i + 1].x, tops[i + 1].y, 0);
+  rigging.push(tops[2].x, tops[2].y, 0, sternTop.x, sternTop.y, sternTop.z);
+  for (const t of tops) for (const s of [-1, 1]) for (const dx of [-0.5, 0, 0.5]) rigging.push(t.x, t.y - 0.3, 0, t.x + dx, 1.35, s * 1.15);
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(rigging, 3)), new THREE.LineBasicMaterial({ color: 0x1d0f14 }));
+  g.add(lines);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0, 10, 3), toon(0xffffff, { side: THREE.DoubleSide, map: flagTex, transparent: true, alphaTest: 0.5 }));
+  flag.geometry.translate(0.8, 0, 0);
+  flag.position.set(0.6, 1.3 + 8.2 - 0.55, 0);
+  flag.name = 'flag';
+  g.add(flag);
   const stern = glow(0xffb347, 2.4, 0.6);
   stern.position.set(4.8, 2.2, 1.0);
   g.add(stern);
@@ -202,6 +330,8 @@ export class Lagoon implements Scenery {
   private waterMap: THREE.Texture;
   private base: Float32Array;
   private ship: THREE.Group;
+  private flag: THREE.Mesh | null = null;
+  private flagBase: Float32Array | null = null;
   private fairy = glow(0xfff2a8, 0.55, 1);
   private trail = new Motes(30, [-0.4, 0.4, -0.4, 0.4, -0.4, 0.4], 0xfff2a8, 0.06, 4);
   private trailAt: THREE.Vector3[] = [];
@@ -304,6 +434,8 @@ export class Lagoon implements Scenery {
     skull.rotation.y = 0.3;
     g.add(skull);
     this.ship = pirateShip();
+    this.flag = this.ship.getObjectByName('flag') as THREE.Mesh;
+    this.flagBase = (this.flag.geometry.getAttribute('position').array as Float32Array).slice();
     this.ship.position.set(15, -0.3, -36);
     this.ship.rotation.y = -0.5;
     g.add(this.ship);
@@ -342,6 +474,15 @@ export class Lagoon implements Scenery {
     this.waterMap.offset.set(t * 0.004, -t * 0.012);
     (this.moonPath.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 1.7) * 0.08;
     this.ship.rotation.z = Math.sin(t * 0.6) * 0.025;                         // riding at anchor
+    if (this.flag) {                                                          // the black flag snapping in the night wind
+      const fp = this.flag.geometry.getAttribute('position') as THREE.BufferAttribute, fb = this.flagBase!;
+      for (let i = 0; i < fp.count; i++) {
+        const x = fb[i * 3];
+        fp.setZ(i, Math.sin(x * 4 - t * 6) * 0.12 * x);
+        fp.setY(i, fb[i * 3 + 1] + Math.sin(x * 3 - t * 5) * 0.04 * x);
+      }
+      fp.needsUpdate = true;
+    }
     this.ship.position.y = -0.3 + Math.sin(t * 0.8) * 0.08;  // bobbing
     for (const [i, l] of this.lanterns.entries()) l.material.opacity = 0.68 + Math.sin(t * 5 + i * 2) * 0.07;
     this.sparkle.tick(t, 0.6);
