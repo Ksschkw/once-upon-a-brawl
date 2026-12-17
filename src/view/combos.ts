@@ -64,10 +64,15 @@ const NAMED: Record<CharId, Record<string, Piece[]>> = {
   },
   pan: {
     '22L': [piece('super~capoeira', 0, 10, 0, 15), piece('super~capoeira', 10, 18, 15, 35), piece('super~capoeira', 18, 39, 35, 60)],
+    // the old spins were the whole body turned like a weathervane, arms stiff; these are real flips and kicks
+    '2S': [piece('2S~spin-flip-kick', 0, 5, 6, 22), piece('2S~spin-flip-kick', 5, 15, 22, 31), piece('2S~spin-flip-kick', 15, 24, 31, 35), piece('getup~getting-up', 24, 41, 4, 22)],
+    '236S': [piece('236S', 0, 10, 0, 10), piece('236S', 10, 18, 10, 14), piece('236S', 18, 38, 18, 38)],   // the roll at half the speed, so it reads as a roll, not a flicker
+    super: [piece('super~capoeira', 0, 67, 0, 67)],
     LLLH: [piece('2H~flip-kick-2', 0, 10, 24, 33), piece('2H~flip-kick-2', 10, 22, 33, 33), piece('land', 22, 38, 0, 8)],                         // the foot is up on the first active frame
   },
   redhood: {
     '22L': [piece('super~armada', 0, 12, 0, 12), piece('super~armada', 12, 35, 12, 30)],                          // the heel comes round on 12
+    '2S': [piece('2S~mixamo', 0, 5, 0, 6), piece('2S~mixamo', 5, 14, 6, 12), piece('2S~mixamo', 14, 42, 12, 42)],   // a leaping knee, in place of the stiff standing spin
     LLLH: [piece('2H~mixamo', 0, 7, 0, 7), piece('2H~mixamo', 7, 12, 7, 12), piece('2H~mixamo', 12, 34, 12, 34)],   // two short punches, then the uppercut
   },
   star: {
