@@ -14,25 +14,31 @@ function planks() {
   const t = canvas(S, S, (g) => {
     const rows = 8, h = S / rows;
     for (let row = 0; row < rows; row++) {
-      let x = -r(0, 300);
-      while (x < S) {
-        const w = r(260, 520);
-        g.fillStyle = `hsl(${26 + r(-3, 3)}, ${r(42, 52)}%, ${r(36, 44)}%)`;
-        g.fillRect(x, row * h, w, h);
-        g.strokeStyle = 'rgba(70,35,15,0.35)';                              // grain
-        g.lineWidth = 2;
-        for (let k = 0; k < 5; k++) {
-          const y = row * h + r(8, h - 8);
-          g.beginPath(); g.moveTo(x + 4, y); g.bezierCurveTo(x + w * 0.3, y + r(-6, 6), x + w * 0.7, y + r(-6, 6), x + w - 4, y + r(-3, 3)); g.stroke();
+      // each row wraps round the tile's edge, so tiled boards run on instead of all breaking on one line
+      const x0 = -r(0, 300);
+      let x = x0;
+      while (x < S + x0 - 1) {
+        const w = Math.min(r(260, 520), S + x0 - x);
+        const fill = `hsl(${26 + r(-3, 3)}, ${r(42, 52)}%, ${r(36, 44)}%)`;
+        const grain = Array.from({ length: 5 }, () => [row * h + r(8, h - 8), r(-6, 6), r(-6, 6), r(-3, 3)]);
+        const knot = r() < 0.5 ? [x + r(30, w - 30), row * h + r(20, h - 20), r(6, 12), r(3, 6)] : null;
+        for (const bx of [x, x + S]) {                                         // drawn twice: here, and again past the edge
+          g.fillStyle = fill;
+          g.fillRect(bx, row * h, w, h);
+          g.strokeStyle = 'rgba(70,35,15,0.35)';                              // grain
+          g.lineWidth = 2;
+          for (const [y, a1, a2, a3] of grain) {
+            g.beginPath(); g.moveTo(bx + 4, y); g.bezierCurveTo(bx + w * 0.3, y + a1, bx + w * 0.7, y + a2, bx + w - 4, y + a3); g.stroke();
+          }
+          if (knot) {                                                         // a knot
+            g.fillStyle = 'rgba(70,35,15,0.5)';
+            g.beginPath(); g.ellipse(knot[0] - x + bx, knot[1], knot[2], knot[3], 0, 0, Math.PI * 2); g.fill();
+          }
+          g.fillStyle = '#2a1a10';
+          for (const nx of [bx + 12, bx + w - 12]) for (const ny of [row * h + 18, row * h + h - 18]) { g.beginPath(); g.arc(nx, ny, 3, 0, Math.PI * 2); g.fill(); }
+          g.fillStyle = '#1d0f14';
+          g.fillRect(bx, row * h, 4, h);
         }
-        if (r() < 0.5) {                                                      // a knot
-          g.fillStyle = 'rgba(70,35,15,0.5)';
-          g.beginPath(); g.ellipse(x + r(30, w - 30), row * h + r(20, h - 20), r(6, 12), r(3, 6), 0, 0, Math.PI * 2); g.fill();
-        }
-        g.fillStyle = '#2a1a10';
-        for (const nx of [x + 12, x + w - 12]) for (const ny of [row * h + 18, row * h + h - 18]) { g.beginPath(); g.arc(nx, ny, 3, 0, Math.PI * 2); g.fill(); }
-        g.fillStyle = '#1d0f14';
-        g.fillRect(x, row * h, 4, h);
         x += w;
       }
       g.fillStyle = '#1d0f14';
@@ -41,6 +47,70 @@ function planks() {
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
+}
+
+/** Light and wear laid over the plank floor: firelight pooled by the hearth, the window's warm slant across the
+ *  boards, a walked-pale path through the middle, crumbs and scuffs, and the corners gone dark. One canvas pixel
+ *  is 1/25.6 of a metre; the canvas's top edge is the back of the room. */
+function floorLight() {
+  const P = 25.6, r = dice(61), X = (x: number) => (x + 20) * P, Z = (z: number) => (z + 20) * P;
+  return canvas(1024, 768, (g) => {
+    // the firelight, warm and round in front of the hearth
+    const fire = g.createRadialGradient(X(-3.4), Z(BACK + 1.6), 4, X(-3.4), Z(BACK + 1.6), 5.5 * P);
+    fire.addColorStop(0, 'rgba(255,170,80,0.42)');
+    fire.addColorStop(0.45, 'rgba(255,140,60,0.16)');
+    fire.addColorStop(1, 'rgba(255,140,60,0)');
+    g.fillStyle = fire;
+    g.fillRect(0, 0, 1024, 768);
+    // the window's light, thrown down and forward across the boards, in four panes
+    g.save();
+    g.translate(X(3.0), Z(BACK + 2.2));
+    g.transform(1, 0, -0.35, 1, 0, 0);
+    for (const [px, pz] of [[-1, 0], [0.05, 0], [-1, 1.25], [0.05, 1.25]]) {
+      const lit = g.createLinearGradient(0, pz * P, 0, (pz + 1.15) * P);
+      lit.addColorStop(0, 'rgba(255,214,150,0.34)');
+      lit.addColorStop(1, 'rgba(255,214,150,0.12)');
+      g.fillStyle = lit;
+      g.fillRect(px * P, pz * P, 0.95 * P, 1.15 * P);
+    }
+    g.restore();
+    // a path walked pale from the door and the table to the hearth, through the middle of the room
+    g.save();
+    g.translate(X(0), Z(-1.5));
+    g.scale(2.7, 1);
+    const path = g.createRadialGradient(0, 0, 0, 0, 0, 2.6 * P);
+    path.addColorStop(0, 'rgba(255,235,200,0.08)');
+    path.addColorStop(1, 'rgba(255,235,200,0)');
+    g.fillStyle = path;
+    g.fillRect(-2.6 * P, -2.6 * P, 5.2 * P, 5.2 * P);
+    g.restore();
+    // scuffs and boot scrapes, mostly across the grain
+    g.strokeStyle = 'rgba(40,20,10,0.18)';
+    g.lineCap = 'round';
+    for (let i = 0; i < 60; i++) {
+      const x = X(r(-9, 9)), z = Z(r(-5, 6)), len = r(6, 26);
+      g.lineWidth = r(1, 2.2);
+      g.beginPath(); g.moveTo(x, z); g.lineTo(x + len, z + r(-4, 4)); g.stroke();
+    }
+    // crumbs and a little spilt oats, near the table
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = r() < 0.5 ? 'rgba(240,215,160,0.7)' : 'rgba(150,100,50,0.6)';
+      g.beginPath(); g.arc(X(r(1.4, 4.2)), Z(r(-4.6, -2.8)), r(0.8, 2), 0, Math.PI * 2); g.fill();
+    }
+    // the corners and the far sides fall into shadow
+    const side = g.createLinearGradient(X(-20), 0, X(20), 0);
+    for (let k = 0; k <= 20; k++) {                                          // eased, so no edge shows where it ends
+      const u = k / 20, d = Math.max(0, Math.abs(u - 0.5) * 2 - 0.35) / 0.65;
+      side.addColorStop(u, `rgba(25,12,8,${(d * d * (3 - 2 * d) * 0.5).toFixed(3)})`);
+    }
+    g.fillStyle = side;
+    g.fillRect(0, 0, 1024, 768);
+    const wall = g.createLinearGradient(0, Z(BACK), 0, Z(BACK + 1.4));        // a dark seam where the floor meets the logs
+    wall.addColorStop(0, 'rgba(25,12,8,0.5)');
+    wall.addColorStop(1, 'rgba(25,12,8,0)');
+    g.fillStyle = wall;
+    g.fillRect(0, Z(BACK), 1024, 1.4 * P);
+  });
 }
 
 /** A braided rag rug: rings of red, cream, blue and gold, wound into an oval. */
@@ -248,14 +318,16 @@ export class BearsCottage implements Scenery {
 
     // the floor: planks across the room, and the braided rug where they fight
     const floorMap = planks();
-    floorMap.repeat.set(10, 8);
+    floorMap.repeat.set(13, 12);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 30).rotateX(-Math.PI / 2), toon(PLANK, { map: floorMap }));
     floor.position.z = -5;
     const rug = new THREE.Mesh(new THREE.CircleGeometry(1, 64).scale(3.8, 1, 1).rotateX(-Math.PI / 2).scale(1, 1, 1.7), toon(0xffffff, { map: rugTexture() }));
     const uv = rug.geometry.getAttribute('uv'), p = rug.geometry.getAttribute('position');
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 7.6 + 0.5, -p.getZ(i) / 3.4 + 0.5);
     rug.position.set(0, 0.008, 0.2);
-    g.add(floor, rug);
+    const light = new THREE.Mesh(new THREE.PlaneGeometry(40, 30, 40, 30).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: floorLight(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    light.position.set(0, 0.003, -5);
+    g.add(floor, light, rug);
 
     // the walls: stacked logs, the back one and a side wall each way, so the room closes round the fight
     const logGeo = (len: number) => new THREE.CylinderGeometry(0.24, 0.24, len, 9).rotateZ(Math.PI / 2);
