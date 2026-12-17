@@ -23,9 +23,15 @@ export interface FighterAsset {
 /** A forward lean added to the chest in the standing clips (radians), where a fighter's own looked too upright; the legs stay put. */
 const IDLE_LEAN: Record<string, number> = { pan: 0.26 };
 
-/** Hands closed into loose fists, where a fighter's own open hands read as pinched claws (radians per knuckle). */
-const FISTS: Record<string, number> = {};
-const FIST_AXIS = new THREE.Vector3(0, 0, 1), THUMB_AXIS = new THREE.Vector3(1, 0, 0);
+/**
+ * Hands posed by hand for a fighter's stances, where the clip's own fingers come out as clawed, crossed or splayed:
+ * the fingers (not the wrist) take the shape from a frame of another of their clips where the fist reads clean
+ * (`from`: clip and frame), in the clips listed (a name covers its ~variants too), easing in and out on a change of clip.
+ */
+const GUARD_HANDS: Record<string, { from: [string, number]; clips: string[] }> = {
+  redhood: { from: ['jL', 5], clips: ['idle', 'crouch', 'block', 'crouchBlock', 'hit', 'hitHeavy', 'walkF', 'walkB', 'backdash', 'prejump', 'land', '4S'] },
+};
+const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'].flatMap((f) => [1, 2, 3].map((j) => `Hand${f}${j}`));
 
 /** Where a fighter's boots end (height in the modelled pose) and their leather: the model's texture has skin painted
  * onto the boot shafts in places, so below that line any skin colour is painted over in leather. */
@@ -720,20 +726,32 @@ export class Fighter {
   private dents: Dents[] = [];
   private leanNow = 0;
   private leaned: [THREE.Object3D, THREE.Quaternion][] = [];
-  private fist = 0;
+  private guard: { bones: THREE.Object3D[]; shape: THREE.Quaternion[]; clips: string[]; now: number } | null = null;
 
   /** `inked` forces the bold-ink comic drawing whatever the Fighter look says (the story scenes are always inked). */
   constructor(asset: FighterAsset, tint = 0xffffff, opts: { inked?: boolean } = {}) {
     const inked = opts.inked ?? style.inked, bold = opts.inked ? { value: 2.6 } : inkBold;
     this.keep = asset.face?.keep ?? null;
     this.leanBy = IDLE_LEAN[asset.name ?? ''] ?? 0;
-    this.fist = FISTS[asset.name ?? ''] ?? 0;
     const model = SkeletonUtils.clone(asset.scene) as THREE.Group;
     this.root.add(model);
     this.springs = new Springs(model, STILL_HAIR.has(asset.name ?? ''));
     this.clips = asset.clips;
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
+    const guard = GUARD_HANDS[asset.name ?? ''];
+    const donor = guard && asset.animations.find((c) => c.name === guard.from[0]);
+    if (guard && donor) {
+      const bones: THREE.Object3D[] = [], shape: THREE.Quaternion[] = [];
+      for (const side of ['Left', 'Right']) for (const finger of FINGERS) {
+        const name = side + finger, track = donor.tracks.find((t) => t.name === `${name}.quaternion`);
+        const bone = model.getObjectByName(name);
+        if (!track || !bone) continue;
+        const at = Math.min(guard.from[1] / 60, donor.duration - 1e-4);
+        bones.push(bone); shape.push(new THREE.Quaternion().fromArray(new THREE.QuaternionLinearInterpolant(track.times, track.values, 4, new Float32Array(4)).evaluate(at) as unknown as number[]).normalize());
+      }
+      this.guard = { bones, shape, clips: guard.clips, now: -1 };
+    }
 
     model.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) this.meshes.push(o);
@@ -816,22 +834,16 @@ export class Fighter {
   }
 
   /** Bend the chest forward from the waist, shared up the spine, easing in and out as the clip changes; the hips and legs keep the clip's pose. */
-  /** Curl every finger joint and tuck the thumb, on top of whatever the clip says (taken off again next frame,
-   *  with the lean, so a held frame never curls twice). */
-  private clench(angle: number) {
-    for (const side of ['Left', 'Right'] as const) {
-      const sign = side === 'Left' ? 1 : -1;
-      for (const finger of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'] as const) for (const joint of [1, 2, 3]) {
-        const bone = this.bone(`${side}Hand${finger}${joint}`);
-        if (!bone) continue;
-        this.leaned.push([bone, bone.quaternion.clone()]);
-        if (finger === 'Thumb') {                    // folded down across the front of the fist, not stuck up
-          bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(THUMB_AXIS, -angle * (joint === 1 ? 0.5 : 0.7)));
-          continue;
-        }
-        bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(FIST_AXIS, sign * angle * (joint === 1 ? 1.2 : 1.15)));
-      }
-    }
+  /** The fighter's own hand shape over the clip's fingers in the clips that need it (taken off again next frame, with the lean). */
+  private guardHands(clip: string, passed: number) {
+    const g = this.guard!;
+    const want = g.clips.includes(clip.split('~')[0]) ? 1 : 0;
+    g.now = g.now < 0 ? want : g.now + (want - g.now) * (1 - Math.pow(0.75, passed));
+    if (g.now < 1e-3) return;
+    g.bones.forEach((bone, i) => {
+      this.leaned.push([bone, bone.quaternion.clone()]);
+      bone.quaternion.slerp(g.shape[i]!, g.now);
+    });
   }
 
   private lean(want: number, passed: number) {
@@ -940,7 +952,7 @@ export class Fighter {
     this.leaned = [];
     this.mixer.update(0);
     if (this.leanBy) this.lean(clip === 'idle' || clip.startsWith('idle~') ? this.leanBy : 0, moved ? passed + this.held : 0);
-    if (this.fist) this.clench(this.fist);
+    if (this.guard) this.guardHands(clip, moved ? Math.max(1, passed + this.held) : 0);
     if (moved) { this.aim(passed + this.held); this.held = 0; } else { this.aim(0, true); this.held += passed; }
     this.stepMoved = moved;
     if (moved) for (const d of this.dents) d.update();
