@@ -129,6 +129,11 @@ const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: 
 const KO_DOWN: Partial<Record<CharId, [number, number]>> = { star: [24, 44] };
 /** Who nods off where they lie: a knockout, and her winning nap. */
 const DREAMER = new Set<CharId>(['star']);
+/** Knockouts that play a plain fall instead of their keyed tumble: [clip, last frame in the air, frame to rest on],
+ *  then, a while after landing, [clip, frame] to come up into. Goldilocks' keyed one cartwheels head over heels and
+ *  ends curled in a ball; she reels back, drops flat, then sits up on the floor in a sulk, legs out, spoon down. */
+const KO_FALL: Partial<Record<CharId, [string, number, number, string, number]>> = { goldilocks: ['down~mixamo', 27, 33, 'ko', 60] };
+const SULK_AFTER = 18;
 const STAND_IN: Record<string, string> = { ultra: 'super', jD: 'jH', runH: 'jH', jS: '6S', j236S: '236S', '22H': 'taunt', '22S': 'taunt', '63214S': 'taunt' };
 export const INTRO = 150, INTRO_CLIP = 110;
 
@@ -165,6 +170,11 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
   const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
   const ko = KO[p.char];
   const down = KO_DOWN[p.char];
+  const fall = KO_FALL[p.char];
+  if (keyed && fall && clips[fall[0]]) {
+    if (p.hp <= 0 && p.state === 'airHit') return [fall[0], Math.min(p.frame, fall[1]), 3];
+    if (p.state === 'ko') return p.frame > SULK_AFTER ? [fall[3], fall[4], 26] : [fall[0], Math.min(fall[1] + 1 + p.frame, fall[2]), 5];
+  }
   if (keyed && down && p.state === 'ko') return ['down', Math.min(down[0] + p.frame, down[1]), 5];
   if (keyed && !down && p.hp <= 0 && p.state === 'airHit') return ['ko', Math.min(p.frame, ko[0]), 3];
   if (keyed && p.state === 'ko') return ['ko', ko[1] + p.frame, 4];
