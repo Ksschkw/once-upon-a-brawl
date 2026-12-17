@@ -458,6 +458,15 @@ describe('pairs pressed in quick succession', () => {
     run(g, 2);
     expect(g.f[0].move).toBe('throw');
   });
+  it('K straight after the third jab of a chain is the string, not a throw', () => {
+    const g = close();
+    for (let n = 0; n < 2; n++) { step(g, [L, RIGHT]); run(g, 13, 0, RIGHT); }   // two jabs into their guard, in rhythm
+    expect(g.f[0].lights).toBe(2);
+    step(g, [L, RIGHT]); run(g, 3, 0, RIGHT); step(g, [H, RIGHT]);
+    const seen: string[] = [];
+    for (let i = 0; i < 30; i++) { step(g, [0, RIGHT]); seen.push(g.f[0].move); }
+    expect(seen).not.toContain('throw');
+  });
   it('presses far apart stay separate', () => {
     const g = close();
     step(g, [L, 0]); run(g, 12); step(g, [H, 0]);

@@ -225,7 +225,7 @@ export const SNOW_WHITE: Record<string, Move> = {
     box: { x: 150, y: 1050, w: 620, h: 500 }, level: 'mid', special: true, juggle: 3, chip: 8, armor: [4, 14], cancels: ['super', 'ultra'] }),
   // J, J, J, then K: an elbow, then the gauntlet swung up like a miner's pick
   'LLLH': m({ id: 'LLLH', name: 'Pickaxe Elbow', startup: 8, active: 9, recovery: 20, damage: 45, hitstun: 24, blockstun: 14, hitstop: 12, push: 20,
-    box: { x: 100, y: 700, w: 680, h: 1200 }, level: 'mid', special: true, juggle: 3, chip: 6, rehit: [15], cancels: ['super', 'ultra'],
+    box: { x: 100, y: 700, w: 680, h: 1200 }, level: 'mid', special: true, juggle: 3, chip: 6, rehit: [15], cancels: ['super', 'ultra'], drive: { from: 4, to: 16, vx: 30 },
     finale: { at: 15, damage: 70, hitstop: 20, hitstun: 30, push: 20, launch: { vx: 18, vy: 182 }, knockdown: true } }),
   'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 140, hitstun: 40, blockstun: 0, hitstop: 20, push: 40,
     box: { x: 100, y: 500, w: 540, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 55, vy: 144 }, juggle: 0 }),
@@ -329,7 +329,7 @@ export const RED_HOOD: Record<string, Move> = {
     box: { x: 100, y: 900, w: 820, h: 700 }, level: 'mid', special: true, juggle: 3, chip: 9, launch: { vx: 62, vy: 108 }, knockdown: true, cancels: ['super', 'ultra'] }),
   // J, J, J, then K: two knees on the way, an uppercut at the door
   'LLLH': m({ id: 'LLLH', name: "Up to Grandma's", startup: 6, active: 8, recovery: 20, damage: 40, hitstun: 24, blockstun: 14, hitstop: 12, push: 18,
-    box: { x: 100, y: 700, w: 620, h: 1200 }, level: 'mid', special: true, juggle: 3, chip: 6, rehit: [12], cancels: ['super', 'ultra'],
+    box: { x: 100, y: 700, w: 620, h: 1200 }, level: 'mid', special: true, juggle: 3, chip: 6, rehit: [12], cancels: ['super', 'ultra'], drive: { from: 2, to: 13, vx: 30 },
     finale: { at: 12, damage: 72, hitstop: 20, hitstun: 30, push: 20, launch: { vx: 25, vy: 186 }, knockdown: true } }),
   'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 130, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
     box: { x: 100, y: 500, w: 500, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 50, vy: 154 }, juggle: 0 }),
@@ -373,10 +373,10 @@ export const STAR: Record<string, Move> = {
   'combo': combo('Sleepwalk', [10, 22, 29, 45], 20, { damage: 56, hitstop: 20, hitstun: 30, push: 30, launch: { vx: 82, vy: 92 }, knockdown: true }, 66, 22),
   // down, down, J: off she stumbles, still asleep, and walks straight through them
   '22L': m({ id: '22L', name: 'Bump in the Night', startup: 8, active: 16, recovery: 18, damage: 70, hitstun: 26, blockstun: 15, hitstop: 16, push: 80,
-    box: { x: 50, y: 400, w: 620, h: 1000 }, level: 'mid', special: true, juggle: 3, chip: 7, drive: { from: 4, to: 24, vx: 105 }, cancels: ['super', 'ultra'] }),
+    box: { x: 50, y: 400, w: 620, h: 1000 }, level: 'mid', special: true, juggle: 3, chip: 7, drive: { from: 4, to: 24, vx: 105 }, launch: { vx: 55, vy: 96 }, knockdown: true, cancels: ['super', 'ultra'] }),
   // J, J, J, then K: the pillow brought down from overhead, a lullaby with a thump in it
   'LLLH': m({ id: 'LLLH', name: 'Lullaby Slam', startup: 12, active: 4, recovery: 22, damage: 95, hitstun: 30, blockstun: 17, hitstop: 20, push: 40,
-    box: { x: 100, y: 300, w: 850, h: 1200 }, level: 'overhead', special: true, juggle: 3, chip: 9, launch: { vx: 30, vy: 92 }, knockdown: true, cancels: ['super', 'ultra'] }),
+    box: { x: 100, y: 300, w: 850, h: 1200 }, level: 'overhead', special: true, juggle: 3, chip: 9, launch: { vx: 30, vy: 92 }, knockdown: true, cancels: ['super', 'ultra'], drive: { from: 2, to: 12, vx: 25 } }),
   'throw': m({ id: 'throw', name: 'Throw', startup: 4, active: 3, recovery: 22, damage: 115, hitstun: 40, blockstun: 0, hitstop: 18, push: 40,
     box: { x: 100, y: 500, w: 500, h: 900 }, level: 'mid', throwMove: true, knockdown: true, launch: { vx: 50, vy: 144 }, juggle: 0 }),
 };

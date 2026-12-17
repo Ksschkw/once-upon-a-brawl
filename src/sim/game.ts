@@ -516,7 +516,10 @@ export function step(g: Game, inputs: [number, number]): Game {
       // and two pressed one after the other, quickly, count too: the second finishes the pair the first began
       p.chord = p.chordAge <= CHORD ? p.chord | pressed : pressed;
       p.chordAge = 0;
-      if (paired(p.chord)) p.buffer |= p.chord;
+      // but K straight after the third jab of a chain is the J, J, J, K string, not a throw: there only a true
+      // J + K together throws
+      const string = p.lights >= 2 && !!(pressed & H) && !(pressed & L) && !(p.chord & S);
+      if (paired(p.chord) && !string) p.buffer |= p.chord;
     } else p.bufferAge++;
     p.chordAge++;
     p.lastInput = input;
