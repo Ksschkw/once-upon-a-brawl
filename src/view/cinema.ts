@@ -160,11 +160,21 @@ export class Director {
     const hit = shot.stop ? shot.cues?.find((c) => c[1] === 'hit')?.[0] : undefined;
     let at = u;
     if (hit !== undefined && u >= hit) {
-      const rest = shot.len - 1 - hit;
-      at = u < hit + shot.stop! ? hit : hit + ((u - hit - shot.stop!) * rest) / Math.max(1, rest - shot.stop!);
+      // freeze on the blow, then let go the way a held spring does: slow first, gathering to full pace by the end
+      // of the shot, instead of jumping straight from standing still to a fast catch-up (a wheel that sticks)
+      const rest = shot.len - 1 - hit, span_ = Math.max(1, rest - shot.stop!), s = u - hit - shot.stop!;
+      if (s <= 0) at = hit;
+      else {
+        const x = Math.min(1, s / span_), m0 = 0.3, m1 = 1;
+        const p = (x ** 3 - 2 * x ** 2 + x) * span_ * m0 + (-2 * x ** 3 + 3 * x ** 2) * rest + (x ** 3 - x ** 2) * span_ * m1;
+        at = hit + Math.min(rest, Math.max(0, p));
+      }
     }
     const from = actor.from ?? 0, frame = Math.max(0, at - from);
     const raw = Math.min(1, frame / Math.max(1, shot.len - 1 - from)), t = EASE[actor.ease ?? shot.ease ?? 'out'](raw);
+    // a clip carries its own slow-in and slow-out: its playhead runs at an even pace unless the actor asks otherwise.
+    // Easing it with the camera stalled every flip at the end of each shot and restarted it fast after the cut.
+    const tc = actor.ease ? t : raw;
     const [x, y, z] = between(actor.at, actor.to, t);
     const size = span(actor.size, t, 1), wx = this.x + this.facing * x;
     const lift = (actor.arc ?? 0) * Math.sin(Math.PI * t);
@@ -177,7 +187,7 @@ export class Director {
     stand.tumble.rotation.z = -this.spun(actor, actor === shot.a ? 'a' : 'v', turn);
     const info = stand.view.clips[actor.clip] ? actor.clip : 'idle';
     const length = stand.view.clips[info].frames;
-    const f = actor.f === undefined ? frame : span(actor.f, t, 0);
+    const f = actor.f === undefined ? frame : span(actor.f, tc, 0);
     stand.view.pose(info, stand.view.clips[info].loop ? f : Math.min(f, length), 1, 5);
     stand.view.setFace({ ...stand.view.faceAt(), ...actor.face });
     // posed and simulated unmirrored, then flipped, as in the fight
@@ -234,7 +244,11 @@ export class Director {
     material.depthTest = !c.front;
     material.needsUpdate = true;
     s.renderOrder = c.front ? 15 : 0;
-    const size = span(c.size, t, 1) * (!c.soft && frame - from < 6 ? 1.35 - ((frame - from) / 6) * 0.35 : 1);       // slaps on
+    // fades and swells a little as it goes when it leaves before the cut, instead of blinking out
+    const shotLen = this.shots[this.shot].len, gone = till < shotLen - 1 ? Math.min(1, Math.max(0, (till - frame) / 8)) : 1;
+    material.opacity = gone * gone;
+    material.transparent = true;
+    const size = span(c.size, t, 1) * (!c.soft && frame - from < 6 ? 1.35 - ((frame - from) / 6) * 0.35 : 1) * (1 + 0.15 * (1 - gone));       // slaps on
     s.scale.set(size, size, 1);
     s.position.set(this.x + this.facing * x, y + (c.arc ?? 0) * Math.sin(Math.PI * t), z);
   }
@@ -258,8 +272,14 @@ export class Director {
       if (c.kind === 'pillow') a.view.root.rotation.y = 0.25;                       // show its face, not its edge
       this.group.add(a.holder);
     }
-    const size = span(c.size, t, 1);
-    a.holder.visible = true;
+    // nothing blinks in or out mid-shot: it pops in with a little overshoot and, when it leaves before the cut,
+    // shrinks away gathering speed (ease-in), the way a thing leaves; a cut itself hides the rest
+    const end = c.till ?? len, inside = end < len - 1;
+    const enter = (c.from ?? 0) > 0 ? Math.min(1, (u - from) / 6) : 1;
+    const pop = enter >= 1 ? 1 : 1 + 2.7 * (enter - 1) ** 3 + 1.7 * (enter - 1) ** 2;
+    const leave = inside ? Math.min(1, Math.max(0, (end - u) / 8)) : 1;
+    const size = span(c.size, t, 1) * pop * (1 - (1 - leave) ** 3);
+    a.holder.visible = size > 0.01;
     a.holder.scale.set(size, size, size);
     a.holder.position.set(wx * f, y + (c.arc ?? 0) * Math.sin(Math.PI * t), z);
     a.spin.rotation.z = span(c.spin, t, 0);
@@ -289,7 +309,9 @@ export class Director {
 
   /** Show the scene as it stands at this frame of the sim's hold. */
   tick(c: Cinema, stands: Stand[]): View {
-    const script = Math.min(this.total - 1, Math.floor((c.frame * this.total) / c.length));
+    // fractional: when the script and the sim's hold differ in length, whole frames would repeat or skip every few
+    // frames, a hitch that shows most on anything spinning
+    const script = Math.min(this.total - 1, (c.frame * this.total) / c.length);
     let u = script, i = 0;
     while (i < this.shots.length - 1 && u >= this.shots[i].len) u -= this.shots[i++].len;
     const shot = this.shots[i], start = script - u;

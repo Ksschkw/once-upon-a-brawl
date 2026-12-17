@@ -100,7 +100,8 @@ const NAMED: Record<CharId, Record<string, Piece[]>> = {
     '22L': [piece('super~capoeira', 0, 10, 0, 15), piece('super~capoeira', 10, 18, 15, 35), piece('super~capoeira', 18, 39, 35, 60)],
     // the old spins were the whole body turned like a weathervane, arms stiff; these are real flips and kicks
     '2S': [piece('2S~spin-flip-kick', 0, 5, 6, 22), piece('2S~spin-flip-kick', 5, 15, 22, 31), piece('2S~spin-flip-kick', 15, 24, 31, 35), piece('getup~getting-up', 24, 41, 4, 22)],
-    '236S': [piece('236S', 0, 10, 0, 10), piece('236S', 10, 18, 10, 14), piece('236S', 18, 38, 18, 38)],   // the roll at half the speed, so it reads as a roll, not a flicker
+    // a hurricane kick: Mixamo's held kick, the leg out from clip frame ~6 to ~34, while namedSpin turns him round
+    '236S': [piece('2S~mixamo', 0, 10, 0, 6), piece('2S~mixamo', 10, 30, 6, 34), piece('2S~mixamo', 30, 38, 34, 41)],
     super: [piece('super~capoeira', 0, 67, 0, 67)],
     LLLH: [piece('2H~flip-kick-2', 0, 10, 24, 33), piece('2H~flip-kick-2', 10, 22, 33, 33), piece('land', 22, 38, 0, 8)],                         // the foot is up on the first active frame
   },
@@ -209,6 +210,21 @@ export function namedPose(char: CharId, id: string, f: number, has: (clip: strin
   if (!list) return null;
   const [p, frame] = frameIn(list, f);
   return [has(p.clip) ? p.clip : '5H', frame, 3];
+}
+
+/** Whole-body turns about the upright for named moves that spin like a top: [first frame, last frame, turns]. */
+const SPIN: Partial<Record<CharId, Record<string, [number, number, number]>>> = {
+  pan: { '236S': [5, 31, 2] },
+};
+
+/** How far round (radians) a spinning named move is at frame `f`. It gathers speed out of the wind-up, holds a steady
+ *  whirl through the kicks and settles facing the foe again: a cubic with gentle ends, never a dead start or stop. */
+export function namedSpin(char: CharId, id: string, f: number): number {
+  const s = SPIN[char]?.[id];
+  if (!s) return 0;
+  const [a, b, turns] = s, t = Math.min(1, Math.max(0, (f - a) / (b - a))), m = 0.45;   // end speeds, of the even pace
+  const k = (t ** 3 - 2 * t ** 2 + t) * m + (-2 * t ** 3 + 3 * t ** 2) + (t ** 3 - t ** 2) * m;
+  return k * turns * Math.PI * 2;
 }
 
 /** Blow `n` of a named move lands at x, y, travelling `dir`; `last` is its closing blow. Pictures only: no words. */

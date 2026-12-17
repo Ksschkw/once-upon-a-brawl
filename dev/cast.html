@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Brawl: cast animation viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #3a4256; color: #f4efe6; font: 13px system-ui, sans-serif; }
+  canvas { display: block; }
+  aside { position: fixed; top: 0; bottom: 0; left: 0; width: 270px; box-sizing: border-box; padding: 10px; overflow-y: auto; background: #171c29ee; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  h2 { font-size: 11px; margin: 12px 0 5px; color: #f0b847; text-transform: uppercase; letter-spacing: .08em; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  button { font: inherit; color: inherit; background: #2c3449; border: 1px solid #46506c; border-radius: 6px; padding: 4px 8px; cursor: pointer; text-align: left; }
+  button:hover { background: #3b455f; }
+  button.on { background: #f0b847; border-color: #f0b847; color: #20150a; font-weight: 600; }
+  button.who { font-weight: 700; padding: 6px 14px; }
+  footer { position: fixed; left: 286px; right: 16px; bottom: 12px; padding: 10px 12px; background: #171c29ee; border-radius: 10px; }
+  #name { font-size: 16px; font-weight: 700; }
+  #info { float: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: #f0b847; }
+  .ctl { display: flex; gap: 14px; align-items: center; margin-top: 4px; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 18px; background: #3a4256; z-index: 5; }
+  #hint { position: fixed; right: 16px; top: 10px; opacity: .7; }
+</style>
+</head>
+<body>
+<div id="loading">Loading the cast…</div>
+<div id="hint">drag to turn · wheel to zoom · arrow keys change motion · space pauses</div>
+<aside id="panel"></aside>
+<footer>
+  <span id="info"></span><span id="name"></span>
+  <input id="scrub" type="range" min="0" max="1" step="1" value="0" aria-label="Frame">
+  <div class="ctl">
+    <label><input id="loop" type="checkbox" checked> loop</label>
+    <label><input id="pause" type="checkbox"> pause</label>
+    <label>speed <input id="speed" type="range" min="0.1" max="2" step="0.05" value="1" style="width:120px"></label>
+    <label><input id="grid" type="checkbox" checked> floor</label>
+  </div>
+</footer>
+<script type="module" src="/src/view/dev/cast.ts"></script>
+</body>
+</html>

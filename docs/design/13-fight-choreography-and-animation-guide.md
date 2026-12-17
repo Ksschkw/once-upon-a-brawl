@@ -159,3 +159,13 @@ Without an NVIDIA GPU, use this **CPU + Cloud + Blender Pipeline**:
 5. **Visual & Code Verification (Mandatory):**
    - Run `npm run build` (`tsc --noEmit && vite build`) and `npm test` (`vitest run`) to verify sim determinism and TypeScript types.
    - Visually inspect key frames (`tools/pipeline/render.py`, `dev/viewer.html`, or `dev/cutscenes.html` via `window.cutscene.at(t)`) at wind-up, contact, hit-stop, and recovery to catch foot sliding, axis flips, clipping, or broken continuity.
+
+### Motion rules the user set (17 Dec 2026)
+- **Nothing blinks out.** Cameos and cut-outs pop in with a small overshoot and shrink or fade away (ease-in) if they leave before a cut; particles already fade over their life.
+- **No linear playheads on mocap.** A clip carries its own slow-in/slow-out: the ultimate director plays clip frames at an even pace and only eases positions and the camera. Easing the playhead stalled flips at every cut.
+- **Spins never stop dead mid-turn.** Script time is fractional (a 270-frame script in a 330-frame hold used to repeat a frame every ~6 frames, a visible hitch on anything turning); a hit stop freezes on the blow, then lets go like a spring (slow first, full pace by the end of the shot); combo pieces of one clip must meet frame for frame (no skips).
+- **The 180-degree line holds**: no shot puts the camera behind the fighters (checked across every script).
+- **Complicated moves wanted**, Mixamo's multi-part ones above all (backflip to uppercut, knee jabs to uppercut, hurricane kick):
+  - Peter Pan's Shadow Dash (forward, forward + L) is a hurricane kick: Mixamo's held kick (`2S~mixamo`) plus two whole-body turns from `namedSpin` in `src/view/combos.ts`.
+  - **Pinocchio**, when he becomes a fighter: build his moves from his multi-part motions (`236S~back-flip-to-uppercut`, `2H~knee-jabs-to-uppercut`, `2H~elbow-uppercut-combo`, `5S~punch-to-elbow-combo`, `jL~flying-knee-punch-combo`; all in `public/cast/pinocchio-mixamo.glb`).
+- New cast idles: Wolf stands hunched, arms down (`idle~mutant-breathing-idle`).

@@ -6,7 +6,7 @@ import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, 
 import { Box, CharId, ROSTER } from '../sim/moves';
 import { hushVoices, playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
 import { Director } from './cinema';
-import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedPose, shortBlow, shortPose, type ComboView } from './combos';
+import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedPose, namedSpin, shortBlow, shortPose, type ComboView } from './combos';
 import { Effects, sound } from './effects';
 import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
 import { HelperViews, Ride, loadHelpers } from './helpers';
@@ -822,7 +822,7 @@ export class Arena {
         const turn = Math.min(1, leaving / 22), gone = Math.min(leaving, stride) * ROSTER[p.char].walkF / 1000;
         side.view.root.rotation.y = FACING_ANGLE + (Math.PI - FACING_ANGLE) * turn * turn * (3 - 2 * turn);
         side.view.root.position.set(0, -HIPS, -gone);
-      } else side.view.root.rotation.y = FACING_ANGLE;
+      } else side.view.root.rotation.y = FACING_ANGLE + (p.state === 'attack' ? namedSpin(p.char, p.move, p.frame) : 0);
       // hair and chest are simulated unmirrored, then the holder is flipped back
       side.holder.scale.x = 1;
       side.holder.position.set(x * p.facing, p.y / 1000 + carried[i], 0);
