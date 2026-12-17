@@ -755,7 +755,8 @@ export class Arena {
       const calm = p.state === 'idle' || p.state === 'walkF' || p.state === 'walkB' || p.state === 'crouch' || p.state === 'block'
         || p.state === 'run' || p.state === 'land' || p.state === 'prejump';
       const watch = performing || fidget || g.over > 0 || p.hp <= 0 ? 0 : this.intro > 0 ? 0.6 : calm ? 0.85 : move && !move.special && !move.isSuper ? 0.3 : 0;
-      const posing = this.finale?.who === i && this.finale.t < FINALE_WALK;      // the winner meets the camera's eye
+      // the winner meets the camera's eye, unless she has gone to sleep
+      const posing = this.finale?.who === i && this.finale.t < FINALE_WALK && !(DREAMER.has(p.char) && clip === 'win');
       side.view.look(posing ? this.camera.position.clone() : this.sides[1 - i].view.bone('Head')?.getWorldPosition(new THREE.Vector3()) ?? null, posing ? 0.75 : watch);
       side.view.pose(clip, frame, frozen && !performing ? 0 : 1, blend);
       this.swell(side, p);
@@ -1023,6 +1024,8 @@ export class Arena {
     if (this.finale) return this.farewell();
     const champion = g.over > 60 ? g.f.findIndex((p) => p.hp > 0) : -1;
     if (champion >= 0) {                   // push in on the winner and drift round them
+      const dozing = this.sleeper(champion, g.over - 60);
+      if (dozing) return dozing;
       const at = this.sides[champion].view.root.getWorldPosition(new THREE.Vector3()), f = g.f[champion].facing;
       const sway = Math.sin((g.over - 60) / 90);
       return { eye: V(at.x + f * (0.5 + sway * 0.7), 1.0, 4.3), target: V(at.x, 0.98, at.z), snap: 0.05, roll: 0 };
@@ -1042,6 +1045,8 @@ export class Arena {
       const k = (t + FINALE_LOSER) / FINALE_LOSER, side = -f;
       return { eye: V(lost.x + side * (1.5 - k * 0.35), 0.75 - k * 0.15, 1.9 - k * 0.3), target: V(lost.x, Math.max(0.15, lost.y - 0.05), lost.z), snap: cut ? 1 : 0.06, roll: side * 0.05 };
     }
+    const dozing = t < FINALE_WALK ? this.sleeper(who, t, cut) : null;
+    if (dozing) return dozing;              // a winner who lies down to sleep is seen from the side her face is on
     if (t < FINALE_FACE) {                    // from the floor, looking up, circling slowly
       const k = t / FINALE_FACE;
       return { eye: V(at.x + f * (1.6 - k * 0.5), 0.32, 2.3 + k * 0.4), target: V(head.x, head.y - 0.25, head.z), snap: cut ? 1 : 0.06, roll: -f * 0.07 };
@@ -1054,6 +1059,30 @@ export class Arena {
     const other = g.f[1 - who], k = Math.min(1, (t - FINALE_WALK) / 150);
     const from = other.x / 1000 + f * 0.4;
     return { eye: V(from + f * (0.3 + k * 0.5), 0.55 + k * 0.35, 3.6 + k * 0.6), target: V(at.x * 0.85 + from * 0.15, 0.9, at.z * 0.8), snap: cut ? 1 : t >= FINALE_STILL ? 0 : 0.04, roll: 0 };
+  }
+
+  /** A winner asleep on the floor: from the floor or from behind, all the camera saw was the back of a head of hair,
+   *  a shell with a cut edge. So it stands off on the side her face is turned to, a little above, and drifts slowly. */
+  private sleeper(who: number, t: number, cut = false) {
+    const view = this.sides[who].view, bone = view.bone('Head');
+    if (!DREAMER.has(this.game.f[who].char) || !bone) return null;
+    const head = bone.getWorldPosition(new THREE.Vector3());
+    if (head.y > 0.75) return null;
+    // she sleeps face down in the pillow, so the side of her head (an ear's way) is the one to see her by
+    const turn = bone.getWorldQuaternion(new THREE.Quaternion());
+    const face = new THREE.Vector3(0, 0, 1).applyQuaternion(turn);
+    const look = Math.abs(face.y) > 0.6 ? new THREE.Vector3(1, 0, 0).applyQuaternion(turn) : face;
+    look.y = 0;
+    if (look.lengthSq() < 1e-4) look.set(0, 0, 1);
+    look.normalize();
+    if (look.z < 0) look.negate();          // whichever side is out toward us, never from behind the stage
+    look.z = Math.max(look.z, 0.35);
+    look.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(t / 140) * 0.15);
+    const hips = view.bone('Hips')?.getWorldPosition(new THREE.Vector3()) ?? head;
+    const target = head.clone().lerp(hips, 0.3);
+    const eye = target.clone().addScaledVector(look, 1.7);
+    eye.y = target.y + 0.65;
+    return { eye, target, snap: cut ? 1 : 0.05, roll: 0 };
   }
 
   /** A per-frame easing rate (tuned at 60 draws a second) for however long this draw took. */
