@@ -275,6 +275,131 @@ export async function loadFighterAsset(name: string): Promise<FighterAsset> {
   return { scene: gltf.scene, animations: gltf.animations, clips, face, name: name.replace('-mixamo', '') };
 }
 
+/** A material's colour map as pixels, read once. */
+const texelCache = new WeakMap<object, ImageData | null>();
+function texels(mesh: THREE.SkinnedMesh): ImageData | null {
+  const map = (mesh.material as THREE.MeshStandardMaterial).map, image = map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  if (!map || !image?.width) return null;
+  if (texelCache.has(image)) return texelCache.get(image)!;
+  const c = document.createElement('canvas');
+  c.width = image.width; c.height = image.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(image, 0, 0);
+  const data = g.getImageData(0, 0, c.width, c.height);
+  texelCache.set(image, data);
+  return data;
+}
+
+/** Fighters whose cloth tears at the hip when a leg comes up: the weights there are smoothed so the change from
+ *  hips to thigh spreads over a band of the mesh, not one row of triangles. */
+const RELAX_HIPS = new Set(['goldilocks']);
+
+/**
+ * Smooths the skin weights around the hips and the tops of the thighs, once per geometry: each vertex there takes
+ * the average of its neighbours' weights a few times over, so a lifted leg bends the shorts over a band instead of
+ * pulling one row of triangles into long slivers. Vertices hung on any other joint (skirt, spine) stay as they are,
+ * and a vertex never picks up the far leg's weight.
+ */
+function relaxHips(mesh: THREE.SkinnedMesh, rounds = 6) {
+  const g = mesh.geometry;
+  if (g.userData.relaxed) return;
+  g.userData.relaxed = true;
+  const pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), index = g.index;
+  if (!si || !sw || !index) return;
+  const bones = mesh.skeleton.bones, find = (name: string) => bones.findIndex((b) => b.name === name);
+  const hips = find('Hips'), legs = [find('LeftUpLeg'), find('RightUpLeg')];
+  if (hips < 0 || legs.some((l) => l < 0)) return;
+  const at = (i: number) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(mesh.skeleton.boneInverses[i]).invert());
+  const hipAt = at(hips), legAt = legs.map(at), legLen = legAt[0].distanceTo(at(find('LeftLeg') >= 0 ? find('LeftLeg') : legs[0]));
+  const allowed = new Set([hips, ...legs]);
+  const v = new THREE.Vector3(), n = pos.count, bind = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix); bind.set([v.x, v.y, v.z], i * 3); }
+  const top = hipAt.y + legLen * 0.08, bottom = Math.min(legAt[0].y, legAt[1].y) - legLen * 0.38;
+  // the shorts were hung on the skirt's swinging joints, so a raised thigh left them behind and tore them into
+  // slivers: every vertex painted as the dark shorts cloth hands its skirt weight to the hips and the near thigh
+  const pixels = texels(mesh), uv = g.getAttribute('uv'), knees = ['LeftLeg', 'RightLeg'].map((b) => at(find(b)));
+  if (pixels && uv) {
+    const crotch = Math.min(legAt[0].y, legAt[1].y) - legLen * 0.12;
+    for (let i = 0; i < n; i++) {
+      const y = bind[i * 3 + 1];
+      if (y > top || y < bottom) continue;
+      const x = Math.min(pixels.width - 1, Math.max(0, Math.floor(uv.getX(i) * pixels.width)));
+      const yy = Math.min(pixels.height - 1, Math.max(0, Math.floor(uv.getY(i) * pixels.height)));
+      const k = (yy * pixels.width + x) * 4, d = pixels.data;
+      if (d[k] + d[k + 1] + d[k + 2] > 170) continue;                 // not the black cloth
+      let skirt = 0;
+      for (let c = 0; c < 4; c++) if (bones[si.getComponent(i, c)]?.name.startsWith('Skirt')) skirt += sw.getComponent(i, c);
+      if (skirt < 0.001) continue;
+      const p = new THREE.Vector3(bind[i * 3], y, bind[i * 3 + 2]);
+      const near = p.distanceTo(legAt[0]) < p.distanceTo(legAt[1]) ? 0 : 1, leg = legs[near];
+      const off = new THREE.Line3(legAt[near], knees[near]).closestPointToPoint(p, true, new THREE.Vector3()).distanceTo(p) / legLen;
+      if (off > 0.36) continue;                                       // out at the skirt, not round the thigh
+      const up = THREE.MathUtils.smoothstep(y, crotch, hipAt.y);             // higher up the shorts, more of the hips
+      // up at the waist, where the skirt is sewn on, the shorts stay with it; lower down they are handed over
+      const hand = 1 - THREE.MathUtils.smoothstep(y, hipAt.y - legLen * 0.32, hipAt.y - legLen * 0.08);
+      if (hand < 0.001) continue;
+      const ws = new Map<number, number>();
+      for (let c = 0; c < 4; c++) {
+        const b = si.getComponent(i, c), x2 = sw.getComponent(i, c);
+        if (x2 > 0.001) ws.set(b, (ws.get(b) ?? 0) + x2 * (bones[b]?.name.startsWith('Skirt') ? 1 - hand : 1));
+      }
+      ws.set(hips, (ws.get(hips) ?? 0) + skirt * hand * up);
+      ws.set(leg, (ws.get(leg) ?? 0) + skirt * hand * (1 - up));
+      const best = [...ws].sort((a, b) => b[1] - a[1]).slice(0, 4), total = best.reduce((t, [, x2]) => t + x2, 0) || 1;
+      for (let c = 0; c < 4; c++) { si.setComponent(i, c, best[c]?.[0] ?? 0); sw.setComponent(i, c, (best[c]?.[1] ?? 0) / total); }
+    }
+  }
+  // which vertices take part: near the hips and the top third of the thighs, hung only on those three joints
+  const free = new Uint8Array(n), side = new Int8Array(n);
+  for (let i = 0; i < n; i++) {
+    const y = bind[i * 3 + 1];
+    if (y > top || y < bottom) continue;
+    let ok = true;
+    for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0.001 && !allowed.has(si.getComponent(i, k))) ok = false;
+    if (!ok) continue;
+    free[i] = 1;
+    const p = new THREE.Vector3(bind[i * 3], y, bind[i * 3 + 2]);
+    side[i] = p.distanceTo(legAt[0]) < p.distanceTo(legAt[1]) ? 0 : 1;
+  }
+  // neighbours, welded across UV seams by position
+  const key = (i: number) => `${Math.round(bind[i * 3] * 2000)},${Math.round(bind[i * 3 + 1] * 2000)},${Math.round(bind[i * 3 + 2] * 2000)}`;
+  const weld = new Map<string, number>(), root = new Int32Array(n);
+  for (let i = 0; i < n; i++) { const k = key(i); if (!weld.has(k)) weld.set(k, i); root[i] = weld.get(k)!; }
+  const near = new Map<number, Set<number>>();
+  const link = (a: number, b: number) => { if (a === b) return; (near.get(a) ?? near.set(a, new Set()).get(a)!).add(b); };
+  for (let t = 0; t < index.count; t += 3) {
+    const a = root[index.getX(t)], b = root[index.getX(t + 1)], c = root[index.getX(t + 2)];
+    link(a, b); link(b, a); link(b, c); link(c, b); link(a, c); link(c, a);
+  }
+  // weights as [hips, left, right], on welded vertices
+  const w = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) {
+    const b = si.getComponent(i, k), x = sw.getComponent(i, k);
+    if (b === hips) w[i * 3] += x; else if (b === legs[0]) w[i * 3 + 1] += x; else if (b === legs[1]) w[i * 3 + 2] += x;
+  }
+  for (let r = 0; r < rounds; r++) {
+    const next = w.slice();
+    for (const [i, around] of near) {
+      if (!free[i] || root[i] !== i) continue;
+      const sum = [w[i * 3], w[i * 3 + 1], w[i * 3 + 2]];
+      for (const j of around) for (let c = 0; c < 3; c++) sum[c] += w[j * 3 + c];
+      const count = around.size + 1;
+      sum[2 - side[i]] = 0;                                    // never the far leg
+      const total = sum[0] + sum[1] + sum[2] || 1;
+      for (let c = 0; c < 3; c++) next[i * 3 + c] = sum[c] / total;
+      void count;
+    }
+    w.set(next);
+  }
+  for (let i = 0; i < n; i++) {
+    const r = root[i];
+    if (!free[r] || !free[i]) continue;
+    const ws = [w[r * 3], w[r * 3 + 1], w[r * 3 + 2]], ids = [hips, legs[0], legs[1]];
+    for (let k = 0; k < 4; k++) { si.setComponent(i, k, k < 3 ? ids[k] : 0); sw.setComponent(i, k, k < 3 ? ws[k] : 0); }
+  }
+  si.needsUpdate = sw.needsUpdate = true;
+}
+
 const gradient = (() => {
   const t = new THREE.DataTexture(new Uint8Array([150, 215, 255]), 3, 1, THREE.RedFormat);
   t.minFilter = t.magFilter = THREE.NearestFilter;
@@ -330,11 +455,11 @@ function comic(material: THREE.Material) {
 export const outlineUniforms = { uWidth: { value: 0.0035 }, uAspect: { value: 1 } };
 
 /** `painted`: the head's uniforms; no ink is drawn across a painted mouth or eyes, where creases would catch it. */
-function outlineMaterial(painted?: Record<string, THREE.IUniform>) {
+function outlineMaterial(painted?: Record<string, THREE.IUniform>, bold: { value: number } = inkBold) {
   const m = new THREE.MeshBasicMaterial({ color: 0x2a140d, side: THREE.BackSide });
-  m.userData.bold = inkBold;
+  m.userData.bold = bold;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, outlineUniforms, { uBold: inkBold }, painted ?? {});
+    Object.assign(shader.uniforms, outlineUniforms, { uBold: bold }, painted ?? {});
     const hide = painted
       ? `vec3 f = (uFaceMatrix * vec4(position, 1.0)).xyz;
       if (f.z > 0.055 && ((all(greaterThan(f.xy, uMouthRect.xy)) && all(lessThan(f.xy, uMouthRect.zw)))
@@ -596,7 +721,9 @@ export class Fighter {
   private leaned: [THREE.Object3D, THREE.Quaternion][] = [];
   private fist = 0;
 
-  constructor(asset: FighterAsset, tint = 0xffffff) {
+  /** `inked` forces the bold-ink comic drawing whatever the Fighter look says (the story scenes are always inked). */
+  constructor(asset: FighterAsset, tint = 0xffffff, opts: { inked?: boolean } = {}) {
+    const inked = opts.inked ?? style.inked, bold = opts.inked ? { value: 2.6 } : inkBold;
     this.keep = asset.face?.keep ?? null;
     this.leanBy = IDLE_LEAN[asset.name ?? ''] ?? 0;
     this.fist = FISTS[asset.name ?? ''] ?? 0;
@@ -621,6 +748,7 @@ export class Fighter {
     }
     const boots = BOOTS[asset.name ?? ''];
     if (boots) model.updateMatrixWorld(true);
+    if (RELAX_HIPS.has(asset.name ?? '')) for (const mesh of this.meshes) if (mesh.name === 'body') relaxHips(mesh);
     for (const mesh of this.meshes) {
       const source = mesh.material as THREE.MeshStandardMaterial;
       if (boots && source.map && !mesh.userData.veil && mesh.name === 'body') source.map = repaintBoots(mesh, source.map, boots);
@@ -639,7 +767,7 @@ export class Fighter {
         if (skin) (ink.uniforms.uMouthAround.value as THREE.Color).copy(skin);
       }
       const cloth = mesh.userData.veil ? new THREE.Color(veil!.colour).multiply(new THREE.Color(tint)) : null;
-      const toon = new THREE.MeshToonMaterial({ map: cloth ? null : source.map, gradientMap: style.inked ? comicGradient : gradient, color: cloth ?? tint, side: THREE.DoubleSide, vertexColors: !!cloth, polygonOffset: !!cloth, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+      const toon = new THREE.MeshToonMaterial({ map: cloth ? null : source.map, gradientMap: inked ? comicGradient : gradient, color: cloth ?? tint, side: THREE.DoubleSide, vertexColors: !!cloth, polygonOffset: !!cloth, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
       mesh.material = toon;
       this.toon.push(toon);
       const plain = new THREE.MeshBasicMaterial({ map: cloth ? null : source.map, color: cloth ?? tint, side: THREE.DoubleSide, vertexColors: !!cloth, polygonOffset: !!cloth, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
@@ -650,10 +778,10 @@ export class Fighter {
       this.plain.push(plain);
       if (ink) { patchFace(toon, ink.uniforms); patchFace(plain, ink.uniforms); }
       if (look('faces') === 'clean') cleanSkin(toon);
-      if (style.inked) comic(toon);
+      if (inked) comic(toon);
       mesh.frustumCulled = false;
 
-      const line = new THREE.SkinnedMesh(mesh.userData.inkGeometry ?? mesh.geometry, outlineMaterial(ink?.uniforms));
+      const line = new THREE.SkinnedMesh(mesh.userData.inkGeometry ?? mesh.geometry, outlineMaterial(ink?.uniforms, bold));
       line.bind(mesh.skeleton, mesh.bindMatrix);
       line.position.copy(mesh.position);
       line.quaternion.copy(mesh.quaternion);

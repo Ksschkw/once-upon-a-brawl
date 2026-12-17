@@ -59,10 +59,45 @@ export function parting(winner: CharId, loser: CharId, own: string) {
   return (winner !== loser && OVER[`${winner}:${loser}`]) || own;
 }
 
-/** The two speech balloons over the opening shot. */
+const SVG = 'http://www.w3.org/2000/svg';
+const CPS = 42;                                                     // letters a second as a line is lettered in
+const PAGE = 40;                                                    // the most letters one balloon holds
+const READ = (text: string) => Math.max(1300, text.length * 55);    // how long a finished balloon stays before the next page
+
+/** A line cut into balloon-sized pages: at sentence ends first, then at commas, then at the space nearest the middle,
+ *  where a cut mid-sentence carries on with "…" the way a letterer runs one balloon into the next. */
+export function pages(line: string, most = PAGE): string[] {
+  if (line.length <= most) return [line];
+  const sentences = line.match(/[^.!?…]+[.!?…]+[”"’]?\s*|[^.!?…]+$/g)?.map((t) => t.trim()).filter(Boolean) ?? [line];
+  if (sentences.length > 1) return join(sentences, most).flatMap((t) => pages(t, most));
+  const clauses = line.split(/(?<=,)\s+/);
+  if (clauses.length > 1) return join(clauses, most).flatMap((t) => pages(t, most));
+  const mid = line.length / 2;
+  let cut = -1;
+  for (let i = 0; i < line.length; i++) if (line[i] === ' ' && (cut < 0 || Math.abs(i - mid) < Math.abs(cut - mid))) cut = i;
+  if (cut < 0) return [line];
+  return [...pages(`${line.slice(0, cut)}…`, most), ...pages(`…${line.slice(cut + 1)}`, most)];
+}
+/** Puts short neighbouring pieces back together while they fit one balloon. */
+function join(parts: string[], most: number) {
+  const out: string[] = [];
+  for (const part of parts) {
+    if (out.length && (out[out.length - 1] + ' ' + part).length <= most) out[out.length - 1] += ' ' + part;
+    else out.push(part);
+  }
+  return out;
+}
+
+type Balloon = { node: HTMLElement; svg: SVGSVGElement; shown: HTMLElement; rest: HTMLElement; text: string; born: number; at: [number, number] | null;
+  more: string[]; done: number };
+
+/** The two speech balloons over the opening shot: round comic balloons, lettered in, each with its tail on the
+ *  speaker's mouth. A press finishes the line being lettered; the game skips the rest of the talk on the next. */
 export class Banter {
-  private bubbles: HTMLElement[] = [];
+  private bubbles: (Balloon | undefined)[] = [];
   private lines: [string, string] = ['', ''];
+  private who: [CharId, CharId] = ['goldilocks', 'goldilocks'];
+  private told = [false, false];
 
   /** Picks the lines for this matchup: a pair that knows each other trade barbs, strangers say their own piece. */
   begin(a: CharId, b: CharId) {
@@ -72,33 +107,133 @@ export class Banter {
     this.who = [a, b];
     this.told = [false, false];
   }
-  private who: [CharId, CharId] = ['goldilocks', 'goldilocks'];
 
-  private told = [false, false];
   /** Whether this side has had their balloon this opening. */
   said(side: 0 | 1) { return this.told[side]; }
 
   /** One speaker's balloon; the other one's goes, so they take turns. */
   say(side: 0 | 1) {
-    this.bubbles[side]?.remove();
+    this.drop(side, true);
     this.told[side] = true;
-    const other = this.bubbles[1 - side];
-    if (other) { other.classList.add('gone'); setTimeout(() => other.remove(), 250); delete this.bubbles[1 - side]; }
+    this.drop((1 - side) as 0 | 1);
     const node = document.createElement('div');
     node.className = `speech p${side + 1}`;
     node.style.setProperty('--aura', AURA[this.who[side]]);
-    node.textContent = this.lines[side];
+    const svg = document.createElementNS(SVG, 'svg');
+    const words = document.createElement('div');
+    words.className = 'words';
+    const shown = document.createElement('span'), rest = document.createElement('span');
+    rest.className = 'rest';
+    const [first, ...more] = pages(this.lines[side]);
+    rest.textContent = first;                            // the whole page takes its room from the start, unseen
+    words.append(shown, rest);
+    node.append(svg, words);
     document.body.append(node);
-    this.bubbles[side] = node;
+    this.bubbles[side] = { node, svg, shown, rest, text: first, born: performance.now(), at: null, more, done: 0 };
+  }
+
+  /** Turns a balloon to its next page: the words change and it pops again where it is. */
+  private turn(b: Balloon) {
+    b.text = b.more.shift()!;
+    b.shown.textContent = '';
+    b.rest.textContent = b.text;
+    b.born = performance.now();
+    b.done = 0;
+    b.node.style.animation = 'none';
+    void b.node.offsetWidth;
+    b.node.style.animation = '';
+  }
+
+  /** Whether someone still has words to come: a line being lettered, or more pages of it. */
+  get busy() { return this.bubbles.some((b) => b && !b.node.classList.contains('gone') && (b.more.length > 0 || b.shown.textContent!.length < b.text.length)); }
+
+  /** A press: finishes the page being lettered, or turns to the next one. False when there was nothing left to show. */
+  advance() {
+    if (this.lettering) { this.finish(); return true; }
+    const b = this.bubbles.find((x) => x && x.more.length);
+    if (!b) return false;
+    this.turn(b);
+    return true;
+  }
+
+  /** Whether a line is still being lettered in. */
+  get lettering() { return this.bubbles.some((b) => b && b.shown.textContent!.length < b.text.length); }
+
+  /** The whole line at once. */
+  finish() { for (const b of this.bubbles) if (b) { b.shown.textContent = b.text; b.rest.textContent = ''; } }
+
+  /** Each frame: letters the lines in and keeps each balloon over its speaker, its tail on their mouth. */
+  tick(mouth: (side: 0 | 1) => [number, number] | null) {
+    const now = performance.now();
+    this.bubbles.forEach((b, side) => {
+      if (!b || b.node.classList.contains('gone')) return;
+      const n = Math.min(b.text.length, Math.floor(((now - b.born) / 1000) * CPS));
+      if (n > b.shown.textContent!.length) { b.shown.textContent = b.text.slice(0, n); b.rest.textContent = b.text.slice(n); }
+      if (b.shown.textContent!.length >= b.text.length) {
+        b.done ||= now;
+        if (b.more.length && now - b.done > READ(b.text)) this.turn(b);
+      }
+      const m = mouth(side as 0 | 1);
+      if (m) b.at = b.at ? [b.at[0] + (m[0] - b.at[0]) * 0.25, b.at[1] + (m[1] - b.at[1]) * 0.25] : m;
+      if (b.at) this.draw(b, side as 0 | 1);
+    });
+  }
+
+  /** The balloon and its tail as one shape with one even outline: the outline is both drawn fat underneath, the
+   *  paper on top, so where the tail meets the balloon there is no seam. */
+  private draw(b: Balloon, side: 0 | 1) {
+    const vh = window.innerHeight / 100, vw = window.innerWidth / 100;
+    const w = b.node.offsetWidth, h = b.node.offsetHeight;
+    // an ellipse through the corners of the words' box is that box times root two; a little more keeps the letters off the ink
+    const rx = w * 0.5 * Math.SQRT2 + 1.2 * vh, ry = h * 0.5 * Math.SQRT2 + 1.4 * vh;
+    const [mx, my] = b.at!;
+    // up and to the inside of the speaker, kept on screen
+    let cx = mx + (side === 0 ? 1 : -1) * rx * 0.45;
+    let cy = my - ry - 9 * vh;
+    cx = Math.min(window.innerWidth - rx - 2 * vw, Math.max(rx + 2 * vw, cx));
+    cy = Math.min(window.innerHeight * 0.62, Math.max(ry + 2 * vh, cy));
+    b.node.style.left = `${cx - w / 2}px`;
+    b.node.style.top = `${cy - h / 2}px`;
+    // the tail: two points on the rim either side of where it leaves, curving to a fine tip short of the mouth
+    const dx = mx - cx, dy = my - cy, len = Math.hypot(dx, dy) || 1;
+    const leave = Math.atan2(dy / ry, dx / rx);
+    const rim = (a: number): [number, number] => [rx * Math.cos(a), ry * Math.sin(a)];
+    const [ax, ay] = rim(leave - 0.2), [bx, by] = rim(leave + 0.2);
+    const reach = Math.max(0, len - 3.2 * vh);                          // stop short of the face
+    const tx = (dx / len) * reach, ty = (dy / len) * reach;
+    const bend = (side === 0 ? -1 : 1) * 0.18 * reach;                   // a slight sweep, as a letterer draws it
+    const qx = (ax + bx) / 2 * 0.5 + tx * 0.5 + (-dy / len) * bend, qy = (ay + by) / 2 * 0.5 + ty * 0.5 + (dx / len) * bend;
+    const tail = `M${ax},${ay} Q${qx},${qy} ${tx},${ty} Q${qx + (bx - ax) * 0.25},${qy + (by - ay) * 0.25} ${bx},${by} Z`;
+    const ink = Math.max(2.5, 0.42 * vh);
+    const pad = Math.max(rx, ry) + reach + ink * 2;
+    const ox = w / 2, oy = h / 2;
+    b.svg.setAttribute('viewBox', `${-pad} ${-pad} ${pad * 2} ${pad * 2}`);
+    Object.assign(b.svg.style, { left: `${ox - pad}px`, top: `${oy - pad}px`, width: `${pad * 2}px`, height: `${pad * 2}px` });
+    b.svg.innerHTML =
+      `<g class="ink" stroke-width="${ink * 2}"><ellipse rx="${rx}" ry="${ry}"/><path d="${tail}"/></g>` +
+      `<g class="paper"><ellipse rx="${rx}" ry="${ry}"/><path d="${tail}"/></g>` +
+      `<ellipse class="shine" rx="${rx * 0.86}" ry="${ry * 0.8}" cx="${-rx * 0.05}" cy="${-ry * 0.06}"/>`;
+    b.node.style.transformOrigin = `${ox + tx}px ${oy + ty}px`;
+  }
+
+  private drop(side: 0 | 1, now = false) {
+    const b = this.bubbles[side];
+    if (!b) return;
+    delete this.bubbles[side];
+    if (now) return b.node.remove();
+    b.node.classList.add('gone');
+    setTimeout(() => b.node.remove(), 250);
+  }
+
+  /** The talk is skipped: the balloons go and no more come this opening. */
+  hush() {
+    this.told = [true, true];
+    this.end();
   }
 
   /** Takes the balloons away. */
   end() {
-    for (const node of this.bubbles) {
-      if (!node) continue;
-      node.classList.add('gone');
-      setTimeout(() => node.remove(), 250);
-    }
-    this.bubbles = [];
+    this.drop(0);
+    this.drop(1);
   }
 }

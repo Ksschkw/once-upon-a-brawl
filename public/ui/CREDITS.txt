@@ -1,0 +1,1 @@
+controller.png: line drawing of a game pad, supplied by the project owner (Gunroar) on 2026-12-17 for the controls screen.

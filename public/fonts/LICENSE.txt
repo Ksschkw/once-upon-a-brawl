@@ -1,6 +1,7 @@
 Fonts from Google Fonts. Latin subsets.
 SIL Open Font License 1.1 (https://openfontlicense.org): Anton, Alfa Slab One, Patrick Hand SC, Uncial Antiqua,
-IM Fell English, UnifrakturMaguntia, Bangers, Sedgwick Ave Display, Rubik Spray Paint, Rubik Wet Paint.
+IM Fell English, UnifrakturMaguntia, Bangers, Sedgwick Ave Display, Rubik Spray Paint, Rubik Wet Paint,
+Comic Neue Bold (The Comic Neue Project Authors, https://github.com/crozynski/comicneue; latin subset from the @fontsource/comic-neue package).
 Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0): Permanent Marker.
 
 Fonts supplied by the game's author, shipped unmodified. Their notes are in licences/.

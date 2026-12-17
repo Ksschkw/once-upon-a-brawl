@@ -165,7 +165,7 @@ const ANNOUNCER_SLUGS = [
   '08_what_a_beating', '09_are_you_not_entertained', '10_one_way_ticket_to_the_nursing_home',
   '11_i_felt_that_one', '12_human_anatomy_101', '13_viewer_discretion_is_advised',
   '14_thats_unfortunate', '16_do_something', '17_the_feeding_tube', '18_why_i_love_my_job',
-  '19_that_looks_painful', '20_instant_vegetable', '21_i_heard_a_crack', '22_fist_and_face',
+  '19_that_looks_painful', '20_instant_vegetable', '22_fist_and_face',
   '23_a_raise_for_the_cleanup_crew', '24_stick_and_stones_and_fists', '25_resistant_tissue', '26_weak_sauce',
 ];
 
@@ -357,7 +357,7 @@ const ANNOUNCER_POOLS: Record<AnnouncerContext, string[]> = {
   counter: [
     '03_how_embarrassing', '05_that_definitely_shouldnt_bend_that_way', '06_thats_gonna_leave_a_mark',
     '11_i_felt_that_one', '12_human_anatomy_101', '19_that_looks_painful',
-    '21_i_heard_a_crack', '22_fist_and_face',
+    '22_fist_and_face',
   ],
   sweet: [
     '07_insurance_for_that_face', '09_are_you_not_entertained',
@@ -425,11 +425,22 @@ export function resetMatchVoices(chars: string[] = []) {
   for (const v of VOICE_CLIPS) if (chars.includes(v.char)) void loadBuffer(v.path);
 }
 
+let hushes = 0;
+/** Cuts every fighter's line short, and any still loading never starts: the player skipped the talk. */
+export function hushVoices() {
+  hushes++;
+  waitingVoice.clear();
+  for (const src of activeVoice.values()) try { src.stop(); } catch { /* ignore */ }
+  activeVoice.clear();
+}
+
 export function playVoiceFile(path: string, charKey = 'preview', playbackRate = 1, gain = 1): boolean {
   const audioCtx = ensureCtx();
   if (!audioCtx || !voiceBus) return false;
+  const asked = hushes;
   const playBuf = (buf: AudioBuffer | null) => {
     waitingVoice.delete(charKey);
+    if (asked !== hushes) return;
     if (!buf || !ctx || !voiceBus) return;
     try { activeVoice.get(charKey)?.stop(); } catch { /* ignore */ }
     const src = ctx.createBufferSource();
@@ -634,11 +645,26 @@ export function playTrack(
   };
 
   el.addEventListener('loadedmetadata', seekAndSchedule, { once: true });
+  // a looping fight track goes round a few times, then is let run out (with its tail faded) instead of forever
+  if (looping && track.role === 'fight') {
+    let last = 0, rounds = 0;
+    el.addEventListener('timeupdate', () => {
+      if (el.currentTime + 1 < last && ++rounds >= FIGHT_LOOPS - 1 && entry.looping) {
+        el.loop = entry.looping = false;
+        scheduleTailFade();
+      }
+      last = el.currentTime;
+    });
+  }
   el.addEventListener('ended', () => {
     if (current !== entry) return;
     current = null;
     notify();
-    if (wantMode === 'fight') playRandomFight(track.id);
+    if (wantMode !== 'fight') return;
+    // after a fight track, a breath of quiet before the next; out of the opening tune, straight in
+    if (track.role !== 'fight') return playRandomFight(track.id);
+    const wait = QUIET_MS[0] + Math.random() * (QUIET_MS[1] - QUIET_MS[0]);
+    window.setTimeout(() => { if (wantMode === 'fight' && !current) playRandomFight(track.id); }, wait);
   });
 
   void el.play().then(() => {
@@ -674,6 +700,8 @@ export function playOpeningMusic() {
   playTrack(opening, { fadeInSec: 1.5, fadeOutPrevSec: 0.8, startAtSec: 10 });
 }
 
+/** How many times a looping fight track goes round before it ends, and the quiet after a fight track, in ms. */
+const FIGHT_LOOPS = 3, QUIET_MS = [5000, 9000] as const;
 let fightStage: string | undefined;
 /** The fight tracks that may play on a stage. */
 export function fightPool(stage = fightStage) {

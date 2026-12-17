@@ -86,3 +86,52 @@
 .pause li i { font-style: normal; font-weight: 700; opacity: .6; }
 .pause li small { font: 700 1.7vh var(--f-dev, system-ui, sans-serif); color: var(--blood); margin-left: .4vw; }
 .pause li.big b { color: var(--blood); }
+/* alone, the rival's side waits empty until your own fighter is taken */
+.select.waiting .half.p2::before { opacity: .12; background: #8a8090; }
+.select.clash.waiting .panel.p2 { filter: grayscale(1) brightness(.5); }
+.select.waiting .name.p2 { opacity: .6; }
+/* ---------- pad labels: the button caps coloured as on the pad, and the pad drawing with its labelled buttons ---------- */
+kbd.cap { display: inline-grid; place-items: center; min-width: 2.6vh; height: 2.6vh; padding: 0 .45vh; border-radius: .5vh; font: 700 1.9vh/1 var(--f-dev, system-ui, sans-serif); }
+kbd.cap.xbox, kbd.cap.ps { border-radius: 50%; color: #fff; background: #3b3340; border: .25vh solid #120a10; text-shadow: none; }
+kbd.cap.xbox-plain, kbd.cap.ps-plain { border-radius: .8vh; min-width: 3.4vh; font-size: 1.5vh; }
+kbd.cap.xbox-a { background: #3fae49; } kbd.cap.xbox-b { background: #d8323c; } kbd.cap.xbox-x { background: #2f6fd8; } kbd.cap.xbox-y { background: #e8b020; color: #120a10; }
+kbd.cap.ps-a { color: #8fb6ff; background: #1b1826; } kbd.cap.ps-b { color: #ff6f7a; background: #1b1826; } kbd.cap.ps-x { color: #f49ad8; background: #1b1826; } kbd.cap.ps-y { color: #5fe0c0; background: #1b1826; }
+.pad-map { background: #17101a; border-radius: 1.6vh; padding: 1.4vh 1vw 1vh; box-shadow: .5vh .5vh 0 #000a; }
+.pad-map svg { display: block; width: 100%; height: auto; }
+.pad-map .leads path { fill: none; stroke: #f4ead2; stroke-width: 1.6; stroke-opacity: .75; }
+.pad-map .spot { display: flex; align-items: center; gap: 8px; height: 34px; font: 700 17px/1 var(--f-dev, system-ui, sans-serif); color: #fffaf0; white-space: nowrap; }
+.pad-map .spot.l { justify-content: flex-end; }
+.pad-map .spot kbd.cap { min-width: 26px; height: 26px; font-size: 15px; border-width: 2px; padding: 0 4px; }
+.pad-map .spot kbd.cap.xbox-plain, .pad-map .spot kbd.cap.ps-plain { font-size: 11px; min-width: 34px; }
+.pad-map p { margin: .6vh 0 0; text-align: center; color: #f4ead2; font: 1.9vh var(--f-dev, system-ui, sans-serif); }
+/* ---------- the lesson book: a lesson card over the practice grid, the move list down the side ---------- */
+.lesson-card { position: fixed; left: 50%; top: 15vh; z-index: 12; transform: translateX(-50%) rotate(-.6deg); width: min(46vw, 80vh); padding: 1.4vh 2vw 1.8vh;
+  text-align: center; background: var(--paper) var(--worn); color: var(--ink); box-shadow: 1vh 1vh 0 #000b; font: 2.4vh/1.4 var(--f-dev, system-ui, sans-serif); }
+.lesson-card[hidden] { display: none; }
+.lesson-card h3 { margin: .3vh 0 .6vh; font: 400 4vh var(--f-book); color: var(--blood); }
+.lesson-card h3 i { color: #2b9a6a; font-style: normal; }
+.lesson-card p { margin: .4vh 0 1vh; }
+.lesson-card small { opacity: .75; font-size: 1.8vh; }
+.lesson-card kbd, .lesson-moves kbd { font: 700 1.9vh/1 var(--f-dev, system-ui, sans-serif); padding: .35vh .5vw; }
+.lesson-moves { position: fixed; right: 2vw; top: 18vh; z-index: 11; width: min(30vw, 54vh); padding: 1.6vh 1.4vw; background: #17101add; color: #fffaf0;
+  border-left: .7vh solid var(--aura, var(--blood)); box-shadow: .8vh .8vh 0 #0009; font: 2vh/1.3 var(--f-dev, system-ui, sans-serif); }
+.lesson-moves h2 { margin: 0 0 1vh; font: 400 3.4vh var(--f-head); color: var(--aura, var(--blood)); -webkit-text-stroke: 3px #120a10; paint-order: stroke fill; }
+.lesson-moves ol { list-style: none; margin: 0 0 1.2vh; padding: 0; }
+.lesson-moves li { display: flex; justify-content: space-between; align-items: center; gap: 1vw; padding: .6vh 0; border-bottom: 1px dashed #ffffff26; }
+.lesson-moves li b { font-weight: 700; }
+.lesson-moves li span { display: flex; gap: .3vw; align-items: center; white-space: nowrap; }
+.lesson-moves li i { font-style: normal; opacity: .6; }
+.lesson-moves li small { color: #ff8a8a; margin-left: .3vw; }
+.lesson-moves li.big b { color: var(--aura, #ffd36b); }
+.lesson-moves > small { opacity: .75; }
+.pause.pad .sheet { grid-template-columns: minmax(0, .7fr) minmax(0, 1.6fr) minmax(0, 1.2fr); }
+.pad-map .marks circle { stroke: #120a10; stroke-width: 2; }
+.pad-map .marks text { text-anchor: middle; dominant-baseline: central; font-family: var(--f-dev, system-ui, sans-serif); font-weight: 700; }
+
+/* the walk away stopped dead: the last picture held as a printed panel, dotted, framed in paper and ink */
+body.still-frame::after { content: ''; position: fixed; inset: 0; z-index: 2; pointer-events: none;
+  background: radial-gradient(circle, rgba(18, 10, 16, .3) 32%, transparent 36%) 0 0 / .6vh .6vh;
+  mix-blend-mode: multiply; animation: still-in .2s ease-out both; }
+body.still-frame::before { content: ''; position: fixed; inset: 0; z-index: 2; pointer-events: none;
+  box-shadow: inset 0 0 0 1.6vh #fffaf0, inset 0 0 0 2.1vh #120a10; animation: still-in .2s ease-out both; }
+@keyframes still-in { from { opacity: 0; } }

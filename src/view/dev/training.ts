@@ -22,7 +22,7 @@ const add = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, cls = ''
   document.body.append(node);
   return node;
 };
-add('div', 'loading', 'loading', 'Once upon a time…');
+add('div', 'loading', 'loading', 'Turning the page…');
 
 const historyEl = add('div', 'history');
 const helpEl = add('div', 'help', 'sheet');

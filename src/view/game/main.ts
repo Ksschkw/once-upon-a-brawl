@@ -2,7 +2,7 @@
 import './game.css';
 import { MAX_HP } from '../../sim/game';
 import { CharId, ROSTER, SPECIAL_LIST, commandOf } from '../../sim/moves';
-import { Arena, CARD, createRenderer, faceCards, FINALE_FACE, FINALE_WALK, INTRO, loadRoster } from '../arena';
+import { Arena, CARD, createRenderer, faceCards, FINALE_FACE, FINALE_STILL, INTRO, loadRoster } from '../arena';
 import { page } from '../assets';
 import { Cpu } from '../cpu';
 import { onFightStart, playOpeningMusic, playVoice, resetMatchVoices } from '../audio';
@@ -12,6 +12,10 @@ import { AURA, Hud } from '../hud';
 import { illustrate, Portrait } from '../illustrate';
 import { url, wall, weather } from '../graffiti';
 import { endFrame, read } from '../keys';
+import { command, currentDevice, glyph, onDevice, pollPads } from '../pads';
+import { Tutorial } from '../tutorial';
+import { L, LEFT, RIGHT } from '../../sim/input';
+import { controls } from './controls';
 import { STAGES, StageId } from '../stages';
 import { Book, CHOICES } from './book';
 import { gritBand, gritSplat, seam, seamBurst, sparks } from './clash';
@@ -31,7 +35,7 @@ const PARTING: Record<CharId, string> = {
   star: '“…did I win? Wake me if it matters.”',
 };
 
-document.body.innerHTML = '<div class="loading" id="loading">Once upon a time…</div>';
+document.body.innerHTML = '<div class="loading" id="loading">Turning the page…</div>';
 const roster = await loadRoster();
 await fonts();
 weather();
@@ -47,6 +51,7 @@ hud.show(false);
 type Screen = 'book' | 'select' | 'versus' | 'fight' | 'result';
 let screen: Screen = 'book';
 let solo = true;                                    // one player against the book
+let lessons = false;                                // the lesson book: the practice grid, a lesson at a time
 const picks: CharId[] = [roster.ids[0], roster.ids[1] ?? roster.ids[0]];
 let stage: StageId = 'cottage';
 let layer: HTMLElement | null = null;
@@ -85,6 +90,8 @@ function close() {
 // ---------- the book ----------
 function toBook(menu = true) {
   screen = 'book';
+  leaveLessons();
+  lessons = false;
   band.end();
   banter.end();
   close();
@@ -100,24 +107,33 @@ function toBook(menu = true) {
 function chapter(i: number) {
   const id = CHOICES[i].id;
   sound('block');
-  if (id === 'lessons') location.href = page('dev/training.html');
-  else if (id === 'desk') location.href = page('dev/');
+  if (id === 'desk') location.href = page('dev/');
   else {
-    solo = id === 'cpu';
+    lessons = id === 'lessons';
+    solo = id === 'cpu' || lessons;
     toSelect();
   }
 }
 
 // ---------- choosing ----------
+/** How to choose, in the labels of the device in use. */
+function selectHint() {
+  const pad = currentDevice() !== 'keys';
+  const move = pad ? glyph('walk') : '<kbd>A</kbd> <kbd>D</kbd>', take = glyph('yes'), back = glyph('back');
+  if (solo) return `${move} to choose · ${take} to take them · then ${lessons ? 'who you practise on' : 'your rival'} · ${back} back`;
+  return pad ? `Each player on their own pad: ${move} to choose · ${take} to take them · ${back} back`
+    : 'Player one: <kbd>A</kbd> <kbd>D</kbd>, <kbd>J</kbd> · Player two: <kbd>←</kbd> <kbd>→</kbd>, <kbd>Numpad 1</kbd> or <kbd>/</kbd> · <kbd>Esc</kbd> back';
+}
 let cursor = [0, 1], locked = [false, false];
 function toSelect() {
   screen = 'select';
+  leaveLessons();
   band.end();
   banter.end();
   cursor = picks.map((id) => Math.max(0, roster.ids.indexOf(id)));
   locked = [false, false];
   const clash = look('select') === 'clash';
-  const hint = `<div class="hint">${solo ? 'A D to choose · J to take them · then choose your rival · Esc back' : 'Player one: A D, J · Player two: ← →, Numpad 1 or / · Esc back'}</div>`;
+  const hint = `<div class="hint">${selectHint()}</div>`;
   const view = clash
     ? open('select clash', `<div class="panel p1"><div class="half p1"></div></div><div class="panel p2"><div class="half p2"></div></div>${seam(12)}
       <div class="title">Who steps into the story?</div><div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`)
@@ -156,6 +172,15 @@ function paintSelect(player: number) {
   if (!layer) return;
   const id = roster.ids[cursor[player]], half = layer.querySelector<HTMLElement>(`.half.p${player + 1}`)!;
   const clash = layer.classList.contains('clash');
+  // alone, the rival's side stays empty until your own fighter is taken
+  const waiting = solo && player === 1 && !locked[0];
+  layer.classList.toggle('waiting', waiting && player === 1);
+  if (waiting) {
+    showcase.empty(1);
+    layer.querySelector<HTMLElement>('.name.p2')!.innerHTML = '<small>Rival</small>?';
+    layer.querySelector('.ready.p2')?.remove();
+    return;
+  }
   half.style.setProperty('--aura', AURA[id]);
   if (clash) layer.querySelector<HTMLElement>(`.panel.p${player + 1}`)!.style.setProperty('--aura', AURA[id]);
   showcase.set(player, id, locked[player]);
@@ -193,7 +218,7 @@ function lock(player: number) {
     void layer.offsetWidth;
     layer.classList.add('flash');
   }
-  if (locked[0] && locked[1]) setTimeout(() => screen === 'select' && toVersus(), 450);
+  if (locked[0] && locked[1]) setTimeout(() => screen === 'select' && (lessons ? startLessons() : toVersus()), 450);
 }
 
 // ---------- versus ----------
@@ -221,6 +246,55 @@ function toVersus() {
   showcase.set(1, picks[1], true);
   sound('super');
   versusTimer = window.setTimeout(startMatch, 2600);
+}
+
+// ---------- the lesson book ----------
+// Straight from choosing to the practice grid: the lessons play one at a time over the fight, the move list stays
+// up at the side, the rival stands still (or comes to jab when a lesson needs something to block).
+let tutorial: Tutorial | null = null;
+let movesPanel: HTMLElement | null = null;
+function startLessons() {
+  screen = 'fight';
+  close();
+  arena.setStage('training');
+  band.end();
+  hud.show(true);
+  resetMatchVoices(picks);
+  arena.setup([picks[0], picks[1]], true, 30);
+  hud.setup(arena.picks, faces);
+  hud.wins([0, 0], false);
+  if (!document.getElementById('lesson')) document.body.insertAdjacentHTML('beforeend', '<div id="lesson" class="lesson-card" hidden></div>');
+  tutorial ??= new Tutorial();
+  tutorial.open(picks[0]);
+  drawMovesPanel();
+}
+function drawMovesPanel() {
+  movesPanel?.remove();
+  movesPanel = document.createElement('aside');
+  movesPanel.className = 'lesson-moves';
+  movesPanel.style.setProperty('--aura', AURA[picks[0]]);
+  movesPanel.innerHTML = `<h2>${ROSTER[picks[0]].name}</h2>${moveList()}<small>${glyph('next')} next lesson · ${glyph('pause')} menu</small>`;
+  document.body.append(movesPanel);
+}
+function leaveLessons() {
+  document.body.classList.remove('still-frame');      // the held last panel of a finished match goes with it
+  tutorial?.close();
+  movesPanel?.remove();
+  movesPanel = null;
+}
+/** The rival in the lesson room: still, unless the lesson wants something to block. */
+function lessonRival(): number {
+  const g = arena.game;
+  if (!tutorial?.wantsAttack) return 0;
+  const near = Math.abs(g.f[0].x - g.f[1].x) < 850;
+  return near ? (g.frame % 40 < 2 ? L : 0) : g.f[1].facing === 1 ? RIGHT : LEFT;
+}
+function lessonFrame() {
+  arena.tick(read(0), lessonRival());
+  hud.tick(arena.game);
+  hud.time(null, 'LESSONS');
+  tutorial?.update(arena.game, picks[0]);
+  arena.overlay.say(arena.intro > 0 ? 'BRAWL!' : '');
 }
 
 // ---------- the fight ----------
@@ -252,15 +326,18 @@ function startRound() {
 
 /** One frame of the match: the arena, the clock and the announcer. */
 function fightFrame() {
+  if (lessons) return lessonFrame();
   const g = arena.game, say = arena.overlay;
   const mine = read(0), theirs = solo ? cpu.input(g) : read(1);
   arena.tick(mine, theirs);
   hud.tick(g);
   if (round === 1) {                                 // they size each other up while the camera opens on them
     if (arena.intro === INTRO - 14) banter.say(0);
-    else if (arena.spoken === 2 && !banter.said(1)) banter.say(1);   // the second balloon comes with the second voice
+    else if (arena.spoken === 2 && !banter.said(1) && !banter.busy) banter.say(1);   // the second balloon comes with the second voice, once the first has had its say
     else if (arena.intro <= 6) banter.end();
   }
+  banter.tick((side) => arena.mouthOnScreen(side));
+  arena.chatting = round === 1 && (banter.busy || (arena.spoken === 2 && !banter.said(1)));
   const live = arena.intro === 0 && g.over === 0;
   if (live && ended === 0 && !g.cinema) clock--;          // the story stops while a super is told
   hud.time(clock / 60, `ROUND ${round}`);
@@ -318,7 +395,7 @@ function finaleFrame() {
   const t = arena.finale?.t ?? 0, id = picks[winnerSide];
   const lost = solo && winnerSide === 1;
   arena.overlay.say(t < FINALE_FACE - 10 ? (lost ? 'DEFEAT' : `${ROSTER[id].name.toUpperCase()} WINS`) : '', lost ? '#54397c' : AURA[id]);
-  if (!menuUp && t >= FINALE_WALK + 40) resultMenu();
+  if (!menuUp && t >= FINALE_STILL) resultMenu();
 }
 function resultMenu() {
   menuUp = true;
@@ -340,28 +417,36 @@ function chooseResult(i: number) {
 // ---------- pause ----------
 let pauseChoice = 0;
 const PAUSE: [string, () => void][] = [['Keep reading', () => unpause()], ['Choose again', () => { unpause(); hud.show(false); arena.overlay.say(''); toSelect(); }], ['Close the book', () => toBook()]];
-function pause() {
-  pauseChoice = 0;
+/** The first fighter's specials, super and ultra, each with its command in the labels of the device in use. */
+function moveList() {
   const moves = ROSTER[picks[0]].moves;
-  const caps = (command: string) => command.replace(/\s*\((\d) bars\)/, ' <small>$1 bars</small>').replace(/forward/g, '<kbd>→</kbd>').replace(/back/g, '<kbd>←</kbd>')
-    .replace(/down/g, '<kbd>S</kbd>').replace(/\bL\b/g, '<kbd>L</kbd>').replace(/\bK\b/g, '<kbd>K</kbd>').replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>');
-  const list = SPECIAL_LIST.filter((id) => moves[id])
-    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(commandOf(picks[0], id))}</span></li>`).join('');
-  const keys: [string, string][] = [['<kbd>A</kbd><kbd>D</kbd>', 'Walk; tap twice to dash'], ['<kbd>W</kbd>', 'Jump'], ['<kbd>S</kbd>', 'Crouch'], ['<kbd>J</kbd>', 'Light'],
-    ['<kbd>K</kbd>', 'Heavy'], ['<kbd>L</kbd>', 'Special'], ['<kbd>U</kbd>', 'Throw'], ['<kbd>Esc</kbd>', 'Back to the fight']];
+  const caps = (text: string) => command(text.replace(/\s*\((\d) bars\)/, ' <small>$1 bars</small>')).replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>');
+  return `<ol>${SPECIAL_LIST.filter((id) => moves[id])
+    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(commandOf(picks[0], id))}</span></li>`).join('')}</ol>`;
+}
+function pause(choice = 0) {
+  pauseChoice = choice;
   paused = document.createElement('div');
   paused.className = 'screen pause';
   paused.innerHTML = `<div class="sheet">
     <div class="menu"><h1>A bookmark</h1>${PAUSE.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div>
-    <section class="keys"><h2>Controls</h2><dl>${keys.map(([k, what]) => `<dt>${k}</dt><dd>${what}</dd>`).join('')}</dl></section>
-    <section class="moves" style="--aura:${AURA[picks[0]]}"><h2>${ROSTER[picks[0]].name}</h2><ol>${list}</ol></section></div>`;
+    <section class="keys"><h2>Controls</h2>${controls(lessons)}</section>
+    <section class="moves" style="--aura:${AURA[picks[0]]}"><h2>${ROSTER[picks[0]].name}</h2>${moveList()}</section></div>`;
+  paused.classList.toggle('pad', currentDevice() !== 'keys');
   document.body.append(paused);
   paused.querySelectorAll('button').forEach((b, i) => {
     b.onmouseenter = () => choosePause(i);
     b.onclick = () => PAUSE[i][1]();
   });
-  choosePause(0);
+  choosePause(choice);
 }
+// a pad picked up, or the keyboard touched again: the labels on screen change with it
+onDevice(() => {
+  if (paused) { const at = pauseChoice; paused.remove(); paused = null; pause(at); }
+  if (movesPanel) drawMovesPanel();
+  if (tutorial?.active) tutorial.redraw(picks[0]);
+  if (screen === 'select' && layer) layer.querySelector('.hint')!.innerHTML = selectHint();
+});
 function choosePause(i: number) {
   pauseChoice = (i + PAUSE.length) % PAUSE.length;
   paused?.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === pauseChoice));
@@ -371,10 +456,31 @@ function unpause() {
   paused = null;
 }
 
+/** A small line at the top of the screen that fades by itself. */
+function note(text: string) {
+  let el = document.querySelector<HTMLDivElement>('.dev-note');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'dev-note';
+    el.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99;padding:6px 14px;font:700 18px system-ui,sans-serif;color:#fffaf0;background:rgba(20,8,10,.8);border-radius:6px;pointer-events:none;transition:opacity .4s';
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.style.opacity = '1';
+  clearTimeout(Number(el.dataset.t));
+  el.dataset.t = String(window.setTimeout(() => (el!.style.opacity = '0'), 1400));
+}
+
 // ---------- keys and mouse ----------
 const UP_KEYS = ['KeyW', 'ArrowUp'], DOWN_KEYS = ['KeyS', 'ArrowDown'], YES = ['KeyJ', 'Enter', 'Space', 'Numpad1'];
 window.addEventListener('keydown', (e) => {
   const k = e.code;
+  if (k === 'F8' && !e.repeat) {                  // squash, stretch and swelling off or on, to judge the plain animation
+    e.preventDefault();
+    Arena.stretchy = !Arena.stretchy;
+    note(Arena.stretchy ? 'Stretch effects on' : 'Stretch effects off');
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(k)) return;
   if (screen === 'book') {
     if (!book.onMenu) {
@@ -398,12 +504,14 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat && YES.includes(k)) startMatch();
   } else if (screen === 'fight') {
     if (k === 'Escape' || k === 'KeyP') return paused ? unpause() : pause();
+    if (lessons && !paused && k === 'KeyN' && !e.repeat) return tutorial?.skip(picks[0]);
+    if (!lessons && !paused && arena.intro > 0 && !e.repeat) return skipTalk();
     if (!paused) return;
     if (UP_KEYS.includes(k)) choosePause(pauseChoice - 1);
     else if (DOWN_KEYS.includes(k)) choosePause(pauseChoice + 1);
     else if (YES.includes(k)) PAUSE[pauseChoice][1]();
   } else if (screen === 'result') {
-    if (!menuUp) { if ((YES.includes(k) || k === 'Escape') && !e.repeat && arena.finale) { arena.finale.t = Math.max(arena.finale.t, FINALE_WALK); resultMenu(); } return; }
+    if (!menuUp) { if ((YES.includes(k) || k === 'Escape') && !e.repeat && arena.finale) { arena.finale.t = Math.max(arena.finale.t, FINALE_STILL); resultMenu(); } return; }
     if (UP_KEYS.includes(k)) chooseResult(resultChoice - 1);
     else if (DOWN_KEYS.includes(k)) chooseResult(resultChoice + 1);
     else if (YES.includes(k) && !e.repeat) RESULT[resultChoice][1]();
@@ -415,7 +523,14 @@ window.addEventListener('pointermove', (e) => {
   const i = book.pick(e.clientX, e.clientY);
   if (i !== null) book.select(i);
 });
+/** A press during the opening: finishes the balloon being lettered, then turns to its next page, then skips the talk to BRAWL. */
+function skipTalk() {
+  if (banter.advance()) return;
+  if (arena.skipIntro()) banter.hush();
+}
+
 window.addEventListener('pointerdown', (e) => {
+  if (screen === 'fight' && !paused && !lessons && arena.intro > 0) return skipTalk();
   if (screen !== 'book') return;
   if (!book.onMenu) { book.next(); sound('swing'); return; }
   const i = book.pick(e.clientX, e.clientY);
@@ -440,6 +555,7 @@ let owed = 0, last = performance.now(), held = false;
 renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  pollPads(screen === 'fight' && !paused ? (lessons ? 'lessons' : arena.intro > 0 ? 'intro' : 'fight') : 'menu');
   if (screen === 'book') book.draw(dt);
   else if (screen === 'select' || screen === 'versus') showcase.frame(dt);
   else if (screen === 'fight') {

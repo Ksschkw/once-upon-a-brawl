@@ -94,6 +94,12 @@ export class Trail {
     this.mesh.geometry.attributes.color.needsUpdate = true;
   }
 
+  /** Where the striking hand, foot or weapon's end is now (world), if anything is swinging. */
+  tip(): THREE.Vector3 | null {
+    const path = this.best >= 0 ? this.paths[this.best] : null;
+    return path?.length ? path[path.length - 1]![1].clone() : null;
+  }
+
   /** Which way the striking hand, foot or weapon is travelling now (world x and y, unit length), if anything is swinging. */
   heading(): [number, number] | null {
     const path = this.best >= 0 ? this.paths[this.best] : null;

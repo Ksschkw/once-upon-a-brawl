@@ -167,10 +167,12 @@ export class Director {
     const lift = (actor.arc ?? 0) * Math.sin(Math.PI * t);
     stand.holder.visible = !actor.hide;
     stand.view.root.rotation.y = this.facingAngle + span(actor.yaw, t, 0);
-    // a tumble of a turn or more keeps turning at an even rate through the air, easing only on leaving and landing,
-    // instead of whipping round at once and creeping to a stop
+    // a tumble turns at an even rate on the scene's own clock: it doesn't hold through a hit stop or whip round and
+    // creep to a stop, so a spin carried over several shots reads as one spin. A turn or more eases a little on
+    // leaving and landing.
     const whole = typeof actor.spin === 'object' && Math.abs(actor.spin[1] - actor.spin[0]) >= 3;
-    stand.tumble.rotation.z = -span(actor.spin, whole ? raw * 0.7 + EASE.io(raw) * 0.3 : t, 0);
+    const turn = Math.min(1, Math.max(0, u - from) / Math.max(1, shot.len - 1 - from));
+    stand.tumble.rotation.z = -span(actor.spin, whole ? turn * 0.7 + EASE.io(turn) * 0.3 : turn, 0);
     const info = stand.view.clips[actor.clip] ? actor.clip : 'idle';
     const length = stand.view.clips[info].frames;
     const f = actor.f === undefined ? frame : span(actor.f, t, 0);
@@ -217,7 +219,8 @@ export class Director {
     const [x, y, z] = between(c.at, c.to, t);
     const wx = this.x + this.facing * x, f = this.facing * (c.face ?? 1);
     if (c.kind === 'hunter') {
-      this.helpers.ride(9, wx, f, Math.floor((c.start ?? 0) + u * (c.rate ?? 1)));                 // start: his age carried over from the last shot
+      // start: his age carried over; the stride follows the ground he covers (12.7 frames a metre, as in the fight)
+      this.helpers.ride(9, wx, f, Math.floor((c.start ?? 0) + u * (c.rate ?? 1)), 200 + wx * f * 12.7);
       return;
     }
     const key = `${c.key ?? c.kind}`;

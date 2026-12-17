@@ -443,27 +443,28 @@ export class Effects {
     const left = dir < 0, tilt = (Math.random() - 0.5) * 0.35;
     const level = { light: 0, heavy: 1, super: 2, ko: 3 }[power];
     // kept to a fighter's chest and head at the most: bigger, a close-up of a super was all glow
-    const size = [0.5, 0.72, 0.85, 1.0][level];
+    // an ordinary blow gets a small, quick spark; the big ones are kept for heavies, supers and knockouts
+    const size = [0.3, 0.72, 0.85, 1.0][level], quick = level === 0 ? 0.65 : 1;
     // light: a white-hot centre, a tinted glow, and needle rays that read even at a jab
-    this.add(pick(INK.glow()), x, y, { w: size * 1.2, h: size * 1.2, life: 8 + level * 2, grow: 0.35, add: true, angle: tilt, flip: left, order: 12 }, style === 'light' ? 0xffc66b : tint(0));
-    this.add(pick(INK.streaks()), x, y, { w: size * 1.2, h: size * 1.2, life: 7 + level * 2, grow: 0.25, add: true, angle: tilt, flip: left, flicker: level > 0, order: 14 });
+    this.add(pick(INK.glow()), x, y, { w: size * 1.2, h: size * 1.2, life: Math.round((8 + level * 2) * quick), grow: 0.35, add: true, angle: tilt, flip: left, order: 12 }, style === 'light' ? 0xffc66b : tint(0));
+    this.add(pick(INK.streaks()), x, y, { w: size * 1.2, h: size * 1.2, life: Math.round((7 + level * 2) * quick), grow: 0.25, add: true, angle: tilt, flip: left, flicker: level > 0, order: 14 });
     this.add(INK.glint()[0], x, y, { w: size * 0.75, h: size * 0.75, life: 5 + level, grow: 0.6, add: true, angle: Math.random() * 0.8, order: 15 });
     // the blow itself from the impact flipbooks (public/vfx): a burst on every hit, a ring from a heavy up, smoke
     // on a super or a knockout; no slash sheets, which read as a blade
     const warm = style === 'light' || level === 0 ? 0xffd08a : tint(0);
-    this.playSheet(pick(this.vfxImpacts), x, y, { w: size, h: size, life: 12 + level * 2, angle: Math.random() * 6, grow: 0.3, flicker: level >= 2, order: 12 }, warm);
+    this.playSheet(pick(this.vfxImpacts), x, y, { w: size, h: size, life: Math.round((12 + level * 2) * quick), angle: Math.random() * 6, grow: 0.3, flicker: level >= 2, order: 12 }, warm);
     if (level >= 1) this.playSheet(pick(this.vfxRings), x, y, { w: size * 0.95, h: size * 0.95, life: 14 + level * 2, grow: 0.5, order: 11 }, warm);
     if (level >= 2) this.playSheet(pick(this.vfxSmoke), x, y, { w: size * 0.85, h: size * 0.85, life: 18, angle: Math.random() * 6, grow: 0.45, rise: 0.006, order: 9 }, 0xe8d8c8);
     // and one round splash of the striker's paint a blow, thrown the way the striking hand, foot or weapon was
     // travelling (straight through when that isn't known): blunt, never a tapered stroke, never a stack of them
-    if (style !== 'light') {
+    if (style !== 'light' && level >= 1) {
       const [hx, hy] = heading ?? [dir, 0];
       const back = hx < 0, angle = back ? Math.atan2(-hy, -hx) : Math.atan2(hy, hx);
       const reach = (0.22 + 0.06 * level) * size;
       this.add(pick(INK.flick()), x + hx * reach, y + hy * reach, { add: false, order: 10, hold: 0.62, flip: back, angle, vy: 0, w: size * (0.9 + 0.05 * level), h: size * (0.9 + 0.05 * level), life: 26 + level * 4, grow: 0.06, gravity: 0.0005 }, tint(0));
     }
-    this.shards(x, y, dir, style === 'light' ? 0xffe2a8 : tint(0), [5, 10, 14, 18][level], [0.05, 0.085, 0.1, 0.12][level], level >= 2);
-    this.shake = Math.max(this.shake, [0.03, 0.095, 0.12, 0.14][level]);
+    this.shards(x, y, dir, style === 'light' ? 0xffe2a8 : tint(0), [3, 10, 14, 18][level], [0.035, 0.085, 0.1, 0.12][level], level >= 2);
+    this.shake = Math.max(this.shake, [0.02, 0.095, 0.12, 0.14][level]);
   }
 
   /** Big radial shockwave + impact burst for supers, counters, armor, and K.O.s. */

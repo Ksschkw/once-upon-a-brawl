@@ -44,6 +44,7 @@ export const FACES: Face[] = [
   { id: 'anton', name: 'Anton', file: 'anton.woff2', group: 'earlier' },
   { id: 'alfa', name: 'Alfa Slab One', file: 'alfa.woff2', group: 'earlier' },
   { id: 'bangers', name: 'Bangers', file: 'bangers.woff2', group: 'earlier' },
+  { id: 'comic', name: 'Comic Neue Bold', file: 'comic.woff2', group: 'earlier' },
 ];
 
 /** [role, what it letters, the face it wears] */
@@ -69,6 +70,7 @@ export const ROLES = [
   ['quote', 'Result quotes', 'atalon'],
   ['place', 'Stage name tag', 'inlines'],
   ['card', 'Lines in a super scene', 'marker'],
+  ['speech', 'Speech balloons', 'comic'],
   ['hit', 'Words on a hit', 'bangers'],
   ['move-redhood', "Red Riding Hood's moves", 'anpad'],
   ['move-goldilocks', "Goldilocks' moves", 'atalon'],

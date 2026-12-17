@@ -1,5 +1,6 @@
 // Keyboard and gamepad -> one input bit mask per player per frame.
 import { DOWN, H, L, LEFT, M, RIGHT, S, UP } from '../sim/input';
+import { pads } from './pads';
 
 type Map_ = Record<string, number>;
 const PLAYER1: Map_ = { KeyW: UP, KeyS: DOWN, KeyA: LEFT, KeyD: RIGHT, Space: UP, KeyJ: L, KeyK: H, KeyL: S, KeyI: M, KeyU: L | H };
@@ -17,10 +18,12 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => held.delete(e.code));
 window.addEventListener('blur', () => held.clear());
 
+/** Standard layout: X/square light, Y/triangle heavy, B/circle special, A/cross MAX, RB/R1 throw, the d-pad or the
+ *  left stick to move. Player one has the first pad plugged in, player two the second. */
 const PAD_BUTTONS: [number, number][] = [[2, L], [3, H], [1, S], [0, M], [5, L | H], [12, UP], [13, DOWN], [14, LEFT], [15, RIGHT]];
 
 function pad(index: number): number {
-  const p = navigator.getGamepads?.()[index];
+  const p = pads()[index];
   if (!p) return 0;
   let mask = 0;
   for (const [button, bit] of PAD_BUTTONS) if (p.buttons[button]?.pressed) mask |= bit;

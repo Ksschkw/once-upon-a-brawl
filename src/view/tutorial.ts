@@ -1,25 +1,25 @@
 // "Lesson book": one thing to try at a time, ticked off by what actually happens in the fight.
 import type { Game } from '../sim/game';
 import { CharId, ROSTER, commandOf } from '../sim/moves';
+import { command as key, glyph as g_ } from './pads';
 
 interface Lesson { title: string; text: (c: CharId) => string; done: (g: Game, seen: Set<string>) => boolean; times?: number }
 
-const key = (command: string) => command.replace(/forward/g, '<kbd>→</kbd>').replace(/back/g, '<kbd>←</kbd>').replace(/down/g, '<kbd>S</kbd>').replace(/\bL\b/g, '<kbd>L</kbd>').replace(/\bK\b/g, '<kbd>K</kbd>');
 const name = (c: CharId, id: string) => ROSTER[c].moves[id].name;
 const HELPER: Record<CharId, string> = { goldilocks: '63214S', snowwhite: '22H', pan: '63214S', redhood: '63214S', star: '236S' };
 
 const LESSONS: Lesson[] = [
-  { title: 'Walk the path', text: () => 'Walk with <kbd>A</kbd> and <kbd>D</kbd>.', done: (g) => g.f[0].state === 'walkF' },
+  { title: 'Walk the path', text: () => `Walk with ${g_('walk')}.`, done: (g) => g.f[0].state === 'walkF' },
   { title: 'Seven-league steps', text: () => 'Tap forward twice to <b>dash</b>.', done: (g) => g.f[0].state === 'run' },
-  { title: 'Over the hills', text: () => 'Jump with <kbd>W</kbd> or <kbd>Space</kbd>. Tap for a short hop.', done: (g) => g.f[0].state === 'air' },
-  { title: 'Swoop', text: () => 'In the air, hold <kbd>S</kbd> and press <kbd>K</kbd> to <b>dive</b>.', done: (_, s) => s.has('jD') },
-  { title: 'First blow', text: () => '<kbd>J</kbd> is light, <kbd>K</kbd> is heavy. Land three hits.', done: (_, s) => s.has('hit'), times: 3 },
+  { title: 'Over the hills', text: () => `Jump with ${g_('jump')}. Tap for a short hop.`, done: (g) => g.f[0].state === 'air' },
+  { title: 'Swoop', text: () => `In the air, hold ${g_('crouch')} and press ${g_('heavy')} to <b>dive</b>.`, done: (_, s) => s.has('jD') },
+  { title: 'First blow', text: () => `${g_('light')} is light, ${g_('heavy')} is heavy. Land three hits.`, done: (_, s) => s.has('hit'), times: 3 },
   { title: 'Stand your ground', text: () => 'Hold <b>away</b> to block. The blue shield means you did it. (The other one will attack.)', done: (_, s) => s.has('myblock'), times: 2 },
-  { title: 'A tale in three parts', text: () => 'Chain them: <kbd>J</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd>.', done: (g) => g.f[1].combo >= 3 },
+  { title: 'A tale in three parts', text: () => `Chain them: ${g_('light')} ${g_('light')} ${g_('heavy')} ${g_('special')}.`, done: (g) => g.f[1].combo >= 3 },
   { title: 'Signature trick', text: (c) => `${name(c, '236S')}: ${key(commandOf(c, '236S'))}.`, done: (_, s) => s.has('236S') },
   { title: 'Call for help', text: (c) => `${name(c, HELPER[c])}: ${key(commandOf(c, HELPER[c]))}.`, done: (_, s) => s.has('helper') },
-  { title: 'Grab', text: () => 'Stand close and press <kbd>U</kbd> (or <kbd>J</kbd>+<kbd>K</kbd>). Blocking cannot stop it.', done: (_, s) => s.has('throw') },
-  { title: 'Happily ever after', text: (c) => `With two bars lit, <kbd>L</kbd>+<kbd>K</kbd> unleashes <b>${name(c, 'super')}</b>. With all three, hold <kbd>S</kbd> too for <b>${name(c, 'ultra')}</b>.`, done: (_, s) => s.has('super') },
+  { title: 'Grab', text: () => `Stand close and press ${g_('throw')} (or ${g_('light')}+${g_('heavy')}). Blocking cannot stop it.`, done: (_, s) => s.has('throw') },
+  { title: 'Happily ever after', text: (c) => `With two bars lit, ${g_('special')}+${g_('heavy')} unleashes <b>${name(c, 'super')}</b>. With all three, hold ${g_('crouch')} too for <b>${name(c, 'ultra')}</b>.`, done: (_, s) => s.has('super') },
 ];
 
 export class Tutorial {
@@ -42,9 +42,12 @@ export class Tutorial {
     this.el.hidden = false;
     const l = LESSONS[this.step];
     this.el.innerHTML = l
-      ? `<small>Lesson ${this.step + 1} of ${LESSONS.length}</small><h3>${l.title}${done ? ' <i>✔</i>' : ''}</h3><p>${l.text(c)}${l.times ? ` <em>${Math.min(this.count, l.times)}/${l.times}</em>` : ''}</p><small><kbd>N</kbd> next · <kbd>Esc</kbd> close the book</small>`
-      : '<h3>The End</h3><p>You know the whole tale. <kbd>Esc</kbd> to close the book.</p>';
+      ? `<small>Lesson ${this.step + 1} of ${LESSONS.length}</small><h3>${l.title}${done ? ' <i>✔</i>' : ''}</h3><p>${l.text(c)}${l.times ? ` <em>${Math.min(this.count, l.times)}/${l.times}</em>` : ''}</p><small>${g_('next')} next lesson · ${g_('pause')} menu</small>`
+      : `<h3>The End</h3><p>You know the whole tale. ${g_('pause')} for the menu.</p>`;
   }
+
+  /** Draws the lesson again, as when the labels change with a pad picked up. */
+  redraw(c: CharId) { if (this.active) this.draw(c); }
 
   skip(c: CharId) { if (this.active) { this.step++; this.reset(); this.draw(c); } }
 

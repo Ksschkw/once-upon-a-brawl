@@ -99,15 +99,16 @@
 @keyframes vs-throb { to { transform: translate(-50%, -50%) rotate(-12deg) scale(1.04); } }
 
 /* ---------- banter: a speech balloon over each fighter while the camera opens on them ---------- */
-.speech { position: fixed; z-index: 30; bottom: 11vh; max-width: 30vw; padding: 1.4vh 1.6vw 1.6vh; background: #fffaf0; color: #120a10;
-  font: 3.1vh/1.15 var(--f-quote, var(--f-body)); border: .55vh solid #120a10; border-radius: 3vh / 2.6vh;
-  box-shadow: .9vh .9vh 0 var(--aura, #e8323c); animation: balloon .32s cubic-bezier(.2, 1.6, .4, 1) both; pointer-events: none; }
-/* the tail points up at whoever is talking */
-.speech::after { content: ''; position: absolute; top: -1.75vh; width: 2.8vh; height: 2.8vh; background: #fffaf0; border: .55vh solid #120a10; border-right: 0; border-bottom: 0; transform: rotate(45deg) skew(12deg, 12deg); }
-.speech.p1 { left: 10vw; rotate: -2deg; }
-.speech.p1::after { left: 22%; }
-.speech.p2 { right: 10vw; rotate: 2deg; text-align: right; }
-.speech.p2::after { right: 22%; }
+.speech { position: fixed; z-index: 30; left: 0; top: 0; width: max-content; max-width: 18vw; pointer-events: none;
+  animation: balloon .34s cubic-bezier(.18, 1.55, .4, 1) both; }
+/* the balloon and its tail are drawn behind the words, one shape with one even inked outline */
+.speech svg { position: absolute; overflow: visible; z-index: -1; filter: drop-shadow(.7vh .7vh 0 var(--aura, #e8323c)); }
+.speech svg .ink { fill: #120a10; stroke: #120a10; stroke-linejoin: round; }
+.speech svg .paper { fill: #fffdf6; }
+.speech svg .shine { fill: none; stroke: #fff; stroke-opacity: .55; stroke-width: .5vh; stroke-dasharray: 2vh 40vh; }
+.speech .words { position: relative; font: 2.5vh/1.15 var(--f-speech, 'oub-comic', var(--f-body)); color: #120a10; text-align: center;
+  text-transform: uppercase; letter-spacing: .02em; font-weight: normal; text-wrap: balance; overflow-wrap: anywhere; }
+.speech .rest { visibility: hidden; }
 .speech.gone { animation: balloon-out .22s ease-in both; }
-@keyframes balloon { from { scale: .2; opacity: 0; } }
+@keyframes balloon { from { scale: .15; opacity: 0; } 60% { opacity: 1; } }
 @keyframes balloon-out { to { scale: .6; opacity: 0; translate: 0 -2vh; } }

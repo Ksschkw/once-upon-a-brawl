@@ -50,7 +50,7 @@ export const MAX_TIME = 300;
 
 // Gravity pulls harder on the way down than on the way up, so a jump snaps to the floor instead of drifting.
 // Jumps rise on RISE, so their launch speed is scaled by sqrt(RISE / 11) to keep the old heights.
-const RISE = 13, FALL = 18, HIT_RISE = 11, HIT_FALL = 14, PREJUMP = 3, JUMP_SCALE = 1087;
+const RISE = 13, FALL = 18, HIT_RISE = 11, HIT_FALL = 14, PREJUMP = 3, JUMP_SCALE = 1150;
 /** The stage holds still this long when a super is unleashed: room for the fighter's performance. */
 export const SUPER_FREEZE = 66;
 export const APPLE_ARM = 24, APPLE_LIFE = 600;

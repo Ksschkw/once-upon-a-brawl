@@ -14,20 +14,21 @@ export interface FaceArt {
   eyes: Layer & { sheet: THREE.Texture }; mouth: Layer & { sheet: THREE.Texture };
   keep: string[] | null;                      // the model's own shape keys still in use (null = all)
   veil?: Veil;                                // cloth pulled up over the lower face
+  clean?: boolean;                            // the model's own mouth is painted out of its texture: draw only the lines
 }
 /** Cloth over the lower face, in the head joint's frame (metres): everything below `top` (rising toward the cheeks
  * by `rise` per metre from the middle) and above `bottom`, within `side` of the middle, stood off the skin by `off`,
  * in the scarf's colour. */
 export interface Veil { top: number; rise: number; bottom: number; side: number; off: number; colour: number }
 const VEILS: Record<string, Veil> = {
-  redhood: { top: 0.081, rise: 0.12, bottom: -0.035, side: 0.085, off: 0.009, colour: 0xd8262e },   // her scarf, up to just under the eyes
+  redhood: { top: 0.052, rise: 0.08, bottom: -0.035, side: 0.085, off: 0.006, colour: 0xd8262e },   // her scarf, over mouth and chin
 };
 
 const PAINTED = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star'];
 
 export async function loadFace(name: string): Promise<FaceArt | undefined> {
   if (!PAINTED.includes(name)) return undefined;
-  const data = (await fetch(asset(`faces/${name}.json`)).then((r) => r.json())) as { eyes: Layer; mouth: Layer; keep: string[] | null };
+  const data = (await fetch(asset(`faces/${name}.json`)).then((r) => r.json())) as { eyes: Layer; mouth: Layer; keep: string[] | null; clean?: boolean };
   const sheet = async (part: string) => {
     const t = await new THREE.TextureLoader().loadAsync(asset(`faces/${name}_${part}.webp`));
     t.colorSpace = THREE.SRGBColorSpace;
@@ -36,7 +37,7 @@ export async function loadFace(name: string): Promise<FaceArt | undefined> {
     return t;
   };
   const [eyes, mouth] = await Promise.all([sheet('eyes'), sheet('mouth')]);
-  return { eyes: { ...data.eyes, sheet: eyes }, mouth: { ...data.mouth, sheet: mouth }, keep: data.keep, veil: VEILS[name] };
+  return { eyes: { ...data.eyes, sheet: eyes }, mouth: { ...data.mouth, sheet: mouth }, keep: data.keep, veil: VEILS[name], clean: !!data.clean };
 }
 
 /**
@@ -84,6 +85,7 @@ export function paintedFace(art: FaceArt, faceMatrix: THREE.Matrix4) {
     uMouth: mouth.sheet, uMouthRect: mouth.rect, uMouthGrid: mouth.grid, uMouthCell: mouth.cell, uMouthSkin: mouth.skin,
     // the model's own skin round the mouth, read once off its texture (fighter.ts skinAround); black until then
     uMouthAround: { value: new THREE.Color(0, 0, 0) },
+    uMouthClean: { value: art.clean ? 1 : 0 },
   };
   const show = (f: Face) => {
     const on = (k: string, at = 0.5) => (f[k] ?? 0) > at;
@@ -114,7 +116,7 @@ if (dot(faceNormal, faceNormal) > 0.25) objectNormal = normalize(mix(objectNorma
     shader.fragmentShader = `uniform sampler2D uEyes, uMouth;
 uniform vec4 uEyesRect, uMouthRect;
 uniform vec2 uEyesGrid, uMouthGrid;
-uniform float uEyesCell, uMouthCell;
+uniform float uEyesCell, uMouthCell, uMouthClean;
 uniform vec3 uEyesSkin, uMouthSkin, uMouthAround;
 varying vec3 vFace;
 // The sheet is read at set detail, not at whatever the size on screen picks: small on screen (the select and versus
@@ -129,7 +131,7 @@ vec4 cellAt(sampler2D sheet, vec2 grid, float cell, vec2 p, float blur) {
   return blur > 0.0 ? textureLod(sheet, cellUv(grid, cell, p), blur) : texture(sheet, cellUv(grid, cell, p), -1.5);
 }
 float within(vec2 p) { return step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0); }
-vec3 paintOver(vec3 base, vec3 around, sampler2D sheet, vec4 rect, vec2 grid, float cell, vec2 bare, vec3 plain) {
+vec3 paintOver(vec3 base, vec3 around, sampler2D sheet, vec4 rect, vec2 grid, float cell, vec2 bare, vec3 plain, float clean) {
   vec2 p = (vFace.xy - rect.xy) / (rect.zw - rect.xy);
   vec4 paint = cellAt(sheet, grid, cell, p, 0.0);
   // the sheet's skin is one flat colour; take it to the shade of the model's own skin round about, so the patch
@@ -140,7 +142,9 @@ vec3 paintOver(vec3 base, vec3 around, sampler2D sheet, vec4 rect, vec2 grid, fl
   // feather the patch: its edge is eaten back a little and softened, so it sinks into the skin instead of sitting on it
   float soft = smoothstep(0.55, 0.95, cellAt(sheet, grid, cell, p, 2.5).a);
   float inside = within(p) * step(0.055, vFace.z) * step(-0.5, cell);
-  float cover = paint.a * soft * inside;
+  // where the model's own mouth has been painted out of its texture, its skin is left as it is and only the lines,
+  // teeth and the inside of the mouth go on: no patch of flat colour to show as a plate
+  float cover = paint.a * soft * inside * mix(1.0, smoothstep(0.0, 0.6, 1.0 - skin), clean);
   paint.rgb *= mix(vec3(1.0), match, skin * step(0.0, bare.x));
   return mix(base, paint.rgb, cover);
 }
@@ -150,10 +154,10 @@ vec3 around = textureLod(map, vMapUv, 5.0).rgb;   // the skin round about, at se
 #else
 vec3 around = vec3(1.0);
 #endif
-diffuseColor.rgb = paintOver(diffuseColor.rgb, around, uEyes, uEyesRect, uEyesGrid, uEyesCell, vec2(-1.0), uEyesSkin);
+diffuseColor.rgb = paintOver(diffuseColor.rgb, around, uEyes, uEyesRect, uEyesGrid, uEyesCell, vec2(-1.0), uEyesSkin, 0.0);
 // blurring the texture on the spot can take in whatever lies next to the face on it (the shirt), and tinted the patch
 vec3 aroundMouth = dot(uMouthAround, uMouthAround) > 0.0 ? uMouthAround : around;
-diffuseColor.rgb = paintOver(diffuseColor.rgb, aroundMouth, uMouth, uMouthRect, uMouthGrid, uMouthCell, vec2(0.5, 0.12), uMouthSkin);`);
+diffuseColor.rgb = paintOver(diffuseColor.rgb, aroundMouth, uMouth, uMouthRect, uMouthGrid, uMouthCell, vec2(0.5, 0.12), uMouthSkin, uMouthClean);`);
   };
   material.customProgramCacheKey = () => 'painted-face';
 }

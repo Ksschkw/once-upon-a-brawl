@@ -342,19 +342,6 @@ function menuPage(g: G, at: number) {
         g.quadraticCurveTo(PW * 0.5, by + r(-10, 10), bx1, by + r(-6, 6));
         g.stroke();
       }
-      // Organic tapered paint drips
-      g.globalAlpha = 0.88;
-      g.fillStyle = '#a81622';
-      for (let k = 0; k < 5; k++) {
-        const dx = r(180, PW - 180), dy = y + r(70, 80), len = r(24, 64), w = r(4, 7);
-        g.beginPath();
-        g.moveTo(dx - w * 1.4, dy);
-        g.quadraticCurveTo(dx - w * 0.5, dy + len * 0.55, dx - w * 0.55, dy + len);
-        g.arc(dx, dy + len, w * 0.55, Math.PI, 0, true);
-        g.quadraticCurveTo(dx + w * 0.5, dy + len * 0.55, dx + w * 1.4, dy);
-        g.closePath();
-        g.fill();
-      }
       g.restore();
       // worn like a real dry brush: torn ends, gaps where the bristles skipped, flecks knocked out of the body
       g.save();
@@ -362,7 +349,7 @@ function menuPage(g: G, at: number) {
       for (let k = 0; k < 46; k++) {                  // bristle gaps running along the stroke
         g.globalAlpha = r(0.35, 0.95);
         g.lineWidth = r(1.5, 5);
-        const gy = y + r(-58, 76), gx = r(110, PW - 260);
+        const gy = y + (r() < 0.5 ? r(-62, -46) : r(64, 80)), gx = r(110, PW - 260);   // along the edges, not through the words
         g.beginPath();
         g.moveTo(gx, gy);
         g.quadraticCurveTo(gx + r(60, 140), gy + r(-3, 3), gx + r(140, 320), gy + r(-4, 4));
@@ -378,7 +365,7 @@ function menuPage(g: G, at: number) {
       for (let k = 0; k < 40; k++) {                  // and a few dry scratches through the body
         g.globalAlpha = r(0.3, 0.8);
         g.beginPath();
-        g.ellipse(r(200, PW - 200), y + r(-50, 70), r(3, 16), r(0.6, 1.6), r(-0.1, 0.1), 0, Math.PI * 2);
+        g.ellipse(r(200, PW - 200), y + (r() < 0.5 ? r(-60, -44) : r(66, 82)), r(3, 16), r(0.6, 1.6), r(-0.1, 0.1), 0, Math.PI * 2);
         g.fill();
       }
       for (const end of [-1, 1]) {                    // ragged ends, bitten in by the bristles
@@ -396,11 +383,16 @@ function menuPage(g: G, at: number) {
       crown(g, 150, y - 74, 70, '#ffd23a', -0.3);
     }
     g.textAlign = 'center';
-    fit(g, c.label, 88, PW - 330);
-    g.fillStyle = i === at ? '#f6e5b4' : INK;
+    g.lineJoin = 'round';
+    const chosen = i === at;
+    // the chosen chapter: bright paper-white letters with a thick ink edge, a size up, so they read on the red
+    fit(g, c.label, chosen ? 96 : 88, PW - 330);
+    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 14; g.strokeText(c.label, PW / 2 + 20, y + 4); }
+    g.fillStyle = chosen ? '#fffaf0' : INK;
     g.fillText(c.label, PW / 2 + 20, y + 4);
     fit(g, c.sub, 54, PW - 330);
-    g.fillStyle = i === at ? '#ffe2a8' : '#6d4a32';
+    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 9; g.strokeText(c.sub, PW / 2 + 20, y + 62); }
+    g.fillStyle = chosen ? '#ffe9b8' : '#6d4a32';
     g.fillText(c.sub, PW / 2 + 20, y + 62);
     g.font = `58px ${face('numeral')}`;
     g.fillStyle = i === at ? '#f6e5b4' : '#8d2a22';

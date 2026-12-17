@@ -16,7 +16,7 @@ export const CHOSEN: Record<CharId, { clip: string; hold: number; face: Record<s
   goldilocks: { clip: 'taunt~pointing-gesture', hold: 30, face: { smile: 1 } },
   snowwhite: { clip: 'taunt~pointing-gesture', hold: 32, face: { smirk: 1 } },
   pan: { clip: 'taunt~being-cocky', hold: 70, face: { smile: 1 } },
-  redhood: { clip: 'block~standing-block-idle', hold: 10, face: { smirk: 1 } },   // fists up, face clear of them
+  redhood: { clip: 'taunt~mutant-flexing-muscles', hold: 66, face: { smirk: 1 } },   // flexed, fists clenched low: the raised block bent her arm like rubber
   star: { clip: 'superIntro', hold: 50, face: { smile: 1 } },          // the pillow hoisted, ready to swing
 };
 
@@ -67,6 +67,14 @@ export class Showcase {
   detach() {
     this.canvas.remove();
     for (const spot of this.spots) { spot.holder.clear(); spot.id = null; spot.view = null; }
+  }
+
+  /** Nobody on this side yet. */
+  empty(side: number) {
+    const spot = this.spots[side];
+    spot.holder.clear();
+    spot.id = null;
+    spot.view = null;
   }
 
   /** Show `id` on a side (0 left, 1 right); `chosen` plays their pose and holds it. */

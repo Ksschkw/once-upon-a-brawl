@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, hurtbox, MAX_HP, moveOf, STAGE_HALF, step, SUPER_FREEZE, world } from '../sim/game';
 import { Box, CharId, ROSTER } from '../sim/moves';
-import { playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
+import { hushVoices, playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
 import { Director } from './cinema';
 import { Effects, sound } from './effects';
 import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
@@ -27,6 +27,8 @@ const CALLOUT: Partial<Record<CharId, string[]>> = { goldilocks: ['63214S'] };
 
 /** Frames of the finale: when the face shot starts, and when the walk starts. */
 export const FINALE_FACE = 80, FINALE_WALK = 150;
+/** When the walk away stops dead: time has run down to nothing and the last picture holds, as a printed panel. */
+export const FINALE_STILL = FINALE_WALK + 46;
 export const HIPS = 0.95, FACING_ANGLE = THREE.MathUtils.degToRad(72);
 export const hexOf = (colour: string) => new THREE.Color(colour).getHex();
 
@@ -48,16 +50,30 @@ export async function loadRoster(goldilocks = 'goldilocks-mixamo'): Promise<Rost
   return { assets, helpers, ids: Object.keys(assets) as CharId[] };
 }
 
-/** The light-footed ones turn a backflip when they jump backward. Only the picture turns: the arc, the timing and the
- *  boxes are the sim's, untouched. One full turn over the rise and fall, finished a little before the landing. */
+/** Flips in the air. Only the picture turns: the arc, the timing and the boxes are the sim's, untouched.
+ *  Backward: the light-footed ones, every time. Forward: anyone but Pan (who simply flies), on some jumps.
+ *  The turn runs on the jump's own clock (frames gone over frames it will last, worked out from the height and the
+ *  speed now, so it is the same either side of the top): slow off the ground, quick through the top as they tuck,
+ *  slow again to open out, and upright a little before the feet touch. */
 const FLIPPERS = new Set<CharId>(['pan', 'redhood', 'goldilocks']);
-function backflip(p: Game['f'][number]) {
-  if (p.state !== 'air' || !FLIPPERS.has(p.char) || p.vx * p.facing >= 0 || p.y <= 0) return 0;
-  // half a turn going up (by how much of the take-off speed is spent), half coming down (by how far is left to fall)
-  const rise = Math.max(1, (ROSTER[p.char].jump * 1087) / 1000), top = (rise * rise) / 26;
-  const half = p.vy > 0 ? 0.5 * (1 - p.vy / rise) : 0.5 + 0.5 * (1 - Math.min(1, p.y / top));
-  const t = Math.min(1, Math.max(0, half * 1.12));
-  return Math.PI * 2 * t * t * (3 - 2 * t);            // the holder is mirrored for facing, so this turns backward either way
+const RISE_G = 13, FALL_G = 18;                       // the sim's pull going up and coming down, per frame
+function flip(p: Game['f'][number], now: number) {
+  if (p.state !== 'air' || p.y <= 0) return 0;
+  const going = Math.sign(p.vx * p.facing);
+  if (going === 0) return 0;
+  if (going < 0 && !FLIPPERS.has(p.char)) return 0;
+  if (going > 0) {
+    if (p.char === 'pan') return 0;
+    const took = now - p.frame;                         // the frame they left the ground: the same for the whole jump
+    if (((took * 2654435761) >>> 0) % 100 >= 40) return 0;     // two jumps in five
+  }
+  const left = p.vy > 0
+    ? p.vy / RISE_G + Math.sqrt((p.y + (p.vy * p.vy) / (2 * RISE_G)) / (FALL_G / 2))
+    : (p.vy + Math.sqrt(p.vy * p.vy + 2 * FALL_G * p.y)) / FALL_G;
+  const t = Math.min(1, p.frame / Math.max(1, (p.frame + left) * 0.9));
+  const tuck = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;      // ease in and out: the tuck is the fast middle
+  const turn = 0.35 * t + 0.65 * tuck;                                           // with an even turn under it, so it never stalls
+  return Math.PI * 2 * turn * (going < 0 ? 1 : -1);    // the holder is mirrored for facing, so the sign is back or front either way
 }
 
 /** Default portrait framing and expression for character select cards and HUD health bars. */
@@ -101,7 +117,12 @@ const BIG: Record<string, [string[], number]> = {
 
 // ---------- sim state -> animation ----------
 /** Knockouts keyed by us play through from the moment of the blow: [last frame in the air, frame to land on]. */
-const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: [32, 42], pan: [40, 50], redhood: [34, 42], star: [34, 42] };
+const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: [32, 42], pan: [40, 50], redhood: [34, 42], star: [34, 37] };
+/** Knockouts whose own clip sits back into a chair that is not there: they tumble as usual and, once down, play
+ *  their knockdown fall from where it tips over and stay lying on the floor. [frame to take it up at, frame to rest on] */
+const KO_DOWN: Partial<Record<CharId, [number, number]>> = { star: [24, 44] };
+/** Who nods off where they lie: a knockout, and her winning nap. */
+const DREAMER = new Set<CharId>(['star']);
 const STAND_IN: Record<string, string> = { ultra: 'super', jD: 'jH', runH: 'jH', jS: '6S', j236S: '236S', '22H': 'taunt', '22S': 'taunt', '63214S': 'taunt' };
 export const INTRO = 150, INTRO_CLIP = 110;
 
@@ -127,7 +148,9 @@ const CHAMPION: Partial<Record<CharId, string>> = { goldilocks: 'win~cheering', 
 export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fighter['clips'], intro = 0, encore = false): [string, number, number] {
   const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
   const ko = KO[p.char];
-  if (keyed && p.hp <= 0 && p.state === 'airHit') return ['ko', Math.min(p.frame, ko[0]), 3];
+  const down = KO_DOWN[p.char];
+  if (keyed && down && p.state === 'ko') return ['down', Math.min(down[0] + p.frame, down[1]), 5];
+  if (keyed && !down && p.hp <= 0 && p.state === 'airHit') return ['ko', Math.min(p.frame, ko[0]), 3];
   if (keyed && p.state === 'ko') return ['ko', ko[1] + p.frame, 4];
   if (winner && g.over > 50 && p.y === 0 && p.state !== 'attack') {
     const won = WIN_CLIP[p.char];
@@ -166,7 +189,7 @@ export function phase(p: SimFighter): string {
 }
 export const within = (frame: number, w?: [number, number]) => !!w && frame >= w[0] && frame <= w[1];
 
-interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; still: number; float: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
+interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; spin: number; lean: number; still: number; float: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
 
 export class Arena {
   readonly scene = new THREE.Scene();
@@ -183,11 +206,15 @@ export class Arena {
   spoken = 0;
   /** Whether this opening has the two lines, and how long it has waited on them. */
   talk = false;
+  /** Set by the game while a speech balloon still has words to show: the count holds before BRAWL for it too. */
+  chatting = false;
   held = 0;
   private chattedAt = 0;      // the sim frame the announcer last chimed in on his own
   /** Set for the second round on: they open on a taunt rather than the full walk-on. */
   encore = false;
   koTime = 0;
+  /** Squash and stretch, and hands or feet swelling on big moves; off (F8 in the game) to judge the plain animation. */
+  static stretchy = true;
   koFlash = false;         // the knockout came off a special or a super: colour and slow motion, not black and white
   /** The last word of a match: the winner is shot from a few angles, then walks off in slow motion. */
   finale: { who: number; t: number } | null = null;
@@ -208,7 +235,9 @@ export class Arena {
   private shadows = [blobShadow(), blobShadow()];
   private shields = [this.effects.shield(), this.effects.shield()];
   private punch = 0; private kick = 0; private roll = 0;
-  private hitDim = 0; private hitSpeed = 0;
+  /** The camera's jolt: knocked along the blow (the way the victim flies, a little down), sprung back with a wobble. */
+  private jolt = { x: 0, y: 0, vx: 0, vy: 0 };
+  private hitDim = 0; private hitSpeed = 0; private dashLines = 0;
   private superWho = 0; private superOn = false;
   private shot?: ReturnType<Director['tick']>;          // set while a super scene is playing
   private eye = new THREE.Vector3(0, 1.05, 6); private target = new THREE.Vector3(0, 0.76, 0);
@@ -303,12 +332,32 @@ export class Arena {
     tumble.add(view.root);
     const holder = new THREE.Group();                                       // facing left is the mirror image, as in 2D fighters
     holder.add(tumble);
-    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, still: 0, float: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
+    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, spin: 0, lean: 0, still: 0, float: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
     this.scene.add(holder, side.ghosts.group, side.trail.mesh);
     this.sides[i] = side;
   }
 
   /** A fresh fight. */
+  /** The player pressed through the opening: the lines stop and the count goes straight to BRAWL. */
+  skipIntro() {
+    if (this.intro <= 36) return false;
+    this.talk = false;
+    this.chatting = false;
+    this.spoken = 2;
+    this.intro = 36;
+    hushVoices();
+    return true;
+  }
+
+  /** Where a fighter's mouth is on screen, in pixels, for a speech balloon to point at. */
+  mouthOnScreen(side: 0 | 1): [number, number] | null {
+    const head = this.sides[side]?.view.bone('Head')?.getWorldPosition(new THREE.Vector3());
+    if (!head) return null;
+    const p = head.add(new THREE.Vector3(0, 0.08, 0.1)).project(this.camera);
+    if (p.z > 1) return null;
+    return [(p.x * 0.5 + 0.5) * window.innerWidth, (-p.y * 0.5 + 0.5) * window.innerHeight];
+  }
+
   setup(picks: [CharId, CharId], training: boolean, intro = 0, talk = false) {
     this.picks = picks;
     this.drawn = false;
@@ -324,9 +373,14 @@ export class Arena {
     this.koFlash = false;
     this.renderer.domElement.style.filter = this.graded = '';
     this.finale = null;
+    this.stilled = false;
+    document.body.classList.remove('still-frame');
     this.stopScene();
     this.superOn = false;
-    this.punch = this.kick = this.roll = this.hitDim = this.hitSpeed = 0;
+    this.punch = this.kick = this.roll = this.hitDim = this.hitSpeed = this.dashLines = 0;
+    for (const side of this.sides) side.lean = 0;
+    for (const zs of this.dreams) for (const d of zs) { d.age = 999; d.z.visible = false; }
+    this.jolt = { x: 0, y: 0, vx: 0, vy: 0 };
     this.overlay.clear();
     this.cameraZ = 6;
     this.cameraX = 0;
@@ -339,13 +393,44 @@ export class Arena {
   }
 
   // ---------- events -> juice ----------
+  /**
+   * Where a blow really lands: the end of the attacker's fist, foot or weapon that is nearest the victim's body (the
+   * swinging one first), stopped at the front of the body, instead of a point between the two fighters.
+   */
+  private contact(striker: Side, victim: Side, dir: number, x: number, y: number): [number, number] {
+    const hips = victim.view.bone('Hips')?.getWorldPosition(new THREE.Vector3());
+    const head = victim.view.bone('Head')?.getWorldPosition(new THREE.Vector3());
+    if (!hips || !head) return [x, y];
+    const ends: THREE.Vector3[] = [];
+    const swing = striker.trail.tip();
+    for (const [a, b] of [['LeftForeArm', 'LeftHand'], ['RightForeArm', 'RightHand'], ['LeftLeg', 'LeftFoot'], ['RightLeg', 'RightFoot']]) {
+      const from = striker.view.bone(a!)?.getWorldPosition(new THREE.Vector3()), to = striker.view.bone(b!)?.getWorldPosition(new THREE.Vector3());
+      if (from && to) ends.push(to.clone().addScaledVector(to.clone().sub(from).normalize(), 0.08));
+    }
+    const weapon = striker.view.weaponEnds();
+    if (weapon) ends.push(weapon[1]);
+    // how far an end is from the body: across to its middle line, and above the head or below the hips
+    const away = (p: THREE.Vector3) => Math.abs(p.x - hips.x) + Math.max(0, p.y - head.y - 0.15) + Math.max(0, hips.y - 0.75 - p.y);
+    let best = swing && away(swing) < 0.9 ? swing : null;
+    for (const p of ends) if (!best || away(p) < away(best) - 0.12) best = p;
+    if (!best || away(best) > 1.1) return [x, y];
+    const front = hips.x - dir * 0.14;                                  // no deeper than the front of the body
+    const cx = dir > 0 ? Math.min(best.x, front) : Math.max(best.x, front);
+    return [cx, Math.min(head.y + 0.1, Math.max(0.15, best.y))];
+  }
+
   private feel(e: GameEvent) {
-    const x = e.x / 1000, y = e.y / 1000, { effects, particles, overlay, game } = this;
+    const { effects, particles, overlay, game } = this;
     const victim = this.sides[e.who], dir = game.f[1 - e.who].facing;
+    const struckBy = e.type === 'hit' || e.type === 'sweet' || e.type === 'ko' || e.type === 'block';
+    const [x, y] = struckBy && this.sides[1 - e.who] ? this.contact(this.sides[1 - e.who]!, victim, dir, e.x / 1000, e.y / 1000) : [e.x / 1000, e.y / 1000];
     const light = (colour: number, frames: number) => { victim.flash = frames; victim.flashColour = colour; };
     const hurt = (size: number) => {
       this.punch = Math.max(this.punch, size);
       this.kick += dir * size * 0.95;
+      const up = e.type !== 'block' && game.f[e.who].vy > 0 ? 0.55 : -0.3;     // a launcher throws the view up with it
+      this.jolt.vx += dir * size * 0.9;
+      this.jolt.vy += up * size * 0.9;
     };
     switch (e.type) {
       case 'bounce':
@@ -422,7 +507,7 @@ export class Arena {
     const striker = game.f[1 - e.who], classic = look('hits') === 'classic';
     const power = e.type === 'ko' ? 'ko' : e.type === 'sweet' || e.tag === 'COUNTER' || moveOf(striker)?.isSuper ? 'super' : big ? 'heavy' : 'light';
     effects.hit(power, x, y, dir, striker.char, this.sides[1 - e.who]?.trail.heading());
-    particles.streaks(x, y, dir, e.type === 'sweet' ? 0xfff2a0 : 0xffc56a, big ? 18 : 8, big ? 1.5 : 0.8);
+    particles.streaks(x, y, dir, e.type === 'sweet' ? 0xfff2a0 : 0xffc56a, big ? 18 : 4, big ? 1.5 : 0.5);
     if (big) {
       const tint = e.type === 'sweet' ? 0xfff2a0 : e.tag === 'COUNTER' ? 0xff4438 : 0xff9e3a;
       if (classic) {                                   // the newer styles paint their own bursts
@@ -478,7 +563,7 @@ export class Arena {
   private swell(side: Side, p: SimFighter) {
     const move = moveOf(p);
     const big = move && BIG[`${p.char}:${p.move}`];
-    if (!move || !big) return side.view.bulge([], 1);
+    if (!move || !big || !Arena.stretchy) return side.view.bulge([], 1);
     const out = move.startup + move.active + 3;
     const t = p.frame <= move.startup ? Math.max(0, 1 - (move.startup - p.frame) / 6) : p.frame <= out ? 1 : Math.max(0, 1 - (p.frame - out) / 8);
     side.view.bulge(big[0], 1 + (big[1] - 1) * t);
@@ -500,8 +585,8 @@ export class Arena {
         else playVoice(this.picks[1], 'taunt', 0);
         this.spoken = 2;
       }
-      const talking = this.talk && (this.spoken < 2 || speaking(this.picks[0]) || speaking(this.picks[1]));
-      if (this.intro === 36 && talking && this.held < 480) this.held++;   // after the entrance, in their stance
+      const talking = this.talk && (this.spoken < 2 || speaking(this.picks[0]) || speaking(this.picks[1]) || this.chatting);
+      if (this.intro === 36 && talking && this.held < 720) this.held++;   // after the entrance, in their stance
       else this.intro--;
       mine = theirs = 0;
     }
@@ -544,10 +629,15 @@ export class Arena {
       }
       if (p.state !== was.state) {
         if (p.state === 'land') particles.dust(x, 6);
-        if (p.state === 'run' || p.state === 'backdash') particles.dust(x - p.facing * 0.2, 6, 0.3);
+        if (p.state === 'run' || p.state === 'backdash') {           // a dash kicks off hard: a burst at the heel and a rush of lines
+          particles.dust(x - p.facing * 0.25, 11, 0.55);
+          this.dashLines = Math.max(this.dashLines, 9);
+        }
         if (p.state === 'air' && was.state === 'prejump') particles.dust(x, 5, 0.3);
         if (p.state === 'down' || p.state === 'ko') particles.dust(x, 10, 0.7);
       }
+      if (!frozen && p.state === 'run' && p.frame > 2 && p.frame % 5 === 0) particles.dust(x - p.facing * 0.3, 2, 0.25);   // heels kick up dust
+      if (!frozen && p.state === 'backdash' && p.frame === 14) particles.dust(x, 4, 0.3);                                 // and it lands
       let [clip, frame, blend] = animationFor(p, g, p.hp > 0 && g.over > 0, side.view.clips, this.intro, this.encore);
       const move = moveOf(p);
       const struck = p.state === 'hit' || p.state === 'airHit';
@@ -598,8 +688,21 @@ export class Arena {
       // a flier bobs on the air while squaring up, and comes down to business for a blow or a fall
       side.float += ((calm || this.intro > 0 ? 1 : 0) - side.float) * (frozen ? 0 : 0.08);
       const [lift, sway] = hover(p.char, g.frame + i * 37);
-      side.tumble.rotation.z = side.tilt + sway * side.float + backflip(p);
-      side.tumble.position.y = HIPS - 0.8 * (side.tilt / 1.45) * Math.max(0, 1 - p.y / 1200) + lift * side.float;
+      // a flip cut short (a blow in the air, a hit) never snaps back: it finishes the turn quickly instead
+      const turning = flip(p, g.frame);
+      if (turning !== 0) side.spin = turning;
+      else if (side.spin !== 0) {
+        const whole = Math.PI * 2, goal = Math.sign(side.spin) * Math.ceil(Math.abs(side.spin) / whole - 1e-3) * whole;   // on round, the way it was turning
+        side.spin += Math.sign(goal - side.spin) * Math.min(Math.abs(goal - side.spin), frozen ? 0 : 0.32);
+        if (Math.abs(goal - side.spin) < 1e-3) side.spin = 0;
+      }
+      // a dash throws the body into it: hard forward through the burst, easing to a run's lean; a backdash rocks back
+      // and hops, then settles. The sim is untouched, this is only how it looks
+      const burst = p.state === 'run' ? (p.frame < 13 ? 0.3 - p.frame * 0.008 : 0.17) : 0;
+      const back = p.state === 'backdash' ? Math.sin(Math.min(1, p.frame / 16) * Math.PI) : 0;
+      side.lean += (-burst + back * 0.26 - side.lean) * (frozen ? 0 : p.state === 'run' && p.frame < 3 ? 0.55 : 0.2);
+      side.tumble.rotation.z = side.tilt + sway * side.float + side.spin + side.lean;
+      side.tumble.position.y = HIPS - 0.8 * (side.tilt / 1.45) * Math.max(0, 1 - p.y / 1200) + lift * side.float + back * 0.13;
       // a victory walk really travels
       const travel = fidget ? null : side.view.clips[clip]?.travel;
       const along = travel ? Math.min(1, side.view.frame / side.view.clips[clip].frames) * 0.85 : 0;
@@ -618,8 +721,9 @@ export class Arena {
       side.view.physics(frozen && !performing ? 0 : 1 / 60);
       side.holder.scale.x = p.facing;
       // weight: the body gives a little on take-off and on landing, and stretches through the first frames of a jump
-      const squash = p.state === 'prejump' ? 0.05 + p.frame * 0.012 : p.state === 'land' ? 0.09 * Math.max(0, 1 - p.frame / 4)
-        : p.state === 'air' && p.vy > 0 && p.frame < 6 ? -0.05 * (1 - p.frame / 6) : 0;
+      const squash = !Arena.stretchy ? 0 : p.state === 'prejump' ? 0.05 + p.frame * 0.012 : p.state === 'land' ? 0.09 * Math.max(0, 1 - p.frame / 4)
+        : p.state === 'air' && p.vy > 0 && p.frame < 6 ? -0.05 * (1 - p.frame / 6)
+        : (p.state === 'run' || p.state === 'backdash') && p.frame < 6 ? 0.08 * (1 - p.frame / 6) : 0;     // pulled long along the dash
       side.holder.scale.set(p.facing * (1 + squash * 0.45), 1 - squash, 1 + squash * 0.45);
       side.holder.position.set(x + jitter, p.y / 1000 + carried[i], p.state === 'attack' ? 0.03 : 0);
       const guard = this.shields[i];                               // stays up for as long as the block does
@@ -631,6 +735,7 @@ export class Arena {
         guard.material.opacity = 0.2 + fresh * 0.35;
       }
       side.holder.updateWorldMatrix(true, true);
+      this.dream(i, DREAMER.has(p.char) && p.hp <= 0 ? p.state === 'ko' && p.frame > 4 : DREAMER.has(p.char) && clip === 'win', side, frozen);
       const stands = side.view.root.getWorldPosition(new THREE.Vector3());       // a victory walk leaves the sim's spot
       this.shadows[i].position.set(travel ? stands.x : x, 0.004 + i * 0.001, travel ? stands.z : 0);
       this.shadows[i].scale.setScalar(Math.max(0.55, 1 - p.y / 3500));
@@ -655,8 +760,14 @@ export class Arena {
     this.punch *= 0.86;
     this.kick *= 0.82;
     this.roll *= 0.88;
+    const j = this.jolt;                                // a stiff, quickly damped spring: one hard knock, one small rebound
+    j.vx += -j.x * 0.38 - j.vx * 0.32;
+    j.vy += -j.y * 0.38 - j.vy * 0.32;
+    j.x += j.vx;
+    j.y += j.vy;
     if (this.hitDim > 0) this.hitDim--;
     if (this.hitSpeed > 0) this.hitSpeed--;
+    if (this.dashLines > 0) this.dashLines--;
     if (this.koTime > 0) this.koTime--;
     if (this.finale) this.finale.t++;
   }
@@ -666,6 +777,7 @@ export class Arena {
     const g = this.game;
     for (const shadow of this.shadows) shadow.visible = false;
     for (const { group } of this.apples) group.visible = false;
+    for (const zs of this.dreams) for (const d of zs) d.z.visible = false;
     this.helpers.update({ ...g, assists: [] }, []);
     this.shot = this.director.tick(g.cinema!, this.sides);
     this.effects.update();
@@ -684,6 +796,39 @@ export class Arena {
       s.tilt = 0;
       s.ghosts.group.visible = s.trail.mesh.visible = true;
     });
+  }
+
+  private dreams: { z: THREE.Sprite; age: number }[][] = [[], []];
+  /** Little painted Zs drift up off a sleeper's head, one every second or so. */
+  private dream(i: number, asleep: boolean, side: Side, frozen: boolean) {
+    const zs = this.dreams[i];
+    if (asleep && !frozen) {
+      const head = side.view.bone('Head')?.getWorldPosition(new THREE.Vector3());
+      const due = !zs.some((d) => d.age < 52);
+      if (head && due) {
+        let d = zs.find((d) => d.age >= 130);
+        if (!d && zs.length < 3) {
+          const z = new THREE.Sprite(new THREE.SpriteMaterial({ map: textureOf(cut('zzz')), transparent: true, depthWrite: false }));
+          z.renderOrder = 6;
+          this.scene.add(z);
+          zs.push((d = { z, age: 999 }));
+        }
+        if (d) {
+          d.age = 0;
+          d.z.position.set(head.x + 0.12, head.y + 0.2, head.z + 0.15);
+        }
+      }
+    }
+    for (const d of zs) {
+      if (!frozen && d.age < 999) d.age++;
+      const k = d.age / 130;
+      d.z.visible = k < 1;
+      if (k >= 1) continue;
+      if (!frozen) d.z.position.add(new THREE.Vector3(0.004 + Math.sin(d.age / 9) * 0.003, 0.009, 0));
+      d.z.scale.setScalar(0.14 + k * 0.22);
+      d.z.material.opacity = Math.min(1, d.age / 12) * (1 - k * k);
+      d.z.material.rotation = Math.sin(d.age / 14) * 0.25;
+    }
   }
 
   private drawApples() {
@@ -758,7 +903,10 @@ export class Arena {
     }
     const spread = Math.abs(a.x - b.x) / 1000;
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
-    let wantZ = THREE.MathUtils.clamp((spread / 2 + 0.95) / half, 5.4, 9);
+    // someone in the air: the camera eases back a touch to keep them in, never past the widest framing the stages are
+    // built for (9), and the sideways clamp below is worked out from the pulled-back distance, so no edge shows
+    const airborne = Math.max(a.y, b.y) / 1000;
+    let wantZ = Math.min(9, THREE.MathUtils.clamp((spread / 2 + 0.95) / half, 5.4, 9) + Math.min(0.45, airborne * 0.28));
     const rider = g.assists.some((s) => s.kind === 'hunter');
     if (rider) wantZ = Math.max(wantZ, 7);                   // make room for a man on a horse
     const limit = Math.max(0, STAGE_HALF / 1000 + 0.6 - half * wantZ);
@@ -794,7 +942,7 @@ export class Arena {
     // low and wide behind whoever is left on the floor, holding on the back walking off
     const other = g.f[1 - who], k = Math.min(1, (t - FINALE_WALK) / 400);
     const from = other.x / 1000 + f * 0.4;
-    return { eye: V(from + f * (0.3 + k * 0.5), 0.55 + k * 0.35, 3.6 + k * 0.6), target: V(at.x * 0.85 + from * 0.15, 0.9, at.z * 0.8), snap: cut ? 1 : 0.04, roll: 0 };
+    return { eye: V(from + f * (0.3 + k * 0.5), 0.55 + k * 0.35, 3.6 + k * 0.6), target: V(at.x * 0.85 + from * 0.15, 0.9, at.z * 0.8), snap: cut ? 1 : t >= FINALE_STILL ? 0 : 0.04, roll: 0 };
   }
 
   /** A per-frame easing rate (tuned at 60 draws a second) for however long this draw took. */
@@ -829,7 +977,8 @@ export class Arena {
     const shake = this.effects.shake, t = now / 1000;
     const sx = Math.sin(t * 83) * 0.55 + Math.sin(t * 131 + 1.7) * 0.3 + Math.sin(t * 197 + 4.1) * 0.15;
     const sy = Math.sin(t * 97 + 2.3) * 0.55 + Math.sin(t * 149 + 0.4) * 0.3 + Math.sin(t * 211 + 3.3) * 0.15;
-    camera.position.set(this.eye.x + this.kick + sx * shake * 0.6, this.eye.y + sy * shake * 0.5, this.eye.z);
+    // the rattle is small; most of a hit's shake is the jolt along the blow
+    camera.position.set(this.eye.x + this.kick + this.jolt.x + sx * shake * 0.35, this.eye.y + this.jolt.y + sy * shake * 0.3, this.eye.z);
     camera.lookAt(this.target.x + this.kick, this.target.y, this.target.z);
     camera.rotateZ(this.roll + shot.roll + Math.sin(t * 61 + 0.9) * shake * 0.12);
 
@@ -838,7 +987,8 @@ export class Arena {
     const dark = scene ? 0 : performing ? 0.72 : Math.max(this.koTime > 0 ? 0.55 : 0, hitDark);
     this.dim.material.opacity += (dark - this.dim.material.opacity) * (scene ? 1 : hitDark > this.dim.material.opacity ? 0.65 : 0.25);
     const hitSpd = this.hitSpeed > 0 ? Math.min(0.45, (this.hitSpeed / 12) * 0.42) : 0;
-    if (!scene) overlay.speed(Math.max(performing ? 0.45 : this.koTime > 60 ? 0.3 : 0, hitSpd));
+    const dashSpd = this.dashLines > 0 ? (this.dashLines / 9) * 0.22 : 0;
+    if (!scene) overlay.speed(Math.max(performing ? 0.45 : this.koTime > 60 ? 0.3 : 0, hitSpd, dashSpd));
     overlay.cinema(performing || this.koTime > 0 || !!scene || !!this.finale);
     this.drawBoxes();
     this.grade(now);
@@ -848,7 +998,8 @@ export class Arena {
   /**
    * The knockout's colour, laid on the whole picture by the browser (a CSS filter on the canvas, so it costs the
    * frame nothing): a plain knockout goes to hard black and white; one finished with a special or a super goes
-   * the other way, over-bright colour cycling through the hues and flashing on the beat, in deeper slow motion.
+   * the other way, rich over-bright colour that drifts slowly through warm and cool, in deeper slow motion. No
+   * beat, no strobing: it sways once every five seconds or so, well clear of anything that flickers.
    */
   private graded = '';
   private grade(now: number) {
@@ -856,15 +1007,27 @@ export class Arena {
     let filter = '';
     if (k > 0 && !this.koFlash) filter = `grayscale(${k.toFixed(2)}) contrast(${(1 + 0.35 * k).toFixed(2)}) brightness(${(1 + 0.06 * k).toFixed(2)})`;
     else if (k > 0) {
-      const t = now / 1000, beat = Math.max(0, Math.sin(t * 14)) ** 6;
-      filter = `saturate(${(1 + 1.6 * k).toFixed(2)}) hue-rotate(${Math.round((t * 220) % 360 * k)}deg) contrast(${(1 + 0.2 * k).toFixed(2)}) brightness(${(1 + (0.12 + 0.35 * beat) * k).toFixed(2)})`;
+      const sway = Math.sin((now / 1000) * 1.2);
+      filter = `saturate(${(1 + 1.1 * k).toFixed(2)}) hue-rotate(${Math.round(sway * 28 * k)}deg) contrast(${(1 + 0.15 * k).toFixed(2)}) brightness(${(1 + 0.1 * k).toFixed(2)})`;
     }
+    // the walk away stopped dead: a printed panel, in ink and paper, or in rich colour if a special finished it
+    const still = !!this.finale && this.finale.t >= FINALE_STILL;
+    if (still) filter = this.koFlash ? 'saturate(1.6) contrast(1.4) brightness(1.06)' : 'grayscale(1) contrast(1.75) brightness(1.08)';
+    if (still !== this.stilled) document.body.classList.toggle('still-frame', (this.stilled = still));
     if (filter !== this.graded) this.renderer.domElement.style.filter = this.graded = filter;
   }
+  private stilled = false;
 
   /** How fast the sim should be run: the finish plays in slow motion. */
   get pace() {
-    if (this.finale) { const t = this.finale.t; return t < FINALE_FACE ? 0.8 : t < FINALE_WALK ? 0.28 : t < FINALE_WALK + 60 ? 0.4 : 0.6; }
+    if (this.finale) {
+      const t = this.finale.t;
+      if (t < FINALE_FACE) return 0.8;
+      if (t < FINALE_WALK) return 0.28;
+      if (t >= FINALE_STILL) return 0;                                   // stopped: the panel holds
+      const k = (t - FINALE_WALK) / (FINALE_STILL - FINALE_WALK);        // they step off, and time runs down under them
+      return 0.05 + 0.6 * (1 - k) * (1 - k);
+    }
     return this.koTime > 30 ? (this.koFlash ? 0.18 : 0.3) : 1;
   }
 }
