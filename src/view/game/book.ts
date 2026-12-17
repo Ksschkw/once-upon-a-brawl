@@ -210,7 +210,36 @@ function coverArt(g: G) {
     g.fillStyle = r() < 0.5 ? 'rgba(20,0,0,0.22)' : 'rgba(150,60,30,0.13)';
     g.fill();
   }
-  g.strokeStyle = GOLD;
+  // light falling across the board from the upper left, and the edges darkened and rubbed by handling
+  const lit = g.createRadialGradient(PW * 0.34, PH * 0.26, 60, PW * 0.45, PH * 0.45, PH * 0.75);
+  lit.addColorStop(0, 'rgba(255,110,80,0.08)');
+  lit.addColorStop(0.5, 'rgba(0,0,0,0)');
+  lit.addColorStop(1, 'rgba(10,0,0,0.5)');
+  g.fillStyle = lit;
+  g.fillRect(0, 0, PW, PH);
+  for (let i = 0; i < 260; i++) {                     // rubbed patches along the edges, where hands hold it
+    const side = r(0, 4) | 0, t2 = r(0, 1), x = side === 0 ? r(0, 30) : side === 1 ? PW - r(0, 30) : t2 * PW, y = side === 2 ? r(0, 30) : side === 3 ? PH - r(0, 30) : t2 * PH;
+    g.beginPath();
+    g.ellipse(x, y, r(4, 22), r(2, 8), r(0, 3.14), 0, Math.PI * 2);
+    g.fillStyle = 'rgba(150,60,40,0.12)';
+    g.fill();
+  }
+  // a blind-tooled band between the gold rules: little diamonds and dots pressed into the leather, no gold
+  const band = (x: number, y: number) => {
+    for (const [dx, dy, a] of [[1.5, 1.5, 'rgba(0,0,0,0.45)'], [-1, -1, 'rgba(190,110,80,0.18)'], [0, 0, 'rgba(40,6,4,0.55)']] as const) {
+      g.fillStyle = a;
+      g.beginPath();
+      g.moveTo(x + dx, y - 9 + dy); g.lineTo(x + 7 + dx, y + dy); g.lineTo(x + dx, y + 9 + dy); g.lineTo(x - 7 + dx, y + dy);
+      g.closePath();
+      g.fill();
+      g.beginPath(); g.arc(x + 17 + dx, y + dy, 2.6, 0, 7); g.fill();
+    }
+  };
+  for (let x = 140; x < PW - 140; x += 34) { band(x, 95); band(x, PH - 95); }
+  for (let y = 140; y < PH - 140; y += 34) { g.save(); g.translate(95, y); g.rotate(Math.PI / 2); band(0, 0); g.restore(); g.save(); g.translate(PW - 95, y); g.rotate(Math.PI / 2); band(0, 0); g.restore(); }
+  const gilt = g.createLinearGradient(0, 0, PW, PH);   // gold leaf catches the light unevenly
+  for (const [at, c] of [[0, '#f6d982'], [0.22, '#b8832c'], [0.45, '#f0c45c'], [0.7, '#9c6a22'], [1, '#e2b04e']] as const) gilt.addColorStop(at, c);
+  g.strokeStyle = gilt;
   for (const [inset, width] of [[46, 10], [72, 3], [118, 5]]) {
     g.lineWidth = width;
     g.strokeRect(inset, inset, PW - inset * 2, PH - inset * 2);
@@ -225,7 +254,7 @@ function coverArt(g: G) {
     g.quadraticCurveTo(90, 40, 70, 70);
     g.quadraticCurveTo(40, 90, 0, 230);
     g.closePath();
-    g.fillStyle = GOLD;
+    g.fillStyle = gilt;
     g.fill();
     g.lineWidth = 4;
     g.strokeStyle = '#2a0b06';
