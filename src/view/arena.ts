@@ -1,6 +1,7 @@
 // The fight as seen: runs the sim one frame at a time and dresses its state up. Shared by the game, the
 // training room and the move viewer; menus, clocks and rounds belong to whoever owns the arena.
 import * as THREE from 'three';
+import type { HeadOnScreen } from './game/place';
 import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, hurtbox, MAX_HP, moveOf, STAGE_HALF, step, SUPER_FREEZE, world } from '../sim/game';
 import { Box, CharId, ROSTER } from '../sim/moves';
 import { hushVoices, playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
@@ -373,6 +374,20 @@ export class Arena {
     const p = head.add(new THREE.Vector3(0, 0.08, 0.1)).project(this.camera);
     if (p.z > 1) return null;
     return [(p.x * 0.5 + 0.5) * window.innerWidth, (-p.y * 0.5 + 0.5) * window.innerHeight];
+  }
+
+  /** A fighter's head on screen, in pixels: its middle, its size and which way they face, for a balloon to keep clear of. */
+  headOnScreen(side: 0 | 1): HeadOnScreen | null {
+    const bone = this.sides[side]?.view.bone('Head')?.getWorldPosition(new THREE.Vector3());
+    if (!bone) return null;
+    const W = window.innerWidth, H = window.innerHeight;
+    const px = (v: THREE.Vector3): [number, number, number] => { const p = v.project(this.camera); return [(p.x * 0.5 + 0.5) * W, (-p.y * 0.5 + 0.5) * H, p.z]; };
+    const mid = bone.clone().add(new THREE.Vector3(0, 0.1, 0));
+    const [x, y, z] = px(mid.clone());
+    if (z > 1) return null;
+    const top = px(mid.clone().add(new THREE.Vector3(0, 0.14, 0)));
+    const ahead = px(mid.clone().add(new THREE.Vector3((this.game?.f[side]?.facing ?? (side ? -1 : 1)) * 0.3, 0, 0)));
+    return { x, y, r: Math.hypot(top[0] - x, top[1] - y), dir: ahead[0] >= x ? 1 : -1 };
   }
 
   setup(picks: [CharId, CharId], training: boolean, intro = 0, talk = false) {

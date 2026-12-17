@@ -336,7 +336,7 @@ function fightFrame() {
     else if (arena.spoken === 2 && !banter.said(1) && !banter.busy) banter.say(1);   // the second balloon comes with the second voice, once the first has had its say
     else if (arena.intro <= 6) banter.end();
   }
-  banter.tick((side) => arena.mouthOnScreen(side));
+  banter.tick((side) => arena.mouthOnScreen(side), (side) => arena.headOnScreen(side));
   arena.chatting = round === 1 && (banter.busy || (arena.spoken === 2 && !banter.said(1)));
   const live = arena.intro === 0 && g.over === 0;
   if (live && ended === 0 && !g.cinema) clock--;          // the story stops while a super is told

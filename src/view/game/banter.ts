@@ -2,6 +2,7 @@
 // opens on them, picked for the matchup when there is one, and a parting shot written for the one who lost.
 import { CharId } from '../../sim/moves';
 import { AURA } from '../hud';
+import { HeadOnScreen, placeBalloon } from './place';
 
 type Pair = `${CharId}:${CharId}`;
 
@@ -89,7 +90,7 @@ function join(parts: string[], most: number) {
 }
 
 type Balloon = { node: HTMLElement; svg: SVGSVGElement; shown: HTMLElement; rest: HTMLElement; text: string; born: number; at: [number, number] | null;
-  more: string[]; done: number };
+  more: string[]; done: number; c: [number, number] | null; pick: number };
 
 /** The two speech balloons over the opening shot: round comic balloons, lettered in, each with its tail on the
  *  speaker's mouth. A press finishes the line being lettered; the game skips the rest of the talk on the next. */
@@ -129,7 +130,7 @@ export class Banter {
     words.append(shown, rest);
     node.append(svg, words);
     document.body.append(node);
-    this.bubbles[side] = { node, svg, shown, rest, text: first, born: performance.now(), at: null, more, done: 0 };
+    this.bubbles[side] = { node, svg, shown, rest, text: first, born: performance.now(), at: null, more, done: 0, c: null, pick: -1 };
   }
 
   /** Turns a balloon to its next page: the words change and it pops again where it is. */
@@ -163,7 +164,7 @@ export class Banter {
   finish() { for (const b of this.bubbles) if (b) { b.shown.textContent = b.text; b.rest.textContent = ''; } }
 
   /** Each frame: letters the lines in and keeps each balloon over its speaker, its tail on their mouth. */
-  tick(mouth: (side: 0 | 1) => [number, number] | null) {
+  tick(mouth: (side: 0 | 1) => [number, number] | null, head: (side: 0 | 1) => HeadOnScreen | null = () => null) {
     const now = performance.now();
     this.bubbles.forEach((b, side) => {
       if (!b || b.node.classList.contains('gone')) return;
@@ -175,24 +176,24 @@ export class Banter {
       }
       const m = mouth(side as 0 | 1);
       if (m) b.at = b.at ? [b.at[0] + (m[0] - b.at[0]) * 0.25, b.at[1] + (m[1] - b.at[1]) * 0.25] : m;
-      if (b.at) this.draw(b, side as 0 | 1);
+      if (b.at) this.draw(b, head(side as 0 | 1), head((1 - side) as 0 | 1));
     });
   }
 
   /** The balloon and its tail as one shape with one even outline: the outline is both drawn fat underneath, the
    *  paper on top, so where the tail meets the balloon there is no seam. */
-  private draw(b: Balloon, side: 0 | 1) {
+  private draw(b: Balloon, me: HeadOnScreen | null, other: HeadOnScreen | null) {
     const vh = window.innerHeight / 100, vw = window.innerWidth / 100;
     const w = b.node.offsetWidth, h = b.node.offsetHeight;
     // an ellipse through the corners of the words' box is that box times root two; a little more keeps the letters off the ink
     // and never flatter than about two to three, so a short wide line still gets a round balloon, not a squashed oval
     const rx = w * 0.5 * Math.SQRT2 + 1.2 * vh, ry = Math.max(h * 0.5 * Math.SQRT2 + 1.4 * vh, rx * 0.68);
     const [mx, my] = b.at!;
-    // up and to the inside of the speaker, kept on screen
-    let cx = mx + (side === 0 ? 1 : -1) * rx * 0.45;
-    let cy = my - ry - 9 * vh;
-    cx = Math.min(window.innerWidth - rx - 2 * vw, Math.max(rx + 2 * vw, cx));
-    cy = Math.min(window.innerHeight * 0.62, Math.max(ry + 2 * vh, cy));
+    // ahead of the speaker's face, clear of both heads, kept on screen; it eases from spot to spot as they move
+    const want = placeBalloon(me ?? { x: mx, y: my, r: 4 * vh, dir: 1 }, other, rx, ry, window.innerWidth, window.innerHeight, b.pick);
+    b.pick = want.pick;
+    b.c = b.c ? [b.c[0] + (want.cx - b.c[0]) * 0.2, b.c[1] + (want.cy - b.c[1]) * 0.2] : [want.cx, want.cy];
+    const [cx, cy] = b.c;
     b.node.style.left = `${cx - w / 2}px`;
     b.node.style.top = `${cy - h / 2}px`;
     // the tail: two points on the rim either side of where it leaves, curving to a fine tip short of the mouth
@@ -202,7 +203,7 @@ export class Banter {
     const [ax, ay] = rim(leave - 0.11), [bx, by] = rim(leave + 0.11);        // a slim root: the tail is a quill stroke, not a wedge
     const reach = Math.max(0, len - 3.2 * vh);                          // stop short of the face
     const tx = (dx / len) * reach, ty = (dy / len) * reach;
-    const bend = (side === 0 ? -1 : 1) * 0.18 * reach;                   // a slight sweep, as a letterer draws it
+    const bend = (dx > 0 ? 1 : -1) * 0.18 * reach;                   // a slight sweep, as a letterer draws it
     const qx = (ax + bx) / 2 * 0.5 + tx * 0.5 + (-dy / len) * bend, qy = (ay + by) / 2 * 0.5 + ty * 0.5 + (dx / len) * bend;
     const tail = `M${ax},${ay} Q${qx},${qy} ${tx},${ty} Q${qx + (bx - ax) * 0.15},${qy + (by - ay) * 0.15} ${bx},${by} Z`;
     const ink = Math.max(2.5, 0.42 * vh);
