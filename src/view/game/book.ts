@@ -1,9 +1,10 @@
 // The opening: a leather storybook in candlelight. Its cover swings open, the pages turn through the tale,
 // and the last spread is the main menu. Pages are painted on canvas; a shader lights and curls them.
+import { DIFFICULTY_NAME, getDifficulty } from '../cpu';
 import * as THREE from 'three';
 import { CharId, ROSTER } from '../../sim/moves';
 import { Roster } from '../arena';
-import { CANS, crown, scrawl, scuff, splat, wall } from '../graffiti';
+import { scrawl, scuff, wall } from '../graffiti';
 import { illustrate } from '../illustrate';
 import { AURA } from '../hud';
 import { face } from '../fonts';
@@ -45,101 +46,24 @@ function parchment(g: G, seed: number) {
   g.fillRect(0, 0, PW, PH);
 }
 
-function leaf(g: G, x: number, y: number, angle: number, size: number, colour: string) {
-  g.save();
-  g.translate(x, y);
-  g.rotate(angle);
-  g.beginPath();
-  g.moveTo(0, 0);
-  g.quadraticCurveTo(size * 0.5, -size * 0.45, size, 0);
-  g.quadraticCurveTo(size * 0.5, size * 0.45, 0, 0);
-  g.fillStyle = colour;
-  g.fill();
-  g.lineWidth = 2.5;
-  g.strokeStyle = INK;
-  g.stroke();
-  g.beginPath();
-  g.moveTo(size * 0.1, 0);
-  g.lineTo(size * 0.8, 0);
-  g.stroke();
-  g.restore();
-}
-
-/** Climbing vines round the margin, with gold berries, as in an illuminated manuscript. */
-function border(g: G, seed: number) {
+/** A plain double rule round the margin, as a well-set book has: a firm line and a hairline inside it. */
+function border(g: G, _seed: number) {
   if (mine.page) return;                        // a supplied page brings its own
-  const r = dice(seed);
   g.strokeStyle = INK;
-  g.lineWidth = 3;
-  g.strokeRect(44, 44, PW - 88, PH - 88);
-  g.lineWidth = 9;
-  g.strokeStyle = GOLD;
-  g.strokeRect(56, 56, PW - 112, PH - 112);
-  const run = (x0: number, y0: number, x1: number, y1: number) => {
-    const length = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / length, dy = (y1 - y0) / length;
-    g.beginPath();
-    for (let d = 0; d <= length; d += 6) {
-      const wave = Math.sin(d / 46) * 13;
-      g.lineTo(x0 + dx * d - dy * wave, y0 + dy * d + dx * wave);
-    }
-    g.lineWidth = 5;
-    g.strokeStyle = '#3f5c2e';
-    g.stroke();
-    for (let d = 30; d < length - 20; d += r(44, 68)) {
-      const wave = Math.sin(d / 46) * 13, x = x0 + dx * d - dy * wave, y = y0 + dy * d + dx * wave;
-      const along = Math.atan2(dy, dx);
-      leaf(g, x, y, along + (r() < 0.5 ? 1 : -1) * r(0.7, 1.4), r(22, 36), r() < 0.7 ? '#5d7f3a' : '#2f6b66');
-      if (r() < 0.35) {
-        g.beginPath();
-        g.arc(x + r(-16, 16), y + r(-16, 16), r(6, 10), 0, Math.PI * 2);
-        g.fillStyle = r() < 0.6 ? GOLD : RED;
-        g.fill();
-        g.lineWidth = 2.5;
-        g.strokeStyle = INK;
-        g.stroke();
-      }
-    }
-  };
-  run(88, 92, PW - 88, 92);
-  run(PW - 90, 100, PW - 90, PH - 100);
-  run(PW - 88, PH - 92, 88, PH - 92);
-  run(90, PH - 100, 90, 100);
-  for (const [x, y] of [[88, 92], [PW - 90, 92], [PW - 90, PH - 92], [88, PH - 92]]) {
-    for (let k = 0; k < 6; k++) leaf(g, x, y, (k / 6) * Math.PI * 2, 44, k % 2 ? RED : '#2f6b66');
-    g.beginPath();
-    g.arc(x, y, 17, 0, Math.PI * 2);
-    g.fillStyle = GOLD;
-    g.fill();
-    g.lineWidth = 3;
-    g.stroke();
-  }
+  g.lineWidth = 4;
+  g.strokeRect(70, 70, PW - 140, PH - 140);
+  g.lineWidth = 1.5;
+  g.strokeRect(84, 84, PW - 168, PH - 168);
 }
 
-/** A great painted initial in a gilt square, then the text flowing round it. */
+/** A large red initial, then the text flowing round it. */
 export function story(g: G, text: string, top: number, size = 56) {
   const left = 170, width = PW - 340, lead = size * 1.42;
-  const frame = art('cut/initial');
-  if (ready(frame)) g.drawImage(frame, left, top, 210, 224);
-  else {
-  g.fillStyle = RED;
-  g.fillRect(left, top, 210, 224);
-  g.lineWidth = 8;
-  g.strokeStyle = GOLD;
-  g.strokeRect(left + 10, top + 10, 190, 204);
-  g.lineWidth = 3;
-  g.strokeStyle = INK;
-  g.strokeRect(left, top, 210, 224);
-  const r = dice(text.length);
-  for (let i = 0; i < 14; i++) leaf(g, left + 105, top + 112, r(0, 6.3), r(60, 104), 'rgba(217,164,60,0.35)');
-  }
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = `190px ${face('dropcap')}`;
-  g.lineWidth = 10;
-  g.strokeStyle = INK;
-  g.strokeText(text[0], left + 105, top + 122);
-  g.fillStyle = '#f3d98b';
-  g.fillText(text[0], left + 105, top + 122);
+  g.font = `220px ${face('dropcap')}`;
+  g.fillStyle = RED;
+  g.fillText(text[0], left + 105, top + 118);
 
   g.textAlign = 'left';
   g.textBaseline = 'alphabetic';
@@ -165,22 +89,17 @@ export function story(g: G, text: string, top: number, size = 56) {
 }
 
 function fleuron(g: G, x: number, y: number) {
-  const art_ = art('cut/fleuron');
-  if (ready(art_)) return void g.drawImage(art_, x - 220, y - (220 * art_.naturalHeight) / art_.naturalWidth, 440, (440 * art_.naturalHeight) / art_.naturalWidth);
-  for (const side of [-1, 1]) {
-    g.beginPath();
-    g.moveTo(x + side * 20, y);
-    g.bezierCurveTo(x + side * 90, y - 40, x + side * 150, y + 30, x + side * 190, y - 6);
-    g.lineWidth = 4;
-    g.strokeStyle = INK;
-    g.stroke();
-    leaf(g, x + side * 96, y - 8, side > 0 ? -0.9 : Math.PI + 0.9, 34, RED);
-  }
+  g.strokeStyle = INK;
+  g.lineWidth = 2.5;
   g.beginPath();
-  g.arc(x, y, 14, 0, Math.PI * 2);
-  g.fillStyle = GOLD;
-  g.fill();
+  g.moveTo(x - 150, y); g.lineTo(x - 22, y);
+  g.moveTo(x + 22, y); g.lineTo(x + 150, y);
   g.stroke();
+  g.beginPath();
+  g.moveTo(x, y - 10); g.lineTo(x + 10, y); g.lineTo(x, y + 10); g.lineTo(x - 10, y);
+  g.closePath();
+  g.fillStyle = RED;
+  g.fill();
 }
 
 /** Set the book face at `size`, or smaller where the text would run wider than `room`. */
@@ -466,21 +385,15 @@ function medallion(g: G, cx: number, cy: number, R: number) {
   g.restore();
 }
 
-/** What somebody has done to a page: paint behind the pictures, and their own opinion on top. */
-function vandal(g: G, n: number) {
-  const can = CANS[n % CANS.length], next = CANS[(n + 2) % CANS.length];
-  splat(g, n % 2 ? 190 : PW - 200, 250 + (n % 3) * 190, 70, can, n + 2);
-  splat(g, n % 2 ? PW - 170 : 180, PH - 330, 46, next, n + 5);
-}
-
 export interface Choice { id: string; numeral: string; label: string; sub: string }
 export const CHOICES: Choice[] = [
   { id: 'cpu', numeral: 'I', label: 'Challenge a Rival', sub: 'one player against the book' },
   { id: 'versus', numeral: 'II', label: 'Two Readers', sub: 'two players side by side' },
   { id: 'lessons', numeral: 'III', label: 'The Lesson Book', sub: 'learn the craft in the practice room' },
-  { id: 'desk', numeral: 'IV', label: "The Writer's Desk", sub: 'developer rooms' },
+  { id: 'settings', numeral: 'IV', label: 'Settings', sub: 'how hard the rival fights, and the sound' },
+  { id: 'desk', numeral: 'V', label: "The Writer's Desk", sub: 'developer rooms' },
 ];
-const MENU_TOP = 430, MENU_STEP = 190;
+const MENU_TOP = 420, MENU_STEP = 158;
 
 function menuPage(g: G, at: number, on: Device = 'keys') {
   parchment(g, 404);
@@ -491,104 +404,31 @@ function menuPage(g: G, at: number, on: Device = 'keys') {
   g.fillStyle = RED;
   g.fillText('Chapters', PW / 2, 255);
   fleuron(g, PW / 2, 312);
-  CHOICES.forEach((c, i) => {
+  CHOICES.forEach((c_, i) => {
+    const c = c_.id === 'settings' ? { ...c_, sub: `rival on ${DIFFICULTY_NAME[getDifficulty()].toLowerCase()}, and the sound` } : c_;
     const y = MENU_TOP + i * MENU_STEP;
-    if (i === at) {                                   // a textured paintbrush swipe across the chosen chapter
-      const r = dice(i + 3);
-      const page = g;
-      const sheet = canvas(PW, PH);
-      g = sheet.getContext('2d')!;
-      g.save();
-      g.lineCap = 'butt';                             // square ends, bitten ragged below, so it stays inside the vines
-      g.lineJoin = 'round';
-      // Layered wide bristle strokes for a soft, organic painted body
-      const bands: [number, number, string, number][] = [
-        [y - 22, 84, '#9c1420', 0.35],
-        [y + 34, 80, '#9c1420', 0.35],
-        [y + 8, 146, '#c11f2b', 0.94],
-        [y - 6, 70, '#d12936', 0.55],
-      ];
-      for (const [cy, width, colour, alpha] of bands) {
-        g.globalAlpha = alpha;
-        g.strokeStyle = colour;
-        g.lineWidth = width;
-        g.beginPath();
-        g.moveTo(140 + r(0, 22), cy + r(-8, 8));
-        g.quadraticCurveTo(PW * 0.5, cy + r(-14, 14), PW - 140 - r(0, 22), cy + r(-8, 8));
-        g.stroke();
-      }
-      // Fine dry-brush bristle streaks at the top, bottom, and tapered ends
-      for (let b = 0; b < 22; b++) {
-        const bx0 = 132 + r(0, 60), bx1 = PW - 132 - r(0, 60);
-        const by = y + r(-66, 80);
-        g.globalAlpha = r(0.28, 0.72);
-        g.strokeStyle = b % 3 === 0 ? '#8c111b' : '#c11f2b';
-        g.lineWidth = r(2.5, 8);
-        g.beginPath();
-        g.moveTo(bx0, by + r(-6, 6));
-        g.quadraticCurveTo(PW * 0.5, by + r(-10, 10), bx1, by + r(-6, 6));
-        g.stroke();
-      }
-      g.restore();
-      // worn like a real dry brush: torn ends, gaps where the bristles skipped, flecks knocked out of the body
-      g.save();
-      g.globalCompositeOperation = 'destination-out';
-      for (let k = 0; k < 46; k++) {                  // bristle gaps running along the stroke
-        g.globalAlpha = r(0.35, 0.95);
-        g.lineWidth = r(1.5, 5);
-        const gy = y + (r() < 0.5 ? r(-62, -46) : r(64, 80)), gx = r(110, PW - 260);   // along the edges, not through the words
-        g.beginPath();
-        g.moveTo(gx, gy);
-        g.quadraticCurveTo(gx + r(60, 140), gy + r(-3, 3), gx + r(140, 320), gy + r(-4, 4));
-        g.stroke();
-      }
-      for (let k = 0; k < 220; k++) {                 // flecks at the torn ends, bunched toward the very edge
-        const e = r(0, 1) ** 2 * 200, fx = r(0, 1) < 0.5 ? 130 + e : PW - 130 - e, fy = y + r(-70, 86);
-        g.globalAlpha = r(0.5, 1);
-        g.beginPath();
-        g.ellipse(fx, fy, r(1, 7), r(0.8, 3), r(-0.3, 0.3), 0, Math.PI * 2);
-        g.fill();
-      }
-      for (let k = 0; k < 40; k++) {                  // and a few dry scratches through the body
-        g.globalAlpha = r(0.3, 0.8);
-        g.beginPath();
-        g.ellipse(r(200, PW - 200), y + (r() < 0.5 ? r(-60, -44) : r(66, 82)), r(3, 16), r(0.6, 1.6), r(-0.1, 0.1), 0, Math.PI * 2);
-        g.fill();
-      }
-      for (const end of [-1, 1]) {                    // ragged ends, bitten in by the bristles
-        for (let k = 0; k < 18; k++) {
-          const ey = y + r(-66, 86), ex = end < 0 ? r(112, 190) : r(PW - 190, PW - 112);
-          g.globalAlpha = k < 12 ? 1 : 0.6;
-          g.beginPath();
-          g.ellipse(ex + end * 24, ey, r(22, 60), r(3, 10), r(-0.2, 0.2), 0, Math.PI * 2);
-          g.fill();
-        }
-      }
-      g.restore();
-      g = page;
-      g.drawImage(sheet, 0, 0);
-      crown(g, 150, y - 74, 70, '#ffd23a', -0.3);
+    if (i === at) {                                   // the chosen chapter sits on a flat band of the book's red
+      g.fillStyle = '#8f1d22';
+      g.fillRect(120, y - 72, PW - 240, 150);
+      g.fillStyle = '#f3d98b';
+      g.fillRect(120, y - 72, 10, 150);
     }
     g.textAlign = 'center';
     g.lineJoin = 'round';
     const chosen = i === at;
-    // the chosen chapter: bright paper-white letters with a thick ink edge, a size up, so they read on the red
-    fit(g, c.label, chosen ? 96 : 88, PW - 420);
-    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 14; g.strokeText(c.label, PW / 2 + 44, y + 4); }
+    // the chosen chapter in paper-white on the red, the same size as the rest
+    fit(g, c.label, 88, PW - 420);
     g.fillStyle = chosen ? '#fffaf0' : INK;
     g.fillText(c.label, PW / 2 + 44, y + 4);
     fit(g, c.sub, 54, PW - 420);
-    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 9; g.strokeText(c.sub, PW / 2 + 44, y + 62); }
     g.fillStyle = chosen ? '#ffe9b8' : '#6d4a32';
     g.fillText(c.sub, PW / 2 + 44, y + 62);
-    g.font = `${chosen ? 66 : 58}px ${face('numeral')}`;
-    if (chosen) { g.strokeStyle = '#1d0f14'; g.lineWidth = 10; g.strokeText(c.numeral, 178, y); }
+    g.font = `58px ${face('numeral')}`;
     g.fillStyle = chosen ? '#ffe9b8' : '#8d2a22';
     g.fillText(c.numeral, 178, y);
   });
   hintLine(g, on, PH - 175);
-  splat(g, 130, 210, 36, '#49c6f2', 12);
-  scuff(g, PW, PH, 21, 0.5);
+  scuff(g, PW, PH, 21, 0.3);
 }
 
 /** How to work the menu, in the buttons of whatever was touched last: keycaps for the keyboard, the coloured
@@ -812,12 +652,12 @@ export function leaves(panel: Panel) {
     const y = story(g, text, 260, 80);
     picture(g, 230, Math.max(y + 40, 760), PW - 460, 400, seed, vignette, undefined, false);
   };
-  const page = (seed: number, draw: (g: G) => void) => (g: G) => { parchment(g, seed); border(g, seed + 3); vandal(g, seed / 10 | 0); draw(g); g.textAlign = 'center'; g.font = `38px ${face('folio')}`; g.fillStyle = INK; g.fillText(`${(seed - 1) / 10 | 0}`, PW / 2, PH - 96); scuff(g, PW, PH, seed, 0.5); };
+  const page = (seed: number, draw: (g: G) => void) => (g: G) => { parchment(g, seed); border(g, seed + 3); draw(g); scuff(g, PW, PH, seed, 0.3); };
   const side = Math.PI / 2;                                            // turned to walk across the page
 
   const lefts = [
     page(11, (g) => {
-      tale(g, 'Once upon a time, every tale ended the same way.', 3, [
+      tale(g, "Every tale in this book ends with someone else's name.", 3, [
         { id: 'snowwhite', shot: { clip: 'walkF', frame: 10, turn: side }, x: 335, shadow: true, size: 0.29 },
         { id: 'goldilocks', shot: { clip: 'walkF', frame: 24, turn: side }, x: 422, shadow: true, size: 0.29 },
         { id: 'redhood', shot: { clip: 'walkF', frame: 4, turn: side }, x: 510, shadow: true, size: 0.29 },
@@ -826,13 +666,13 @@ export function leaves(panel: Panel) {
       ]);
     }),
     page(31, (g) => {
-      tale(g, 'Then one night, the heroes climbed off their pages.', 5, [
+      tale(g, 'Tonight five of them tore out of their stories to settle it.', 5, [
         { id: 'pan', shot: { clip: 'idle~floating', frame: 20, turn: 0.9 }, x: 430, size: 0.32 },
         { id: 'snowwhite', shot: { clip: 'idle', frame: 30, turn: -0.7 }, x: 600, size: 0.33 },
       ]);
     }),
     page(51, (g) => {
-      tale(g, 'The Book made one last rule: fight for the final page.', 7, [
+      tale(g, 'One fight each. Last one standing wins the book.', 7, [
         { id: 'redhood', shot: { clip: 'idle~angry', frame: 20, turn: side }, x: 360, shadow: true, size: 0.34 },
         { id: 'star', shot: { clip: 'idle', frame: 40, turn: -side }, x: 660, shadow: true, size: 0.34 },
       ]);
@@ -861,7 +701,7 @@ export function leaves(panel: Panel) {
         g.fillText(name, 0, 0);
         g.restore();
       });
-      caption(g, 'Choose your hero, reader.', PH - 160, 70);
+      caption(g, 'Pick a fighter.', PH - 170, 70);
     }),
   ];
   const rights = [
@@ -870,21 +710,18 @@ export function leaves(panel: Panel) {
         { id: 'goldilocks', shot: { clip: 'idle~fighting-idle', frame: 30, turn: 1.25 }, x: 340, size: 0.92 },
         { id: 'redhood', shot: { clip: 'idle~bouncing-fight-idle', frame: 12, turn: -1.25 }, x: 680, size: 0.92 },
       ]);
-      caption(g, 'Goldilocks wanted a fight. So did Red.', PH - 160, 64);
     }),
     page(41, (g) => {
       picture(g, 130, 170, PW - 260, 1000, 41, [
         { id: 'star', shot: { clip: 'idle', frame: 10, turn: -side }, x: 820, shadow: true, size: 0.62 },
-        { id: 'snowwhite', shot: { clip: '236S', frame: 18, turn: 1.1 }, x: 370, size: 0.8 },
-        { id: 'pan', shot: { clip: 'superIntro', frame: 55, turn: -0.9 }, x: 650, size: 0.74 },
+        { id: 'snowwhite', shot: { clip: '236S', frame: 18, turn: 1.1 }, x: 345, size: 0.8 },
+        { id: 'pan', shot: { clip: 'superIntro', frame: 55, turn: -0.9 }, x: 640, size: 0.74 },
       ]);
-      caption(g, 'Nobody stayed on their page.', PH - 160, 64);
     }),
     page(61, (g) => {
       picture(g, 130, 170, PW - 260, 1000, 61, [
         { id: 'redhood', shot: { clip: 'superIntro', frame: 70, turn: 0.5 }, x: PW / 2, size: 1.0 },
       ]);
-      caption(g, 'Only one of them gets the last word.', PH - 160, 64);
     }),
   ];
   return { lefts, rights };
@@ -939,8 +776,7 @@ export class Book {
     this.board.position.z = -0.06;
     this.scene.add(this.board);
     const r = dice(7);
-    const street = wall({ width: 2400, height: 1600, seed: 31, clouds: [[0.3, 0.42, 0.2, '#8f7bff'], [0.72, 0.6, 0.22, '#e8323c']],
-      words: [['wake up', 0.26, 0.36, 0.05, '#4fe06a', -0.25], ['BRAWL', 0.745, 0.37, 0.06, '#ffb524', 0.18], ['tales lie', 0.255, 0.64, 0.045, '#f4ead2', 0.1], ['who says?', 0.75, 0.65, 0.042, '#49c6f2', -0.15]] });
+    const street = wall({ width: 2400, height: 1600, seed: 31, clouds: [[0.3, 0.42, 0.2, '#8f7bff'], [0.72, 0.6, 0.22, '#e8323c']] });
     const wood = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ map: texture(street) }));
     wood.position.z = -0.12;
     this.scene.add(wood);
@@ -977,6 +813,8 @@ export class Book {
 
   private device: Device = 'keys';
   /** Redraw the menu's how-to line for the keyboard or the pad just picked up. */
+  /** Draws the menu page again, as after the settings change. */
+  refresh() { this.drawMenu(); }
   relabel(on: Device) {
     if (on === this.device) return;
     this.device = on;

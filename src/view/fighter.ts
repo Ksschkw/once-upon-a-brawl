@@ -312,6 +312,50 @@ const LEG_STRIP: [number, number] = [0.08, 4];
  * pulling one row of triangles into long slivers. Vertices hung on any other joint (skirt, spine) stay as they are,
  * and a vertex never picks up the far leg's weight.
  */
+/** Sleeping Beauty's side locks were modelled hanging forward past her cheeks, a flat sheet that from the side stood
+ *  in front of her whole face and looked cut off. Each lock at the sides is drawn back behind the line of her cheek
+ *  (more the further forward it was), and a little out, so from the side her profile shows and the hair falls
+ *  behind it; the front view, where the locks frame her face, hardly changes. */
+function tuckLocks(mesh: THREE.SkinnedMesh) {
+  const g = mesh.geometry;
+  if (g.userData.tucked) return;
+  g.userData.tucked = true;
+  const pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+  const bones = mesh.skeleton.bones, head = bones.findIndex((b) => b.name === 'Head');
+  if (!si || !sw || head < 0) return;
+  const headAt = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(mesh.skeleton.boneInverses[head]).invert());
+  const toBind = mesh.bindMatrix, fromBind = mesh.bindMatrixInverse;
+  const v = new THREE.Vector3();
+  // the face: the tip of the nose is the furthest forward of the head's own skin, near the middle
+  const hairy = (i: number) => { let w = 0; for (let c = 0; c < 4; c++) if (bones[si.getComponent(i, c)]?.name.startsWith('Hair')) w += sw.getComponent(i, c); return w; };
+  const headOnly = (i: number) => { for (let c = 0; c < 4; c++) if (bones[si.getComponent(i, c)] === bones[head] && sw.getComponent(i, c) > 0.95) return true; return false; };
+  let nose = -Infinity, noseY = 0;
+  for (let i = 0; i < pos.count; i++) {
+    if (hairy(i) > 0 || !headOnly(i)) continue;
+    v.fromBufferAttribute(pos, i).applyMatrix4(toBind).sub(headAt);
+    if (Math.abs(v.x) < 0.015 && v.z > nose) { nose = v.z; noseY = v.y; }
+  }
+  if (!Number.isFinite(nose)) return;
+  const cheek = nose * 0.35, brow = noseY + 0.035;      // behind the cheek line a lock no longer hides the profile
+  let moved = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const w = hairy(i);
+    if (w < 0.05) continue;
+    v.fromBufferAttribute(pos, i).applyMatrix4(toBind).sub(headAt);
+    const side = Math.abs(v.x);
+    if (side < 0.01 || v.z <= cheek || v.y > brow + 0.08) continue;   // the parting over the brow, and the crown, stay
+    const k = Math.min(1, (side - 0.01) / 0.02) * Math.min(1, w * 3) * Math.min(1, (brow + 0.08 - v.y) / 0.05);
+    const z = cheek + (v.z - cheek) * 0.25;
+    v.z += (z - v.z) * k;
+    v.x += Math.sign(v.x) * 0.015 * k;
+    v.add(headAt).applyMatrix4(fromBind);
+    pos.setXYZ(i, v.x, v.y, v.z);
+    moved++;
+  }
+  pos.needsUpdate = true;
+  g.userData.tuckedCount = moved;
+}
+
 function relaxHips(mesh: THREE.SkinnedMesh, rounds = 6) {
   const g = mesh.geometry;
   if (g.userData.relaxed) return;
@@ -873,6 +917,7 @@ export class Fighter {
     const boots = BOOTS[asset.name ?? ''];
     if (boots) model.updateMatrixWorld(true);
     if (RELAX_HIPS.has(asset.name ?? '')) for (const mesh of this.meshes) if (mesh.name === 'body') relaxHips(mesh);
+    if (asset.name === 'star') for (const mesh of this.meshes) if (mesh.name === 'body') tuckLocks(mesh);
     for (const mesh of this.meshes) {
       const source = mesh.material as THREE.MeshStandardMaterial;
       if (boots && source.map && !mesh.userData.veil && mesh.name === 'body') source.map = repaintBoots(mesh, source.map, boots);

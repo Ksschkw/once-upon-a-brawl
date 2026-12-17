@@ -64,10 +64,7 @@
 
 /* ---------- pause ---------- */
 .pause { background: #0b0710d0; display: flex; justify-content: center; align-items: center; }
-.pause .sheet { position: relative; background: var(--paper) var(--worn); color: var(--ink); box-shadow: 1.2vh 1.2vh 0 #000c; padding: 2vh 3vw 2.4vh; width: min(64vw, 112vh); text-align: center; transform: rotate(-.8deg); }
-.pause .sheet::before, .pause .sheet::after { content: ''; position: absolute; top: -1.4vh; width: 14vh; height: 3.4vh; background: #e8dcaee0; }
-.pause .sheet::before { left: -4vh; transform: rotate(-32deg); }
-.pause .sheet::after { right: -4vh; transform: rotate(32deg); }
+.pause .sheet { position: relative; background: var(--paper) var(--worn); color: var(--ink); box-shadow: 0 1.6vh 4vh #0009; padding: 2vh 3vw 2.4vh; width: min(64vw, 112vh); text-align: center; }
 .pause h1 { margin: 0 0 1vh; font: 400 5vh var(--f-head); color: var(--blood); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
 /* the bookmark: the menu on the left, then the keys and this fighter's moves as lists that read at a glance */
 .pause .sheet { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.5fr); gap: 0 3vw; width: min(90vw, 160vh); padding: 3vh 3vw 3.4vh; text-align: left; align-items: start; }
@@ -145,3 +142,15 @@ body.still-frame::after { content: ''; position: fixed; inset: 0; z-index: 2; po
 body.still-frame::before { content: ''; position: fixed; inset: 0; z-index: 2; pointer-events: none;
   box-shadow: inset 0 0 0 1.6vh #fffaf0, inset 0 0 0 2.1vh #120a10; animation: still-in .2s ease-out both; }
 @keyframes still-in { from { opacity: 0; } }
+
+/* ---------- settings ---------- */
+.settings .sheet { display: block; width: min(70vw, 100vh); text-align: left; transform: none; }
+.settings h1 { text-align: center; }
+.settings .setting { display: flex; align-items: center; gap: 2vw; padding: .8vh 1.2vw; border-left: .6vh solid transparent; }
+.settings .setting.on { border-left-color: var(--blood); background: #0000000d; }
+.settings .setting b { width: 11vw; font: 400 2.6vh var(--f-book); }
+.settings .setting span { flex: 1; display: flex; gap: 1vw; align-items: center; }
+.settings .setting .tab { display: inline-block; min-width: 0; margin: 0; font-size: 2.2vh; }
+.settings input[type=range] { flex: 1; accent-color: var(--blood); }
+.settings .about { margin: .2vh 0 1.4vh calc(11vw + 3.4vw); font-size: 1.9vh; opacity: .75; }
+.settings .keys { text-align: center; font-size: 1.8vh; opacity: .7; margin-top: 2vh; }

@@ -35,9 +35,11 @@ const home = document.createElement('a');
 home.className = 'tab home';
 home.textContent = '← desk';
 home.href = page('dev/');
-home.style.left = '280px';
+home.style.left = '334px';
 document.body.append(panel, card, home);
-document.head.insertAdjacentHTML('beforeend', `<style>.hud .plot.p1{left:290px}
+document.head.insertAdjacentHTML('beforeend', `<style>.hud .plot.p1{left:330px}
+  .side-panel{width:300px;bottom:10px;padding:2px 10px 8px}.side-panel h1{font-size:17px;margin:6px 0 0}.side-panel h2{font-size:11px;margin:7px 0 3px}
+  .side-panel .row{gap:3px}.side-panel .tab{font:600 11.5px/1.2 var(--f-dev);padding:2px 7px 3px}
   .inputs{margin:4px 0}.inputs .way{display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin:2px 0}
   .inputs .way>small{width:74px;opacity:.7}.inputs i{font-style:normal;opacity:.6;margin:0 1px}.inputs .cap{font-size:12px}</style>`);
 

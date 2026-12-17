@@ -19,7 +19,7 @@ type V = [number, number, number];
 interface Cue { t: number; clip: string; from?: number; rate?: number; at?: V; to?: V; turn?: number; face?: Face }
 /** A camera key: it glides from the previous key unless `cut`. */
 interface Shot { t: number; eye: V; look: V; fov?: number; roll?: number; cut?: boolean }
-interface Line { t: number; for: number; who?: CharId; text: string }
+interface Line { t: number; for: number; who?: CharId; by?: string; text: string }
 interface Scene {
   title: string; stage: PaintedId; length: number;
   cast: Partial<Record<CharId, Cue[]>>;
@@ -28,9 +28,72 @@ interface Scene {
   calls?: { t: number; text: string; for: number; colour?: string }[];
   flashes?: number[];
   hunter?: number;                 // frame the Hunter rides through
+  /** A comic-book name card that slams in: the fighter's name and their title. */
+  plate?: { t: number; for: number; who: CharId; title: string };
+  /** The camera was set for Goldilocks, whose head joint stands at 1.413 m: lift it to the first actor's own. */
+  fit?: boolean;
+  /** The name shouted low across the frame, clear of the face. */
+  shout?: { t: number; for: number; text: string; colour: string };
 }
 
+/** The Crier calls each fighter in, then the name card, a close shot on their line, and their name shouted over
+ *  a low shot of their pose. Words from docs/STORY.md. */
+function entrance(who: CharId, o: {
+  stage: PaintedId; title: string; crier: string; line: string; call: string; colour: string;
+  walk?: boolean; hover?: number; turn?: number; face?: Face; hype?: Face;
+}): Scene {
+  const y = o.hover ?? 0, turn = o.turn ?? 0.3;
+  const arrive: Cue[] = o.walk
+    ? [{ t: 0, clip: 'walkF', at: [-3.2, y, 0], to: [0, y, 0], turn: 0.85, rate: 0.85 }, { t: 170, clip: 'intro', from: 0, rate: 0.6, at: [0, y, 0], turn, face: o.face }]
+    : [{ t: 0, clip: 'intro', from: 0, rate: 0.45, at: [0, y, 0], turn, face: o.face }];
+  return {
+    title: `Entrance: ${ROSTER[who].name}`, stage: o.stage, length: 500,
+    cast: { [who]: [
+      ...arrive,
+      { t: 240, clip: 'idle', turn: 0.15, face: o.face },
+      { t: 360, clip: 'superIntro', from: 0, rate: 0.55, turn: 0.45, face: o.hype ?? { browsangry: 1, open: 1 } },
+    ] },
+    camera: [
+      { t: 0, cut: true, eye: [0.4, 1.8, 9.5], look: [0, 1.1 + y, 0], fov: 30 },
+      { t: 169, eye: [0.2, 1.5, 6.4], look: [0, 1.05 + y, 0] },
+      { t: 170, cut: true, eye: [-1.7, 0.45 + y, 3.4], look: [0, 1.15 + y, 0], fov: 34, roll: 0.05 },
+      { t: 239, eye: [-1.3, 0.55 + y, 3.0], look: [0, 1.2 + y, 0], roll: 0.03 },
+      { t: 240, cut: true, eye: [0.3, 1.55 + y, 1.6], look: [0.02, 1.5 + y, 0], fov: 28 },
+      { t: 359, eye: [0.25, 1.55 + y, 1.4], look: [0.02, 1.51 + y, 0] },
+      { t: 360, cut: true, eye: [0.9, 0.3 + y, 2.9], look: [0, 1.1 + y, 0], fov: 42, roll: -0.1 },
+      { t: 500, eye: [0.5, 0.4 + y, 3.6], look: [0, 1.05 + y, 0], roll: -0.04 },
+    ],
+    lines: [
+      { t: 20, for: 150, by: 'The Crier', text: o.crier },
+      { t: 255, for: 100, who, text: o.line },
+    ],
+    plate: { t: 175, for: 62, who, title: o.title },
+    shout: { t: 400, for: 100, text: o.call, colour: o.colour },
+    flashes: [360],
+    fit: true,
+  };
+}
+
+const ENTRANCES: Scene[] = [
+  entrance('goldilocks', { stage: 'cottage', title: 'The Uninvited Guest', call: 'GOLDILOCKS!', colour: '#d9a43c',
+    crier: 'She came for breakfast and stayed for the fight. Mind your porridge.', line: "Morning! Who's first?",
+    face: { smile: 0.6 }, hype: { smile: 1, open: 1 } }),
+  entrance('snowwhite', { stage: 'hall', title: 'The Iron Fairest', call: 'SNOW WHITE!', colour: '#54397c', walk: true,
+    crier: 'Poisoned, buried in glass, and back on her feet. Seven gauntlets were made for her. She wore out six.',
+    line: 'Do keep this brief. I have a coffin to return.', face: { smirk: 1 }, hype: { smirk: 1, browsangry: 1 } }),
+  entrance('pan', { stage: 'lagoon', title: "The Boy Who Won't Come Down", call: 'PETER PAN!', colour: '#2e8f8a', hover: 0.35,
+    crier: 'He has never lost a fight he wanted to keep. He has never been on time for one either.',
+    line: 'You started without me? Rude.', face: { smile: 0.8 }, hype: { smile: 1, open: 1 } }),
+  entrance('redhood', { stage: 'wood', title: 'The Girl Who Left the Path', call: 'RED!', colour: '#c22a35', walk: true,
+    crier: 'She walked into the woods alone. Something with big teeth walked out in pieces.', line: 'Where is he?',
+    face: { browsangry: 1 }, hype: { angry: 1, open: 1 } }),
+  entrance('star', { stage: 'hall', title: 'A Hundred Years Rested', call: 'SLEEPING BEAUTY!', colour: '#8f7bff',
+    crier: 'She slept a century. She is fully charged.', line: '...five more minutes...',
+    face: { blink: 1, smirk: 0.4 }, hype: { blink: 1, smirk: 0.8 } }),
+];
+
 const SCENES: Scene[] = [
+  ...ENTRANCES,
   {
     title: 'The Porridge Incident', stage: 'cottage', length: 660,
     cast: {
@@ -191,13 +254,24 @@ const renderer = createRenderer();
 const overlay = new Overlay();
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 80);
 const caption = document.createElement('div');
-caption.style.cssText = "position:fixed;left:50%;bottom:11.5vh;transform:translateX(-50%);max-width:74vw;text-align:center;z-index:4;font:3.2vh var(--f-quote);color:var(--ink);background:var(--paper);padding:.5vh 2.4vw .8vh;border:3px solid var(--ink);box-shadow:6px 6px 0 #0008";
+caption.style.cssText = "position:fixed;left:50%;bottom:15vh;transform:translateX(-50%);max-width:74vw;text-align:center;z-index:4;font:3.2vh var(--f-quote);color:var(--ink);background:var(--paper);padding:.5vh 2.4vw .8vh;border:3px solid var(--ink);box-shadow:6px 6px 0 #0008";
 caption.hidden = true;
 document.body.append(caption);
+// the name card: a slab of ink with the name in paper-white and the title under it, slammed in on a slant
+const plate = document.createElement('div');
+plate.style.cssText = 'position:fixed;left:6vw;top:18vh;z-index:5;transform:rotate(-4deg);padding:1.4vh 2.6vw 1.8vh;background:var(--ink);box-shadow:1.2vh 1.2vh 0 #0007;border-left:1.6vh solid var(--blood)';
+plate.hidden = true;
+document.body.append(plate);
+let plateShown = '';
+const shout = document.createElement('div');
+shout.style.cssText = 'position:fixed;left:0;right:0;bottom:19vh;z-index:5;text-align:center;font:15vh/1 var(--f-hud);color:var(--paper);-webkit-text-stroke:1.2vh var(--ink);paint-order:stroke fill;transform:rotate(-3deg)';
+shout.hidden = true;
+document.body.append(shout);
+let shoutShown = '';
 
 let scene: THREE.Scene, script: Scene, particles: Particles, helpers: HelperViews;
 let actors: { id: CharId; view: Fighter; holder: THREE.Group; shadow: THREE.Mesh; cues: Cue[] }[] = [];
-let time = 0, playing = true;
+let time = 0, playing = true, lift = 0;
 
 function load(s: Scene) {
   script = s;
@@ -214,6 +288,13 @@ function load(s: Scene) {
     scene.add(holder, shadow);
     return { id, view, holder, shadow, cues };
   });
+  lift = 0;
+  if (s.fit && actors[0]) {                         // stand them in their idle and see where the head is
+    actors[0].view.pose('idle', 0, 1, 0);
+    actors[0].holder.updateWorldMatrix(true, true);
+    const head = actors[0].view.bone('Head');
+    if (head) lift = head.getWorldPosition(new THREE.Vector3()).y - (s.cast[actors[0].id]![0].at?.[1] ?? 0) - 1.413;
+  }
   overlay.say('');
   seek(0);
   draw_panel();
@@ -251,8 +332,8 @@ function seek(t: number) {
   const u = b && !b.cut ? smooth(THREE.MathUtils.clamp((t - a.t) / (b.t - a.t), 0, 1)) : 0;
   const to = b && !b.cut ? b : a;
   camera.fov = THREE.MathUtils.lerp(a.fov ?? 30, to.fov ?? a.fov ?? 30, u);
-  camera.position.copy(lerp3(a.eye, to.eye, u));
-  camera.lookAt(lerp3(a.look, to.look, u));
+  camera.position.copy(lerp3(a.eye, to.eye, u)).setY(camera.position.y + lift);
+  camera.lookAt(lerp3(a.look, to.look, u).setY(lerp3(a.look, to.look, u).y + lift));
   camera.rotateZ(THREE.MathUtils.lerp(a.roll ?? 0, to.roll ?? 0, u));
   camera.updateProjectionMatrix();
 
@@ -262,8 +343,28 @@ function seek(t: number) {
     const shown = line.text.slice(0, Math.ceil((t - line.t) * 1.2));
     caption.innerHTML = line.who
       ? `<span style="display:block;font:normal 2.4vh var(--f-book);color:${AURA[line.who]};-webkit-text-stroke:3px var(--ink);paint-order:stroke fill">${ROSTER[line.who].name}</span>${shown}`
-      : shown;
+      : line.by ? `<span style="display:block;font:normal 2.2vh var(--f-book);color:var(--blood);letter-spacing:.08em">${line.by}</span>${shown}` : shown;
   }
+  const card = script.plate && t >= script.plate.t && t < script.plate.t + script.plate.for ? script.plate : undefined;
+  plate.hidden = !card;
+  const key = card ? `${script.title}` : '';
+  if (card && key !== plateShown) {
+    plate.style.borderLeftColor = AURA[card.who];
+    plate.innerHTML = `<div style="font:9vh/1 var(--f-hud);color:var(--paper);letter-spacing:.02em">${ROSTER[card.who].name}</div>`
+      + `<div style="font:3.4vh var(--f-book);color:${AURA[card.who]};margin-top:.6vh">${card.title}</div>`;
+    plate.animate([{ transform: 'translateX(-60vw) rotate(-4deg)' }, { transform: 'translateX(1.5vw) rotate(-4deg)', offset: 0.8 }, { transform: 'translateX(0) rotate(-4deg)' }],
+      { duration: 380, easing: 'cubic-bezier(.2,.8,.25,1)' });
+  }
+  plateShown = key;
+  const yell = script.shout && t >= script.shout.t && t < script.shout.t + script.shout.for ? script.shout : undefined;
+  shout.hidden = !yell;
+  if (yell && yell.text !== shoutShown) {
+    shout.textContent = yell.text;
+    shout.style.textShadow = `1.4vh 1.4vh 0 ${yell.colour}`;
+    shout.animate([{ transform: 'rotate(-3deg) scale(2.4)', opacity: 0 }, { transform: 'rotate(-3deg) scale(.94)', opacity: 1, offset: 0.7 }, { transform: 'rotate(-3deg) scale(1)' }],
+      { duration: 320, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+  }
+  shoutShown = yell ? yell.text : '';
   const call = script.calls?.find((c) => t >= c.t && t < c.t + c.for);
   overlay.say(call?.text ?? '', call?.colour);
 }
@@ -291,7 +392,7 @@ panel.style.bottom = '1.6vh';
 document.body.append(panel);
 const scrub = document.createElement('input');
 scrub.type = 'range';
-scrub.style.cssText = 'position:fixed;left:25vw;width:50vw;bottom:6.6vh;z-index:8;accent-color:#c22a35';
+scrub.style.cssText = 'position:fixed;left:25vw;width:50vw;bottom:11vh;z-index:8;accent-color:#c22a35';
 document.body.append(scrub);
 scrub.oninput = () => { playing = false; seek(Number(scrub.value)); draw_panel(); };
 
@@ -335,5 +436,6 @@ renderer.setAnimationLoop((now) => {
 
 (window as unknown as Record<string, unknown>).cutscene = {
   load: (i: number) => load(SCENES[i]),
+  get lift() { return lift; },
   at(t: number) { playing = false; seek(0); while (time < t) advance(); renderer.render(scene, camera); },
 };
