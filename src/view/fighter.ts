@@ -454,6 +454,61 @@ function relaxHips(mesh: THREE.SkinnedMesh, rounds = 6) {
       moved++;
     }
   }
+  // the insides of the thighs are one sheet of mesh, sewn together down to the middle of the thigh, with weights
+  // shared by both legs: a crouch or a high knee stretched that seam into a long web between the legs. Below the
+  // crotch the seam is cut (the triangles that join one leg to the other go) and each side goes wholly with its own
+  // leg; the body is drawn from both sides, so the cut edge reads as skin, not a hole.
+  {
+    const chain = [['LeftUpLeg', 'LeftLeg'], ['RightUpLeg', 'RightLeg']].map((names) => names.map(find));
+    const midX = hipAt.x, below = Math.min(legAt[0].y, legAt[1].y) - legLen * 0.2, reach = legLen * 0.2;
+    const hem = Math.min(legAt[0].y, legAt[1].y) - legLen * 0.43;   // the shorts' leg holes: below here it is all thigh and hem
+    const legOf = (i: number) => {
+      const out = [0, 0];
+      let other = 0;
+      for (let c = 0; c < 4; c++) {
+        const b = si.getComponent(i, c), x = sw.getComponent(i, c);
+        if (chain[0].includes(b)) out[0] += x; else if (chain[1].includes(b)) out[1] += x; else other += x;
+      }
+      return { out, other };
+    };
+    const skin = (i: number) => {                                    // the bare thigh, not the shorts' dark cloth
+      if (!pixels || !uv) return true;
+      const x0 = Math.floor(uv.getX(i) * pixels.width), y0 = Math.floor(uv.getY(i) * pixels.height);
+      let bright = 0, dark = 0;                                       // a few texels round it: the seams are inked dark
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const x = Math.min(pixels.width - 1, Math.max(0, x0 + dx)), y = Math.min(pixels.height - 1, Math.max(0, y0 + dy));
+        const k = (y * pixels.width + x) * 4, sum = pixels.data[k] + pixels.data[k + 1] + pixels.data[k + 2];
+        if (sum > 420) bright++; else if (sum < 170) dark++;
+      }
+      return bright > dark;
+    };
+    const inner = (i: number) => bind[i * 3 + 1] < below && Math.abs(bind[i * 3] - midX) < reach && legOf(i).other < 0.15 && (bind[i * 3 + 1] < hem || skin(i));
+    // which leg a vertex belongs to: the one that carries more of it (the thighs press together and cross the middle)
+    const sideX = (i: number) => { const { out } = legOf(i); return out[0] >= out[1] ? 0 : 1; };
+    // first the triangles: one that joins a vertex of one side to a vertex of the other goes
+    const keep: number[] = [];
+    let cut = 0;
+    for (let t = 0; t < index.count; t += 3) {
+      const tri = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+      if (tri.every(inner)) {
+        const sides = tri.map(sideX);
+        if (sides.some((s) => s !== sides[0])) { cut++; continue; }
+      }
+      keep.push(...tri);
+    }
+    if (cut) {
+      g.setIndex(keep);
+      // then each inner vertex hands the far leg's weight to the same joint of its own leg
+      for (let i = 0; i < n; i++) {
+        if (!inner(i)) continue;
+        const own = sideX(i), far = 1 - own;
+        for (let c = 0; c < 4; c++) {
+          const k = chain[far].indexOf(si.getComponent(i, c));
+          if (k >= 0) si.setComponent(i, c, chain[own][k]);
+        }
+      }
+    }
+  }
   si.needsUpdate = sw.needsUpdate = true;
 }
 
