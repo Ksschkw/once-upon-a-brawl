@@ -7,6 +7,34 @@ import { Motes, canvas, dice, glow, ground, groundDetail, noise2, outline, scatt
 const BARK = 0x2a1016, FAR_BARK = 0x3a1018, LEAVES = ['#8d2f24', '#a3502a', '#5a3b2a', '#6e1f20', '#c0652f', '#7a1c1c'];
 const FOG = 0x5a1620;
 
+/** A band of mist: soft along its top and bottom, thicker and thinner in patches along its length. */
+function mistSheet(seed: number) {
+  const n = noise2(seed);
+  const t = canvas(512, 64, (g) => {
+    const img = g.createImageData(512, 64);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 512; x++) {
+      const v = Math.sin((y / 63) * Math.PI) ** 1.4, w = x / 512, patch = 0.55 + 0.45 * (n(x / 70, y / 40 + seed) * (1 - w) + n((x - 512) / 70, y / 40 + seed) * w), i = (y * 512 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(255 * v * patch);
+    }
+    g.putImageData(img, 0, 0);
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+const mistTex = mistSheet(4);
+
+/** A shaft of light: brightest down its middle, fading at the top and toward the ground. */
+const shaftTex = canvas(32, 128, (g) => {
+  const img = g.createImageData(32, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 32; x++) {
+    const across = Math.max(0, 1 - Math.abs(x - 15.5) / 16), along = Math.sin((y / 127) * Math.PI) ** 0.8, i = (y * 32 + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+    img.data[i + 3] = Math.round(255 * across * across * along);
+  }
+  g.putImageData(img, 0, 0);
+});
+
 /** A tapering, faceted tube along a path: one limb of a tree. */
 function limb(path: THREE.Vector3[], r0: number, r1: number, sides = 6, wobble = 0.12, seed = 1) {
   const r = dice(seed), curve = new THREE.CatmullRomCurve3(path), rings = Math.max(4, Math.round(curve.getLength() * 5));
@@ -129,6 +157,8 @@ export class Wolfwood implements Scenery {
   private falling: { mesh: THREE.InstancedMesh; seeds: number[] };
   private smoke: THREE.Sprite[] = [];
   private clouds: THREE.Sprite[] = [];
+  private mists: THREE.Mesh[] = [];
+  private shafts: THREE.Mesh[] = [];
   private time = 0;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -322,6 +352,25 @@ export class Wolfwood implements Scenery {
     falling.frustumCulled = false;
     this.falling = { mesh: falling, seeds };
     g.add(falling, this.embers.points);
+
+    // low mist lying between the trunks in bands, each further one thicker, drifting slowly across
+    for (const [z, y, h, o, k] of [[-3.6, 0.3, 0.9, 0.12, 0], [-6.5, 0.45, 1.4, 0.17, 1], [-10, 0.7, 2.0, 0.22, 2], [-15, 1.1, 3.0, 0.28, 3]] as const) {
+      const mist = new THREE.Mesh(new THREE.PlaneGeometry(40, h), new THREE.MeshBasicMaterial({ map: mistTex.clone(), color: 0xb9606a, transparent: true, opacity: o, depthWrite: false, fog: false }));
+      mist.position.set(0, y + h * 0.2, z);
+      mist.userData.drift = 0.12 + k * 0.05;
+      mist.userData.phase = k * 1.7;
+      this.mists.push(mist);
+      g.add(mist);
+    }
+    // the moon's light falling slantwise through the wood from the left
+    for (const [x, z, w, o] of [[-7.5, -9, 1.6, 0.12], [-3.2, -12, 1.1, 0.09], [2.6, -14, 1.4, 0.08], [6.8, -10, 0.9, 0.07]] as const) {
+      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(w, 14), new THREE.MeshBasicMaterial({ map: shaftTex, color: 0xff9a72, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      shaft.position.set(x, 5.5, z);
+      shaft.rotation.z = -0.42;
+      shaft.userData.base = o;
+      this.shafts.push(shaft);
+      g.add(shaft);
+    }
   }
 
   reset() { this.time = 0; }
@@ -345,6 +394,11 @@ export class Wolfwood implements Scenery {
       puff.scale.setScalar(0.6 + life * 2.2);
       puff.material.opacity = 0.55 * (1 - life) * Math.min(1, life * 6);
     }
+    for (const m of this.mists) {
+      const map = (m.material as THREE.MeshBasicMaterial).map!;
+      map.offset.x = (t * m.userData.drift * 0.02 + m.userData.phase) % 1;
+    }
+    for (const [i, sh] of this.shafts.entries()) (sh.material as THREE.MeshBasicMaterial).opacity = sh.userData.base * (0.8 + 0.2 * Math.sin(t * 0.25 + i * 2.1));
     const { mesh, seeds } = this.falling;
     for (let i = 0; i < mesh.count; i++) {
       const s = seeds[i], life = (t * 0.09 + s * 0.37) % 1;

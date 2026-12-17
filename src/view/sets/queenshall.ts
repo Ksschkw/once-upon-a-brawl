@@ -11,42 +11,79 @@ const FIRE = 0x9dff7a, FIRE_CORE = 0xeaffd6, FOG = 0x221634;
 
 /** Checked marble with gold seams and veins, two tiles a side, to be tiled. */
 function marble() {
-  const S = 1024, r = dice(14);
+  const S = 1024, N = 4, r = dice(14);
   const t = canvas(S, S, (g) => {
-    const half = S / 2;
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
-      const light = (i + j) % 2 === 0;
-      g.fillStyle = light ? '#6e6090' : '#2a2140';
-      g.fillRect(i * half, j * half, half, half);
-      for (let k = 0; k < 7; k++) {                                         // veins, wandering across each tile
-        g.strokeStyle = light ? `rgba(225,215,250,${r(0.18, 0.38)})` : `rgba(150,120,200,${r(0.12, 0.28)})`;
-        g.lineWidth = r(1, 3.5);
+    const cell = S / N;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const light = (i + j) % 2 === 0, x0 = i * cell, y0 = j * cell, k = r(-1, 1);   // no two slabs cut quite alike
+      g.fillStyle = light ? `rgb(${95 + k * 7},${84 + k * 6},${125 + k * 8})` : `rgb(${36 + k * 5},${28 + k * 4},${56 + k * 6})`;
+      g.fillRect(x0, y0, cell, cell);
+      const cloud = g.createRadialGradient(x0 + r(0, cell), y0 + r(0, cell), 0, x0 + cell / 2, y0 + cell / 2, cell);   // a cloud in the stone
+      cloud.addColorStop(0, light ? 'rgba(235,225,255,0.10)' : 'rgba(120,90,170,0.10)');
+      cloud.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = cloud;
+      g.fillRect(x0, y0, cell, cell);
+      for (let v = 0; v < 4; v++) {                                         // veins, wandering across each slab
+        g.strokeStyle = light ? `rgba(225,215,250,${r(0.16, 0.34)})` : `rgba(150,120,200,${r(0.1, 0.24)})`;
+        g.lineWidth = r(0.8, 2.6);
         g.beginPath();
-        let x = i * half + r(0, half), y = j * half;
+        let x = x0 + r(0, cell), y = y0;
         g.moveTo(x, y);
-        while (y < (j + 1) * half) {
-          x += r(-30, 30);
-          y += r(20, 60);
-          g.lineTo(Math.min((i + 1) * half, Math.max(i * half, x)), Math.min((j + 1) * half, y));
+        while (y < y0 + cell) {
+          x += r(-18, 18);
+          y += r(12, 34);
+          g.lineTo(Math.min(x0 + cell, Math.max(x0, x)), Math.min(y0 + cell, y));
         }
         g.stroke();
       }
-      const shine = g.createLinearGradient(i * half, j * half, (i + 1) * half, (j + 1) * half);   // a soft polish
-      shine.addColorStop(0, 'rgba(255,255,255,0.10)');
+      const shine = g.createLinearGradient(x0, y0, x0 + cell, y0 + cell);   // a soft polish
+      shine.addColorStop(0, 'rgba(255,255,255,0.08)');
       shine.addColorStop(0.5, 'rgba(255,255,255,0)');
       g.fillStyle = shine;
-      g.fillRect(i * half, j * half, half, half);
+      g.fillRect(x0, y0, cell, cell);
     }
-    g.strokeStyle = '#d9a441';
-    g.lineWidth = 7;
-    g.strokeRect(0, 0, S, S);
+    g.strokeStyle = 'rgba(217,164,65,0.85)';                                  // thin gold seams between the slabs
+    g.lineWidth = 3;
     g.beginPath();
-    g.moveTo(S / 2, 0); g.lineTo(S / 2, S);
-    g.moveTo(0, S / 2); g.lineTo(S, S / 2);
+    for (let i = 0; i <= N; i++) { g.moveTo(i * cell, 0); g.lineTo(i * cell, S); g.moveTo(0, i * cell); g.lineTo(S, i * cell); }
     g.stroke();
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
+}
+
+/** A streak of light along a polished floor: bright at its root, fading toward us. */
+const streakTex = canvas(64, 256, (g) => {
+  const img = g.createImageData(64, 256);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 64; x++) {
+    const along = 1 - y / 255, across = 1 - Math.abs(x - 31.5) / 32, i = (y * 64 + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+    img.data[i + 3] = Math.round(255 * along ** 1.2 * across);
+  }
+  g.putImageData(img, 0, 0);
+});
+
+/** The floor's shadowed edges: clear in the middle where they fight, dark toward the walls and the sides. */
+const vignetteTex = canvas(256, 256, (g) => {
+  const r = g.createRadialGradient(128, 150, 30, 128, 140, 150);
+  r.addColorStop(0, 'rgba(10,5,20,0)');
+  r.addColorStop(0.55, 'rgba(10,5,20,0.12)');
+  r.addColorStop(1, 'rgba(10,5,20,0.6)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 256, 256);
+});
+
+/** A heavy curtain hanging from high up, gathered in at a tie a third of the way up and flaring to the floor. */
+function drapeGeometry() {
+  const geo = new THREE.PlaneGeometry(1, 9, 10, 36), p = geo.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) + 0.5, y = p.getY(i) + 4.5;                                       // u across, 0 at the pillar; y up from the floor
+    const tie = 3.0, waist = y < tie ? 0.35 + 0.65 * (1 - y / tie) ** 1.6 : 0.35 + 1.25 * Math.min(1, (y - tie) / 5.5);
+    const x = u * waist, folds = Math.sin(u * Math.PI * 5 + y * 0.15) * 0.07 * waist;
+    p.setXYZ(i, x - 0.25, y, folds + u * 0.25);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** Big dressed stone blocks, with ink joints. */
@@ -322,6 +359,7 @@ export class QueensHall implements Scenery {
   private sparks = new Motes(60, [-7, 7, 0.4, 4.5, -9, -2], 0xb8ff9a, 0.07, 5);
   private dust = new Motes(80, [-9, 9, 0.5, 5, -9, -1], 0xc8d8ff, 0.045, 8);
   private apple!: THREE.Sprite;
+  private lamps: THREE.Group[] = [];
 
   constructor() {
     const g = this.group, r = dice(42);
@@ -334,7 +372,7 @@ export class QueensHall implements Scenery {
 
     // the floor: checked marble, tiles a metre square, with a crimson runner from the dais toward us
     const floorMap = marble();
-    floorMap.repeat.set(48, 32);
+    floorMap.repeat.set(24, 16);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 40).rotateX(-Math.PI / 2), toon(0xffffff, { map: floorMap }));
     floor.position.z = -8;
     g.add(floor);
@@ -470,6 +508,78 @@ export class QueensHall implements Scenery {
       g.add(flame);
     }
 
+    // the polished floor gives back the light: a long soft streak under every flame and window, and the corners
+    // of the hall fall away into shadow so the checks don't read as a flat board
+    for (const f of this.fires) {
+      if (f.base.z < -8) continue;                                                        // the dais pair stand on stone, not polish
+      const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.9 * f.size, 4.2).rotateX(-Math.PI / 2).translate(0, 0, 2.1), new THREE.MeshBasicMaterial({ map: streakTex, color: FIRE, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      streak.position.set(f.base.x, 0.014, f.base.z + 0.2);
+      g.add(streak);
+    }
+    for (const x of [-10.5, -6, 6, 10.5]) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 5).rotateX(-Math.PI / 2).translate(0, 0, 2.5), new THREE.MeshBasicMaterial({ map: streakTex, color: 0x9fb6ff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      pane.position.set(x * 0.85, 0.01, -9.6);
+      g.add(pane);
+    }
+    for (const [x, z] of pillars) {                                                       // each pillar's dark double in the polish
+      const ghost = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 3.4).rotateX(-Math.PI / 2).translate(0, 0, 1.7), new THREE.MeshBasicMaterial({ map: streakTex, color: 0x0a0514, transparent: true, opacity: 0.85, depthWrite: false }));
+      ghost.position.set(x, 0.009, z + 0.4);
+      g.add(ghost);
+    }
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(40, 22).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: vignetteTex, transparent: true, depthWrite: false, fog: false }));
+    shade.position.set(0, 0.008, -4);
+    g.add(shade);
+
+    // a skirting of dark stone and a gold string course where the wall meets the floor
+    const skirting = new THREE.Mesh(new THREE.BoxGeometry(44, 0.7, 0.35), toon(DARK_STONE));
+    skirting.position.set(0, 0.35, -10.35);
+    const course = new THREE.Mesh(new THREE.BoxGeometry(44, 0.08, 0.4), toon(GOLD));
+    course.position.set(0, 0.72, -10.33);
+    g.add(skirting, outline(skirting, 0.02), course);
+
+    // iron chandeliers hung from the dark above, a ring of candles each
+    for (const [x, y, z] of [[-5.2, 3.5, -6.2], [5.2, 3.5, -6.2], [-9.5, 4.2, -4.5], [9.5, 4.2, -4.5]] as const) {
+      const lamp = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.045, 6, 24).rotateX(Math.PI / 2), toon(IRON));
+      const inner = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 6, 16).rotateX(Math.PI / 2), toon(IRON));
+      inner.position.y = -0.25;
+      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), toon(GOLD));
+      hub.position.y = -0.35;
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 6, 4).translate(0, 3, 0), toon(IRON));
+      lamp.add(ring, outline(ring, 0.015), inner, hub, chain);
+      for (let k = 0; k < 4; k++) {                                                       // the arms, out from the hub to the ring
+        const a = (k / 4) * Math.PI * 2, arm = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4), toon(IRON));
+        arm.position.set(Math.cos(a) * 0.36, -0.15, Math.sin(a) * 0.36);
+        arm.rotation.set(0, -a, Math.PI / 2 - 0.35);
+        lamp.add(arm);
+      }
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2, c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.2, 6).translate(0, 0.1, 0), toon(0xf1e6cf));
+        c.position.set(Math.cos(a) * 0.7, 0.02, Math.sin(a) * 0.7);
+        const flame = glow(0xffc46a, 0.34, 0.95);
+        flame.position.set(Math.cos(a) * 0.7, 0.3, Math.sin(a) * 0.7);
+        lamp.add(c, flame);
+      }
+      const halo = glow(0xffb45a, 3.4, 0.22);
+      halo.material.fog = false;
+      lamp.add(halo);
+      lamp.position.set(x, y, z);
+      lamp.userData.phase = r(0, 6);
+      this.lamps.push(lamp);
+      g.add(lamp);
+    }
+
+    // velvet drapes caught back on the near pillars, so the hall has a front edge
+    for (const side of [-1, 1]) {
+      const drape = new THREE.Mesh(drapeGeometry(), toon(CRIMSON, { side: THREE.DoubleSide }));
+      drape.position.set(side * 8.4, 0, -2.75);
+      drape.scale.x = side;
+      const tie = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.05, 6, 12), toon(GOLD));
+      tie.position.set(side * 8.05, 3.0, -2.55);
+      tie.rotation.y = Math.PI / 2;
+      g.add(drape, outline(drape, 0.02), tie);
+    }
+
     g.add(this.sparks.points, this.dust.points);
   }
 
@@ -490,6 +600,7 @@ export class QueensHall implements Scenery {
     }
     for (const b of this.banners) b.rotation.x = Math.sin(t * 0.6 + b.userData.phase) * 0.035;
     for (const [i, beam] of this.beams.entries()) (beam.material as THREE.MeshBasicMaterial).opacity = 0.13 + Math.sin(t * 0.3 + i * 1.7) * 0.03;
+    for (const l of this.lamps) l.rotation.z = Math.sin(t * 0.5 + l.userData.phase) * 0.012;
     this.apple.material.opacity = 0.35 + Math.sin(t * 2.2) * 0.12;
     // the mirror wakes for a few seconds now and then: the face swims up, holds, and sinks away
     const m = this.glass.material as THREE.ShaderMaterial, cycle = (t + 6) % 14;
