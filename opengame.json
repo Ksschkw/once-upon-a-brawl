@@ -2,7 +2,7 @@
   "$schema": "https://opengame.io/schema/opengame.json",
   "title": "Once Upon a Brawl",
   "tagline": "Have you ever seen Snow White sucker punch Pinocchio?",
-  "description": "auto",
+  "description": "Once Upon a Brawl is a fighting game where fairytale characters got out of hand. Pick from nine fairy tale fighters, including Red Riding Hood, Peter Pan, Sleeping Beauty, Pinocchio, Santa, Jack and the Ugly Duckling. String together combos, call in the three bears or the Hunter, and fill your meter for supers.\n\nNo quarter circles: every move is a few quick taps. The depth is hidden behind accessible controls. Learn them in the Lesson Book, take on the computer, or fight a friend on the same keyboard.\n\nGamepad supported.",
   "genre": "fighting",
   "kind": "game",
   "build": {
