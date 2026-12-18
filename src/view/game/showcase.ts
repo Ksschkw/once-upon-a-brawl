@@ -9,7 +9,7 @@ import { AURA } from '../hud';
 
 /** What each of them does while we look them over. */
 export const IDLE: Record<CharId, string> = {
-  goldilocks: 'idle~fighting-idle', snowwhite: 'idle', pan: 'idle~floating', redhood: 'idle~mutant-breathing-idle', star: 'idle',
+  goldilocks: 'idle~fighting-idle', snowwhite: 'idle', pan: 'idle~floating', redhood: 'idle~angry', star: 'idle',      // not the mutant idle: it hunched her over with long gorilla arms
 };
 /** Chosen: they play this clip up to `hold` and stay there. */
 export const CHOSEN: Record<CharId, { clip: string; hold: number; face: Record<string, number> }> = {

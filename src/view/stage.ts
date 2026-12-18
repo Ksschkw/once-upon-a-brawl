@@ -1,4 +1,4 @@
-// The training room: a gridded floor and back wall, like the one in Street Fighter.
+// The training room: a gridded floor and back wall.
 import * as THREE from 'three';
 
 function gridTexture(base: string, line: string, strong: string) {

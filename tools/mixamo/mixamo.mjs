@@ -1,5 +1,5 @@
 // Drive Mixamo in a separate, throw-away browser profile that the user signs in to.
-// Borrowed from the fowl-play suite (same export API), without copying any saved login.
+// Uses the same export API the site itself calls; no saved login is ever copied.
 //   node mixamo.mjs start                  open the window (sign in there by hand)
 //   node mixamo.mjs status | shot out.png | eval "js" | click x y | drag x1 y1 x2 y2
 //   node mixamo.mjs upload model.zip       the Upload Character dialog

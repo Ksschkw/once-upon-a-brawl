@@ -1,4 +1,5 @@
 {
+ "repaintShorts": true,
  "name": "goldilocks-mixamo",
  "source": "assets/source/goldilocks/goldilocks_meshy.glb",
  "height": 1.68,

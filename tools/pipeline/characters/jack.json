@@ -1,0 +1,8 @@
+{
+ "name": "jack",
+ "source": "assets/source/jack/jack_meshy.glb",
+ "height": 1.85,
+ "textureSize": 2048,
+ "triangles": 55000,
+ "detail": []
+}

@@ -2,10 +2,11 @@
 // Files come from tools/pipeline/cast_build.sh: public/cast/<name>-mixamo.glb and .json (clip list).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadGltf } from '../fighter';
 import { asset } from '../assets';
 
-const WHO = ['wolf', 'pinocchio', 'santa'] as const;
+const WHO = ['wolf', 'pinocchio', 'santa', 'jack', 'duckling'] as const;
 type Who = (typeof WHO)[number];
 /** Each one's own idle, chosen by the user: the Wolf keeps his arms down, hunched and breathing. */
 const IDLE: Partial<Record<Who, string>> = { wolf: 'idle~mutant-breathing-idle' };
@@ -21,6 +22,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
+const room = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.background = new THREE.Color(0x3a4256);
 scene.add(new THREE.HemisphereLight(0xfff6ea, 0x3b2a44, 1.6));
 const key = new THREE.DirectionalLight(0xfff1dc, 2.4);
@@ -57,6 +59,11 @@ async function load(name: Who) {
     if (!mesh.isMesh) return;
     mesh.frustumCulled = false;
     const mat = mesh.material as THREE.MeshStandardMaterial;
+    if (/glasses/i.test(mesh.name) || /glasses/i.test(mesh.parent?.name ?? '')) {
+      // polished wire and glass: they need something to reflect, or metal reads as flat grey
+      mat.envMap = room; mat.envMapIntensity = 1.6; mat.metalness = 0.85; mat.roughness = 0.12;
+      return;
+    }
     mat.roughness = 0.9; mat.metalness = 0;
   });
   const got = { scene: s, animations, meta: m };

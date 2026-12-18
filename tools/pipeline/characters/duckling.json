@@ -1,0 +1,8 @@
+{
+ "name": "duckling",
+ "source": "assets/source/duckling/duckling_meshy.glb",
+ "height": 1.72,
+ "textureSize": 2048,
+ "triangles": 55000,
+ "detail": []
+}

@@ -1,6 +1,9 @@
 # Private sketches/webcam photos and third-party screenshots: never commit, upload or ship
 references/
 
+# Private working notes (design research, mentions of other games): kept on disk, not in the repository
+docs/
+
 node_modules/
 dist/
 previews/

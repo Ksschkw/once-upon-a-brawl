@@ -16,8 +16,14 @@ for step in $STEPS; do
   [ $started = 1 ] && run $step
 done
 echo "== pack"
-W="assets/work/$NAME"; G="npx gltf-transform"
-$G resample "$W/export.glb" "$W/c1.glb" >/dev/null
+W="assets/work/$NAME"; G="npx gltf-transform"; IN="$W/export.glb"
+# texture repairs made after the export (Goldilocks's shorts: tools/pipeline/repaint_shorts.py)
+if grep -q '"repaintShorts"' "$CFG"; then
+  "$B" -b --factory-startup -P tools/pipeline/repaint_shorts.py -- "$PWD/$IN" "$PWD/$W/basecolor_shorts.png" 2>&1 | grep -E "^\[shorts\]|Error" || true
+  python -c "from PIL import Image; Image.open('$W/basecolor_shorts.png').convert('RGB').save('$W/basecolor_shorts.jpg', quality=90)"
+  node tools/pipeline/swap_texture.mjs "$IN" "$W/basecolor_shorts.jpg" "$W/export_shorts.glb" && IN="$W/export_shorts.glb"
+fi
+$G resample "$IN" "$W/c1.glb" >/dev/null
 $G prune "$W/c1.glb" "$W/c2.glb" >/dev/null
 $G meshopt "$W/c2.glb" "public/fighters/$NAME.glb" >/dev/null
 rm -f "$W/c1.glb" "$W/c2.glb"

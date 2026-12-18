@@ -1,0 +1,1562 @@
+[
+ {
+  "clip": "walkB",
+  "file": "walkB__walking-backwards",
+  "id": "c9c72478-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking Backwards",
+  "description": "One Foot At A Time In Combat Pose",
+  "inplace": true
+ },
+ {
+  "clip": "walkB",
+  "file": "walkB__drunk-walk-backwards",
+  "id": "c9ce5b5a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Walk Backwards",
+  "description": "Walking While Drunk Backwards",
+  "inplace": true
+ },
+ {
+  "clip": "walkB",
+  "file": "walkB__treading-water",
+  "id": "c9c858e6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Treading Water",
+  "description": "Floating",
+  "inplace": true
+ },
+ {
+  "clip": "walkB",
+  "file": "walkB__floating",
+  "id": "c9c6d01a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Floating",
+  "description": "Floating In Air Flailing Arms",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__fast-run",
+  "id": "c9ce7bbc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Fast Run",
+  "description": "Running Fast",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__drunk-run-forward",
+  "id": "c9ce5ce4-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Run Forward",
+  "description": "Running Forward While Drunk",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__run-forward",
+  "id": "c9ccf1f8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Run Forward",
+  "description": "Happy Run Forward",
+  "inplace": true
+ },
+ {
+  "clip": "run",
+  "file": "run__flying",
+  "id": "c9c78916-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flying",
+  "description": "Flying Idle",
+  "inplace": true
+ },
+ {
+  "clip": "backdash",
+  "file": "backdash__dodging-back",
+  "id": "c9c8f3f4-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dodging Back",
+  "description": "Jumping Backwards Dodge",
+  "inplace": false
+ },
+ {
+  "clip": "backdash",
+  "file": "backdash__drunk-run-backward",
+  "id": "c9ce5e71-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Run Backward",
+  "description": "Running Backward While Drunk",
+  "inplace": false
+ },
+ {
+  "clip": "backdash",
+  "file": "backdash__backflip",
+  "id": "c9c9ea58-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Backflip",
+  "description": "Standing Backflip",
+  "inplace": false
+ },
+ {
+  "clip": "backdash",
+  "file": "backdash__aerial-evade",
+  "id": "c9caab79-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Aerial Evade",
+  "description": "Evading Projectiles In Mid-Air",
+  "inplace": false
+ },
+ {
+  "clip": "crouch",
+  "file": "crouch__crouch-idle",
+  "id": "c284106c-698e-40df-acb0-f89e764e5ba0",
+  "name": "Crouch Idle",
+  "description": "Crouch Idle",
+  "inplace": false
+ },
+ {
+  "clip": "crouch",
+  "file": "crouch__crouching-idle",
+  "id": "c9cc08cf-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Crouching Idle",
+  "description": "Low Crouching Idle",
+  "inplace": false
+ },
+ {
+  "clip": "jump",
+  "file": "jump__jump",
+  "id": "c9ccee21-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Jump",
+  "description": "Jump In Place",
+  "inplace": false
+ },
+ {
+  "clip": "jump",
+  "file": "jump__jumping-up",
+  "id": "c9c9d919-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Jumping Up",
+  "description": "Jumping Up From Action Idle",
+  "inplace": false
+ },
+ {
+  "clip": "jump",
+  "file": "jump__joyful-jump",
+  "id": "c9c6cbcb-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Joyful Jump",
+  "description": "Ecstatic Jumping With Both Legs And Arms",
+  "inplace": false
+ },
+ {
+  "clip": "airborne",
+  "file": "airborne__falling-idle",
+  "id": "c9c991b1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling Idle",
+  "description": "Mid-Air Falling Idle",
+  "inplace": false
+ },
+ {
+  "clip": "airborne",
+  "file": "airborne__falling",
+  "id": "c9c797ea-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling",
+  "description": "Falling In The Air Idle",
+  "inplace": false
+ },
+ {
+  "clip": "airborne",
+  "file": "airborne__stylish-flip",
+  "id": "c9caba56-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stylish Flip",
+  "description": "Aerial Backflip To Land",
+  "inplace": false
+ },
+ {
+  "clip": "land",
+  "file": "land__hard-landing",
+  "id": "c9c99c82-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hard Landing",
+  "description": "Mid-Air Falling To A Hard Landing",
+  "inplace": false
+ },
+ {
+  "clip": "land",
+  "file": "land__falling-to-landing",
+  "id": "c9c9a7e8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling To Landing",
+  "description": "Landing From Falling Idle",
+  "inplace": false
+ },
+ {
+  "clip": "5L",
+  "file": "5L__lead-jab",
+  "id": "c9cb1733-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Lead Jab",
+  "description": "Short Head Jab",
+  "inplace": false
+ },
+ {
+  "clip": "5L",
+  "file": "5L__punching",
+  "id": "c9c5f7e1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Punching",
+  "description": "Jab Punch",
+  "inplace": false
+ },
+ {
+  "clip": "5L",
+  "file": "5L__stabbing",
+  "id": "c9c61c53-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stabbing",
+  "description": "Male Knife Stab With Lead Hand And Fore Grip",
+  "inplace": false
+ },
+ {
+  "clip": "2L",
+  "file": "2L__mma-kick",
+  "id": "c9cd28fc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mma Kick",
+  "description": "Mma Low Kick",
+  "inplace": false
+ },
+ {
+  "clip": "2L",
+  "file": "2L__stabbing",
+  "id": "c9c61d25-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stabbing",
+  "description": "Male Knife Stab With The Rear Hand And Fore Grip",
+  "inplace": false
+ },
+ {
+  "clip": "jL",
+  "file": "jL__flying-kick",
+  "id": "c9cd423b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flying Kick",
+  "description": "Flying Sidekick From A Run",
+  "inplace": false
+ },
+ {
+  "clip": "jL",
+  "file": "jL__flying-knee-punch-combo",
+  "id": "c9ca9a5a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flying Knee Punch Combo",
+  "description": "Jumping Knee Followed By A Punch",
+  "inplace": false
+ },
+ {
+  "clip": "jH",
+  "file": "jH__great-sword-jump-attack",
+  "id": "c9cc8bd6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Great Sword Jump Attack",
+  "description": "Great Sword Jump Attack From Run",
+  "inplace": false
+ },
+ {
+  "clip": "jH",
+  "file": "jH__mutant-jump-attack",
+  "id": "c9c95db7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mutant Jump Attack",
+  "description": "Mutant Jump Attack To Idle",
+  "inplace": false
+ },
+ {
+  "clip": "jH",
+  "file": "jH__flying-bicycle-kick",
+  "id": "c9c72d42-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flying Bicycle Kick",
+  "description": "Flying Bicycle Kick",
+  "inplace": false
+ },
+ {
+  "clip": "jH",
+  "file": "jH__inside-crescent-kick",
+  "id": "c9c626e0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Inside Crescent Kick",
+  "description": "Aerial 360 Degree Front Side Rotation Kick With Rear Foot",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__grab-and-slam",
+  "id": "c9ca9b8a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Grab And Slam",
+  "description": "Grabbing And Slamming Someone To The Ground",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__headbutt",
+  "id": "c9c722ef-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Headbutt",
+  "description": "Illegal Headbutt With Step",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__zombie-headbutt",
+  "id": "c9c68200-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Headbutt",
+  "description": "Zombie Headbutt With Hand Grab",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__flying-shoulder-throw",
+  "id": "c9cab0fc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flying Shoulder Throw",
+  "description": "Lucha Libre Style Aerial Shoulder Throw",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__inward-block",
+  "id": "c9c7f41f-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Inward Block",
+  "description": "Inward Block",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__center-block",
+  "id": "c9caf317-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Center Block",
+  "description": "Low Center Block",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__being-cocky",
+  "id": "c9c90e3c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Being Cocky",
+  "description": "Cocky Lean Back",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__esquiva-1",
+  "id": "c9cbde6b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Esquiva 1",
+  "description": "Capoeira Flip Escape",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__baseball-bunt",
+  "id": "c9cd45ea-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Baseball Bunt",
+  "description": "Baseball Bunt Swing",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__standing-2h-magic-attack-05",
+  "id": "2779e73d-cd1a-40f7-bc69-22421dba1960",
+  "name": "Standing 2H Magic Attack 05",
+  "description": "Two Handed Casting Spell Pull Up And Clap Hands",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__scared",
+  "id": "c9c77b46-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Scared",
+  "description": "Surprised Jumping Out Of Seat",
+  "inplace": false
+ },
+ {
+  "clip": "2S",
+  "file": "2S__waking",
+  "id": "c9c82b61-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Waking",
+  "description": "Waking Up While Sitting",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__standing-melee-attack-360-low",
+  "id": "c9ced5ab-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Standing Melee Attack 360 Low",
+  "description": "Left To Right Spin Attack With Axe",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__armada",
+  "id": "c9cb9d65-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Armada",
+  "description": "Capoeira Spin Kick",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__breakdance-uprock",
+  "id": "c9cc4024-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Breakdance Uprock",
+  "description": "Breakdance Uprock",
+  "inplace": false
+ },
+ {
+  "clip": "super",
+  "file": "super__frisbee-throw",
+  "id": "c9c9d85a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Frisbee Throw",
+  "description": "Throwing Frisbee Forward",
+  "inplace": false
+ },
+ {
+  "clip": "block",
+  "file": "block__standing-block-idle",
+  "id": "c9ceccf3-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Standing Block Idle",
+  "description": "Blocking An Attack With Axe",
+  "inplace": false
+ },
+ {
+  "clip": "block",
+  "file": "block__body-block",
+  "id": "c9c72233-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Body Block",
+  "description": "Blocking Body With Arms",
+  "inplace": false
+ },
+ {
+  "clip": "crouchBlock",
+  "file": "crouchBlock__sword-and-shield-crouch-block-idle",
+  "id": "c9cc5f7e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Sword And Shield Crouch Block Idle",
+  "description": "Sword And Shield Crouch Block Idle",
+  "inplace": false
+ },
+ {
+  "clip": "crouchBlock",
+  "file": "crouchBlock__great-sword-crouching",
+  "id": "c9cc88df-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Great Sword Crouching",
+  "description": "Great Sword Crouching Block Idle",
+  "inplace": false
+ },
+ {
+  "clip": "crouchBlock",
+  "file": "crouchBlock__ducking",
+  "id": "c9c8de59-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Ducking",
+  "description": "Ducking For Cover From Standing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "hit",
+  "file": "hit__hit-reaction",
+  "id": "c9c947d0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hit Reaction",
+  "description": "Hit Reaction",
+  "inplace": false
+ },
+ {
+  "clip": "hit",
+  "file": "hit__stomach-hit",
+  "id": "c9cafd3d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stomach Hit",
+  "description": "Receiving A Hit In The Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "hitHeavy",
+  "file": "hitHeavy__big-hit-to-head",
+  "id": "c9cb0637-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Big Hit To Head",
+  "description": "Receiving A Big Hit From A Straight Punch",
+  "inplace": false
+ },
+ {
+  "clip": "hitHeavy",
+  "file": "hitHeavy__big-stomach-hit",
+  "id": "c9cafc81-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Big Stomach Hit",
+  "description": "Receiving A Big Hit In The Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "airHit",
+  "file": "airHit__stumble-backwards",
+  "id": "c9c8fe6e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stumble Backwards",
+  "description": "Slip And Fall Backwards",
+  "inplace": false
+ },
+ {
+  "clip": "airHit",
+  "file": "airHit__getting-hit-backwards",
+  "id": "c9cacc74-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Getting Hit Backwards",
+  "description": "Getting Hit And Flipping Backwards",
+  "inplace": false
+ },
+ {
+  "clip": "airHit",
+  "file": "airHit__slipping",
+  "id": "c9c8d0fc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Slipping",
+  "description": "Frantically Slip And Fall To Stomach",
+  "inplace": false
+ },
+ {
+  "clip": "down",
+  "file": "down__knocked-out",
+  "id": "c9c725f7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Knocked Out",
+  "description": "Knocked Out Falling To Back",
+  "inplace": false
+ },
+ {
+  "clip": "down",
+  "file": "down__sweep-fall",
+  "id": "c9c7f722-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Sweep Fall",
+  "description": "Getting Feet Swept Out From Underneath And Falling",
+  "inplace": false
+ },
+ {
+  "clip": "getup",
+  "file": "getup__getting-up",
+  "id": "c9c7276e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Getting Up",
+  "description": "Getting Up From Back",
+  "inplace": false
+ },
+ {
+  "clip": "getup",
+  "file": "getup__kip-up",
+  "id": "c9ca7e66-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Kip Up",
+  "description": "Male Kip Up To Standing",
+  "inplace": false
+ },
+ {
+  "clip": "getup",
+  "file": "getup__zombie-stand-up",
+  "id": "c9c6b165-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Stand Up",
+  "description": "Zombie Laying On Back To Standing Up",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__death",
+  "id": "c9c899a0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Death",
+  "description": "Death From Standing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__dizzy-idle",
+  "id": "c9c69efe-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dizzy Idle",
+  "description": "Rocking Back And Forth As If Dizzy",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__falling-back-death",
+  "id": "c9cdb40b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Falling Back Death",
+  "description": "Dying Falling Backward",
+  "inplace": false
+ },
+ {
+  "clip": "ko",
+  "file": "ko__laying",
+  "id": "c9c83d6c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Laying",
+  "description": "Laying On Back Idle",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__victory-idle",
+  "id": "c9cd9927-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Victory Idle",
+  "description": "Aj Victory Idle",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__cheering",
+  "id": "c9c66dfd-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Cheering",
+  "description": "Male Cheering With Two Fists Pump",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__drinking",
+  "id": "c9c63255-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drinking",
+  "description": "Male Drinking",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__sleeping-idle",
+  "id": "c9ccd3a9-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Sleeping Idle",
+  "description": "Restless Sleeping",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__idle",
+  "id": "c9cadd1a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Idle",
+  "description": "Bouncing Boxing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__bouncing-fight-idle",
+  "id": "c9ca582c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Bouncing Fight Idle",
+  "description": "Bouncing Fight Idle With Guard Up",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__idle-1",
+  "id": "c9c60b71-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Idle",
+  "description": "Male Boxing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "idle",
+  "file": "idle__mutant-breathing-idle",
+  "id": "c9c93f13-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mutant Breathing Idle",
+  "description": "Mutant Breathing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__walking",
+  "id": "c9c60a8c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking",
+  "description": "Male Brutal Walk",
+  "inplace": true
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__unarmed-walk-forward",
+  "id": "c9cef1a4-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Unarmed Walk Forward",
+  "description": "Walking Forward",
+  "inplace": true
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__drunk-walk",
+  "id": "c9ce59ae-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Drunk Walk",
+  "description": "Drunk Walk Forward",
+  "inplace": true
+ },
+ {
+  "clip": "walkF",
+  "file": "walkF__walking-1",
+  "id": "c9c607e0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Walking",
+  "description": "Male Drunk Walk - Two Cycle Loop",
+  "inplace": true
+ },
+ {
+  "clip": "5H",
+  "file": "5H__uppercut",
+  "id": "c9c9c626-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Uppercut",
+  "description": "Standing Left Uppercut Punch",
+  "inplace": false
+ },
+ {
+  "clip": "5H",
+  "file": "5H__punching",
+  "id": "c9c5fab8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Punching",
+  "description": "Hook Punch With The Rear Hand",
+  "inplace": false
+ },
+ {
+  "clip": "5H",
+  "file": "5H__hook-punch",
+  "id": "c9c7fb71-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hook Punch",
+  "description": "A Hook Punch",
+  "inplace": false
+ },
+ {
+  "clip": "5H",
+  "file": "5H__male-action-pose",
+  "id": "8202fbeb-5755-4943-ba48-c7d8c8af9407",
+  "name": "Male Action Pose",
+  "description": "Exaggerated Punch With Right Hand",
+  "inplace": false
+ },
+ {
+  "clip": "2H",
+  "file": "2H__knee-jabs-to-uppercut",
+  "id": "c9c7a323-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Knee Jabs To Uppercut",
+  "description": "Triple Knee Jabs To Uppercut Combo",
+  "inplace": false
+ },
+ {
+  "clip": "2H",
+  "file": "2H__elbow-uppercut-combo",
+  "id": "c9c7f360-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Elbow Uppercut Combo",
+  "description": "Elbow-Uppercut Strike Combo",
+  "inplace": false
+ },
+ {
+  "clip": "2H",
+  "file": "2H__leg-sweep",
+  "id": "c9c7abe7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Leg Sweep",
+  "description": "360 Leg Sweep Kick",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__punch-to-elbow-combo",
+  "id": "c9c7f118-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Punch To Elbow Combo",
+  "description": "Vertical Elbow And Solar Plexus Strike",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__yawn",
+  "id": "c9c98361-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Yawn",
+  "description": "Big Yawn While Standing",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__neck-stretching",
+  "id": "c9c9113b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Neck Stretching",
+  "description": "Stretching Neck Rolling Side To Side",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__arm-stretching",
+  "id": "c9c90cbb-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Arm Stretching",
+  "description": "Stretching Arms By Pushing The Elbows",
+  "inplace": false
+ },
+ {
+  "clip": "6S",
+  "file": "6S__great-sword-slide-attack",
+  "id": "c9cc8c95-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Great Sword Slide Attack",
+  "description": "Great Sword Low Slide Attack From Run",
+  "inplace": false
+ },
+ {
+  "clip": "6S",
+  "file": "6S__tripping",
+  "id": "c9c77607-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Tripping",
+  "description": "Tripping Forward While Walking",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__back-flip-to-uppercut",
+  "id": "c9c7a617-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Back Flip To Uppercut",
+  "description": "Back Flip To Uppercut Combo",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__standing-2h-magic-attack-01",
+  "id": "d3a09098-c43e-49e7-85f3-fcc86760517a",
+  "name": "Standing 2H Magic Attack 01",
+  "description": "Two Handed Casting Spell Fowards",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__two-hand-spell-casting",
+  "id": "c9c7ffde-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Two Hand Spell Casting",
+  "description": "Casting A Spell With Two Hands",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__taunt",
+  "id": "c9c71b7f-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Taunt",
+  "description": "Taunting Throwing Arms Back",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__taunt-1",
+  "id": "c9c706d2-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Taunt",
+  "description": "Flexing Muscles",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__mutant-flexing-muscles",
+  "id": "c9c94c6f-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Mutant Flexing Muscles",
+  "description": "Mutant Flexing Muscles From Standing Idle",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__taunt-2",
+  "id": "c9cb3946-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Taunt",
+  "description": "Boxing Taunt",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__hell-slammer-a",
+  "id": "c9c7a9d4-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hell Slammer A",
+  "description": "Hell Slammer Attacker",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__strangling",
+  "id": "c9c9e530-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Strangling",
+  "description": "Sneaking Up From Behind And Strangling",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__zombie-punching",
+  "id": "c9c68115-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Punching",
+  "description": "Zombie Attack With Right Hand",
+  "inplace": false
+ },
+ {
+  "clip": "22S",
+  "file": "22S__throwing",
+  "id": "c9c835e6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Throwing",
+  "description": "Throwing And Object",
+  "inplace": false
+ },
+ {
+  "clip": "22S",
+  "file": "22S__throw",
+  "id": "c9cb09fa-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Throw",
+  "description": "Throwing An Object From A Standard Pose",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__zombie-stand-up",
+  "id": "c9c6b22d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Zombie Stand Up",
+  "description": "Zombie Laying On Side To Standing Up",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__getting-up",
+  "id": "c9c71f39-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Getting Up",
+  "description": "Getting Up From Stomach",
+  "inplace": false
+ },
+ {
+  "id": "c9ca7f74-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stunned",
+  "description": "Male Knocked Down From A Punch",
+  "inplace": false,
+  "clip": "hitHeavy",
+  "file": "hitHeavy__stunned"
+ },
+ {
+  "id": "c9c71c43-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Boxing",
+  "description": "Boxing Leading Hand Jab",
+  "inplace": false,
+  "clip": "5L",
+  "file": "5L__boxing"
+ },
+ {
+  "id": "c9c70319-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Boxing",
+  "description": "Boxing Back Hand Uppercut",
+  "inplace": false,
+  "clip": "5H",
+  "file": "5H__boxing"
+ },
+ {
+  "id": "c9c7060b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Boxing",
+  "description": "Boxing Jab Cross Combo",
+  "inplace": false,
+  "clip": "5S",
+  "file": "5S__boxing"
+ },
+ {
+  "id": "c9c70c09-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Boxing",
+  "description": "Boxing Illegal Knee",
+  "inplace": false,
+  "clip": "2H",
+  "file": "2H__boxing"
+ },
+ {
+  "id": "c9c70517-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Boxing",
+  "description": "Boxing Idle",
+  "inplace": false,
+  "clip": "idle",
+  "file": "idle__boxing"
+ },
+ {
+  "clip": "jH",
+  "file": "jH__jumping-down",
+  "id": "c9c6490f-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Jumping Down",
+  "description": "Male Hulking Giant Jump Down",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__standing-yell",
+  "id": "c9cb85b8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Standing Yell",
+  "description": "Standing Long Yell",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__fist-pump",
+  "id": "c9cb738a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Fist Pump",
+  "description": "Big Standing Fist Pump From Sitting",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__roar",
+  "id": "c9c79f59-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Roar",
+  "description": "Belting Out A Load Roar",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__dancing-twerk",
+  "id": "c9cef4a7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dancing Twerk",
+  "description": "Dancing The Twerk",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__booty-hip-hop-dance",
+  "id": "c9c73d98-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Booty Hip Hop Dance",
+  "description": "Booty Step Hip Hop Dance",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__gangnam-style",
+  "id": "c9cbeca5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Gangnam Style",
+  "description": "The Popular K-Pop Dance",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__macarena-dance",
+  "id": "c9c73e50-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Macarena Dance",
+  "description": "Dancing The Macarena",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__chicken-dance",
+  "id": "c9cd46a9-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Chicken Dance",
+  "description": "Doing The Chicken Dance",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__ymca-dance",
+  "id": "c9cd47f8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Ymca Dance",
+  "description": "Doing The Ymca Dance",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__can-can",
+  "id": "c9cd4b22-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Can Can",
+  "description": "Doing The Can Can",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__hokey-pokey",
+  "id": "c9cd4a64-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hokey Pokey",
+  "description": "Doing The Hokey Pokey",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__silly-dancing",
+  "id": "c9c65b7c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Silly Dancing",
+  "description": "Silly Dancing The Cabbage Patch",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__silly-dancing-2",
+  "id": "c9c65aac-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Silly Dancing",
+  "description": "Silly Dancing The Twist",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__hip-hop-dancing",
+  "id": "c9c6e3a5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hip Hop Dancing",
+  "description": "Hip Hop Dancing Shimmy",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__dancing",
+  "id": "c9c6e9e3-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dancing",
+  "description": "Belly Dancing Variation Three",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__belly-dance",
+  "id": "c9c73cda-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Belly Dance",
+  "description": "Belly Dancing Variation One",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__samba-dancing",
+  "id": "c9c70a8d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Samba Dancing",
+  "description": "Samba Funky Pocoto Variation 1",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__thriller-part-1",
+  "id": "c9c9706d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Thriller Part 1",
+  "description": "Thriller Dance Part 1",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__salsa-dancing",
+  "id": "c9c76c4d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Salsa Dancing",
+  "description": "Salsa Dancing Double Twirl",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__swing-dancing",
+  "id": "c9c6f6d0-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Swing Dancing",
+  "description": "Dance Swing Charleston",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__northern-soul-dance",
+  "id": "c9cbe56d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Northern Soul Dance",
+  "description": "Basic Northern Soul Step",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__dancing-running-man",
+  "id": "c9cef3e2-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dancing Running Man",
+  "description": "Dancing The Running Man",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__flair",
+  "id": "c9cc3359-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Flair",
+  "description": "Breakdance Flair",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__shopping-cart-dance",
+  "id": "c9c73276-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Shopping Cart Dance",
+  "description": "Shopping Cart Silly Dance",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__snake-hip-hop-dance",
+  "id": "c9c7392c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Snake Hip Hop Dance",
+  "description": "Snake Hip Hop Dance",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__dancing-twerk",
+  "id": "c9cef4a7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dancing Twerk",
+  "description": "Dancing The Twerk",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__booty-hip-hop-dance",
+  "id": "c9c73d98-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Booty Hip Hop Dance",
+  "description": "Booty Step Hip Hop Dance",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__gangnam-style",
+  "id": "c9cbeca5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Gangnam Style",
+  "description": "The Popular K-Pop Dance",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__macarena-dance",
+  "id": "c9c73e50-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Macarena Dance",
+  "description": "Dancing The Macarena",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__chicken-dance",
+  "id": "c9cd46a9-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Chicken Dance",
+  "description": "Doing The Chicken Dance",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__ymca-dance",
+  "id": "c9cd47f8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Ymca Dance",
+  "description": "Doing The Ymca Dance",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__can-can",
+  "id": "c9cd4b22-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Can Can",
+  "description": "Doing The Can Can",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__hokey-pokey",
+  "id": "c9cd4a64-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hokey Pokey",
+  "description": "Doing The Hokey Pokey",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__silly-dancing",
+  "id": "c9c65b7c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Silly Dancing",
+  "description": "Silly Dancing The Cabbage Patch",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__silly-dancing-2",
+  "id": "c9c65aac-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Silly Dancing",
+  "description": "Silly Dancing The Twist",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__hip-hop-dancing",
+  "id": "c9c6e3a5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hip Hop Dancing",
+  "description": "Hip Hop Dancing Shimmy",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__dancing",
+  "id": "c9c6e9e3-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dancing",
+  "description": "Belly Dancing Variation Three",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__belly-dance",
+  "id": "c9c73cda-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Belly Dance",
+  "description": "Belly Dancing Variation One",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__samba-dancing",
+  "id": "c9c70a8d-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Samba Dancing",
+  "description": "Samba Funky Pocoto Variation 1",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__dancing-twerk",
+  "id": "c9cef4a7-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dancing Twerk",
+  "description": "Dancing The Twerk",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__booty-hip-hop-dance",
+  "id": "c9c73d98-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Booty Hip Hop Dance",
+  "description": "Booty Step Hip Hop Dance",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__gangnam-style",
+  "id": "c9cbeca5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Gangnam Style",
+  "description": "The Popular K-Pop Dance",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__macarena-dance",
+  "id": "c9c73e50-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Macarena Dance",
+  "description": "Dancing The Macarena",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__chicken-dance",
+  "id": "c9cd46a9-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Chicken Dance",
+  "description": "Doing The Chicken Dance",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__ymca-dance",
+  "id": "c9cd47f8-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Ymca Dance",
+  "description": "Doing The Ymca Dance",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__can-can",
+  "id": "c9cd4b22-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Can Can",
+  "description": "Doing The Can Can",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__hokey-pokey",
+  "id": "c9cd4a64-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Hokey Pokey",
+  "description": "Doing The Hokey Pokey",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__silly-dancing",
+  "id": "c9c65b7c-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Silly Dancing",
+  "description": "Silly Dancing The Cabbage Patch",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__silly-dancing-2",
+  "id": "c9c65aac-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Silly Dancing",
+  "description": "Silly Dancing The Twist",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__female-standing-pose",
+  "id": "f937b8c1-9bed-4db5-b22f-9f222edde76a",
+  "name": "Female Standing Pose",
+  "description": "On Right Foot, Left Leg Raised",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__female-standing-pose-2",
+  "id": "5a2b8fe8-de70-4820-8591-c3a5f77d5612",
+  "name": "Female Standing Pose",
+  "description": "Right Foot Raised",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__female-standing-pose-3",
+  "id": "c96c0db9-4302-4412-98c6-9e945a02568a",
+  "name": "Female Standing Pose",
+  "description": "Right Hand On Hip, Left Arm Raised",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__female-laying-pose",
+  "id": "533dc8c1-5910-47e2-913b-d075f756f9f7",
+  "name": "Female Laying Pose",
+  "description": "Right Arm Supporting, Left Arm Raised",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__taunt-3",
+  "id": "c9c728e1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Taunt",
+  "description": "Spank Twice",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__taunt-4",
+  "id": "c9c70cc1-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Taunt",
+  "description": "Taunting Pointing At Wrist",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__threatening",
+  "id": "c9c98cab-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Threatening",
+  "description": "Being Threatening While Standing",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__dig-and-plant-seeds",
+  "id": "c9cd9d13-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Dig And Plant Seeds",
+  "description": "Dig And Plant Seeds",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__plant-tree",
+  "id": "c9cd9f7a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Plant Tree",
+  "description": "Plant Tree",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__pull-plant",
+  "id": "c9cd9de5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Pull Plant",
+  "description": "Pull Plant",
+  "inplace": false
+ },
+ {
+  "clip": "236S",
+  "file": "236S__plant-a-plant",
+  "id": "c9cda04a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Plant A Plant",
+  "description": "Plant A Plant",
+  "inplace": false
+ },
+ {
+  "clip": "22S",
+  "file": "22S__stomp",
+  "id": "c9cca5cc-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stomp",
+  "description": "Stomp",
+  "inplace": false
+ },
+ {
+  "clip": "22S",
+  "file": "22S__stomping",
+  "id": "c9ccae10-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Stomping",
+  "description": "Stomping",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__climbing-ladder",
+  "id": "c9c95e7a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Climbing Ladder",
+  "description": "Climbing Ladder",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__climbing-to-top",
+  "id": "c9c9611b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Climbing To Top",
+  "description": "Climbing To Top",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__climbing-a-rope",
+  "id": "c9cd0e52-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Climbing A Rope",
+  "description": "Climbing A Rope",
+  "inplace": false
+ },
+ {
+  "clip": "63214S",
+  "file": "63214S__climbing-up-wall",
+  "id": "c9c9b079-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Climbing Up Wall",
+  "description": "Climbing Up Wall",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__throw",
+  "id": "c9cb09fa-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Throw",
+  "description": "Throw",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__baseball-pitching",
+  "id": "c9cbdd1a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Baseball Pitching",
+  "description": "Baseball Pitching",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__frisbee-throw",
+  "id": "c9c9d85a-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Frisbee Throw",
+  "description": "Frisbee Throw",
+  "inplace": false
+ },
+ {
+  "clip": "4S",
+  "file": "4S__goalie-throw",
+  "id": "c9cc31d6-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Goalie Throw",
+  "description": "Goalie Throw",
+  "inplace": false
+ },
+ {
+  "clip": "5S",
+  "file": "5S__heavy-weapon-swing",
+  "id": "c9c789d5-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Heavy Weapon Swing",
+  "description": "Heavy Weapon Swing",
+  "inplace": false
+ },
+ {
+  "clip": "6S",
+  "file": "6S__illegal-headbutt",
+  "id": "c9cadacd-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Illegal Headbutt",
+  "description": "Illegal Headbutt",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__lifting-object",
+  "id": "c9c8fb6e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Lifting Object",
+  "description": "Lifting Object",
+  "inplace": false
+ },
+ {
+  "clip": "throw",
+  "file": "throw__throw-object",
+  "id": "c9c9da9b-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Throw Object",
+  "description": "Throw Object",
+  "inplace": false
+ },
+ {
+  "clip": "taunt",
+  "file": "taunt__pick-fruit",
+  "id": "c9cda6af-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Pick Fruit",
+  "description": "Pick Fruit",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__watering",
+  "id": "c9cda444-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Watering",
+  "description": "Watering",
+  "inplace": false
+ },
+ {
+  "clip": "win",
+  "file": "win__pick-fruit-ground",
+  "id": "c9cda77e-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Pick Fruit Ground",
+  "description": "Pick Fruit Ground",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__climbing-down",
+  "id": "c9c84593-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Climbing Down",
+  "description": "Climbing Down",
+  "inplace": false
+ },
+ {
+  "clip": "intro",
+  "file": "intro__climb-through-fence",
+  "id": "c9c8b4dd-b96c-11e4-a802-0aaa78deedf9",
+  "name": "Climb Through Fence",
+  "description": "Climb Through Fence",
+  "inplace": false
+ }
+]
