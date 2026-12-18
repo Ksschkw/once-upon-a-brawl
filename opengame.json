@@ -1,0 +1,20 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Once Upon a Brawl",
+  "tagline": "Have you ever seen Snow White sucker punch Pinocchio?",
+  "description": "auto",
+  "genre": "fighting",
+  "kind": "game",
+  "build": {
+    "command": "npm run build",
+    "output": "dist"
+  },
+  "controls": ["keyboard", "mouse", "gamepad"],
+  "requires": {
+    "renderer": "webgl2",
+    "desktopOnly": true
+  },
+  "players": {
+    "mode": "single"
+  }
+}

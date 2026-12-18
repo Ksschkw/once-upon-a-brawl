@@ -11,3 +11,4 @@ exports/
 __pycache__/
 *.pyc
 *.blend1
+.opengame/
