@@ -3,12 +3,11 @@
 import { DIFFICULTY_NAME, getDifficulty } from '../cpu';
 import * as THREE from 'three';
 import { CharId, ROSTER } from '../../sim/moves';
-import { Roster } from '../arena';
 import { scrawl, scuff, wall } from '../graffiti';
-import { illustrate } from '../illustrate';
 import { AURA } from '../hud';
 import { face } from '../fonts';
-import { art, mine, ready } from '../paint';
+import { art, chapterArt, mine, plateOf, ready } from '../paint';
+import { gritCanvas } from './clash';
 import { Device } from '../pads';
 
 const PW = 1024, PH = 1400;            // one page, in canvas pixels
@@ -191,43 +190,24 @@ function coverArt(g: G) {
   }
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
-  g.fillStyle = '#f0c45c';
-  g.strokeStyle = '#1d0603';
-  g.lineWidth = 10;
-  // "Once Upon" in the storybook face. A dark copy sits under it rather than an outline, because an outline
-  // would ring every fleck of the face's own worn ink and read as paint spatter.
-  g.font = `150px ${face('once')}`;
+  // "Once Upon a" together on the first line in the storybook face, so "a" never drops onto the next line.
+  let onceSize = 144;
+  g.font = `${onceSize}px ${face('once')}`;
+  const onceWide = g.measureText('Once Upon a').width;
+  if (onceWide > PW - 230) onceSize *= (PW - 230) / onceWide;
+  g.font = `${onceSize}px ${face('once')}`;
   g.fillStyle = '#1d0603';
-  g.fillText('Once Upon', PW / 2 + 5, 306);
+  g.fillText('Once Upon a', PW / 2 + 5, 306);
   g.fillStyle = '#f0c45c';
-  g.fillText('Once Upon', PW / 2, 300);
-  // "a" in the same storybook face, leaning in italics (sheared by hand, so it leans in every browser),
-  // then "BRAWL" sprayed upright beside it, both on one tilted line and sized to fit inside the gold frame
-  const tilt = -0.09, small = 170;
-  g.font = `${small}px ${face('once')}`;
-  const wa = g.measureText('a').width;
+  g.fillText('Once Upon a', PW / 2, 300);
+
+  // "BRAWL" sprayed alone on the second line, sized to fit cleanly inside the gold frame.
   let big = 235;
   g.font = `${big}px ${face('brawl')}`;
-  const room = PW - 290 - wa;
-  if (g.measureText('BRAWL').width > room) big *= room / g.measureText('BRAWL').width;
-  g.font = `${big}px ${face('brawl')}`;
-  const wb = g.measureText('BRAWL').width, gap = 26, left = -(wa + gap + wb) / 2;
-  const along = (d: number, dy: number): [number, number] => [PW / 2 + Math.cos(tilt) * d - Math.sin(tilt) * dy, 468 + Math.sin(tilt) * d + Math.cos(tilt) * dy];
-  const [ax, ay] = along(left + wa / 2, big * 0.1);
-  g.save();
-  g.translate(ax, ay);
-  g.rotate(tilt);
-  g.transform(1, 0, -0.24, 1, 0, 0);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = `${small}px ${face('once')}`;
-  g.fillStyle = '#1d0603';
-  g.fillText('a', 4, 5);
-  g.fillStyle = '#f0c45c';
-  g.fillText('a', 0, 0);
-  g.restore();
-  scrawl(g, 'BRAWL', ...along(left + wa + gap + wb / 2, 0), big, '#ff3440', tilt, face('brawl'), 4);
-  if (!emblem) medallion(g, PW / 2, 905, 255);
+  const brawlWide = g.measureText('BRAWL').width;
+  if (brawlWide > PW - 260) big *= (PW - 260) / brawlWide;
+  scrawl(g, 'BRAWL', PW / 2, 472, big, '#ff3440', -0.07, face('brawl'), 4);
+  if (!emblem) medallion(g, PW / 2, 905, 225);
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
   g.font = `40px ${face('book')}`;
@@ -262,125 +242,62 @@ function tooled(g: G, shape: (g: G) => void, top: number, bottom: number) {
   g.drawImage(tint(leaf), 0, 0);
 }
 
-/** The cover's emblem, tooled in gold: a cracked crown over an open book, ringed by the five tales. */
+/** The cover's emblem, tooled simply in gold: a fist raised over an open book inside a clean ring. */
 function medallion(g: G, cx: number, cy: number, R: number) {
   const ring = (g: G) => {
-    g.lineWidth = 9;
+    g.lineWidth = 10;
     g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
     g.lineWidth = 3;
-    g.beginPath(); g.arc(cx, cy, R - 20, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.arc(cx, cy, R - 92, 0, Math.PI * 2); g.stroke();
-    for (let i = 0; i < 60; i++) {                     // a row of beads between the rules
-      const a = (i / 60) * Math.PI * 2;
-      g.beginPath(); g.arc(cx + Math.cos(a) * (R - 10), cy + Math.sin(a) * (R - 10), 3.2, 0, Math.PI * 2); g.fill();
-    }
+    g.beginPath(); g.arc(cx, cy, R - 18, 0, Math.PI * 2); g.stroke();
   };
-  // the five tales, each a small stamp in the band: spoon, apple, quill, hood and spindle
-  const marks: ((g: G) => void)[] = [
-    (g) => {                                           // a porridge spoon
-      g.lineWidth = 7; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(0, 26); g.lineTo(0, -6); g.stroke();
-      g.beginPath(); g.ellipse(0, -18, 11, 15, 0, 0, Math.PI * 2); g.fill();
-    },
-    (g) => {                                           // an apple with a bite gone
-      g.beginPath(); g.arc(-8, 4, 17, 0, Math.PI * 2); g.arc(8, 4, 17, 0, Math.PI * 2); g.fill();
-      g.lineWidth = 4; g.beginPath(); g.moveTo(0, -12); g.quadraticCurveTo(2, -22, 7, -26); g.stroke();
-      g.beginPath(); g.ellipse(10, -18, 9, 4, -0.5, 0, Math.PI * 2); g.fill();
-      g.save(); g.globalCompositeOperation = 'destination-out';
-      g.beginPath(); g.arc(25, 8, 9, 0, Math.PI * 2); g.fill(); g.restore();
-    },
-    (g) => {                                           // a feather from a cap
-      g.beginPath(); g.moveTo(-14, 26); g.quadraticCurveTo(-18, -8, 12, -28); g.quadraticCurveTo(8, 6, -14, 26); g.fill();
-      g.lineWidth = 3; g.beginPath(); g.moveTo(-16, 30); g.lineTo(6, -18); g.stroke();
-    },
-    (g) => {                                           // a riding hood
-      g.beginPath(); g.moveTo(0, -28); g.quadraticCurveTo(24, -20, 22, 6); g.lineTo(26, 28); g.lineTo(-26, 28); g.lineTo(-22, 6); g.quadraticCurveTo(-24, -20, 0, -28); g.fill();
-      g.save(); g.globalCompositeOperation = 'destination-out';
-      g.beginPath(); g.ellipse(0, -2, 11, 13, 0, 0, Math.PI * 2); g.fill(); g.restore();
-    },
-    (g) => {                                           // a spindle
-      g.lineWidth = 4; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(0, -30); g.lineTo(0, 30); g.stroke();
-      g.beginPath(); g.ellipse(0, 4, 12, 18, 0, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.arc(0, 26, 6, 0, Math.PI * 2); g.fill();
-    },
-  ];
-  const band = (g: G) => {
-    marks.forEach((mark, i) => {
-      const a = -Math.PI / 2 + (i / marks.length) * Math.PI * 2, d = R - 56;
-      g.save();
-      g.translate(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
-      g.scale(1.4, 1.4);
-      mark(g);
-      g.restore();
-      const b = a + Math.PI / marks.length;             // a diamond between each pair
-      g.save();
-      g.translate(cx + Math.cos(b) * d, cy + Math.sin(b) * d);
-      g.rotate(b);
-      g.beginPath(); g.moveTo(-9, 0); g.lineTo(0, -5); g.lineTo(9, 0); g.lineTo(0, 5); g.closePath(); g.fill();
-      g.restore();
-    });
-  };
-  const heart = (g: G) => {
-    // an open book, its pages bowed
-    const by = cy + 52;
-    g.lineWidth = 6; g.lineJoin = 'round';
+  const crest = (g: G) => {
+    // a clean open book
+    const by = cy + 44;
+    g.lineWidth = 7; g.lineJoin = 'round';
     for (const s of [-1, 1]) {
       g.beginPath();
       g.moveTo(cx, by + 6);
-      g.quadraticCurveTo(cx + s * 44, by - 22, cx + s * 98, by - 6);
-      g.lineTo(cx + s * 98, by + 46);
-      g.quadraticCurveTo(cx + s * 44, by + 30, cx, by + 58);
+      g.quadraticCurveTo(cx + s * 46, by - 20, cx + s * 98, by - 4);
+      g.lineTo(cx + s * 98, by + 48);
+      g.quadraticCurveTo(cx + s * 46, by + 32, cx, by + 58);
       g.closePath();
       g.stroke();
-      for (let k = 0; k < 3; k++) {                    // lines of writing
-        const y0 = by + 8 + k * 13;
-        g.lineWidth = 3;
-        g.beginPath();
-        g.moveTo(cx + s * 16, y0 + 8);
-        g.quadraticCurveTo(cx + s * 48, y0 - 6, cx + s * 84, y0 + 4);
-        g.stroke();
-      }
-      g.lineWidth = 6;
     }
     g.beginPath(); g.moveTo(cx, by + 6); g.lineTo(cx, by + 58); g.stroke();
-    // the crown above it, split down the middle
-    const top = cy - 86, base = cy - 10;
-    g.beginPath();
-    g.moveTo(cx - 70, base);
-    g.lineTo(cx - 78, top + 18);
-    g.lineTo(cx - 40, top + 46);
-    g.lineTo(cx - 6, top - 4);
-    g.lineTo(cx + 2, top + 40);                         // the crack bites in at the middle point
-    g.lineTo(cx + 10, top - 4);
-    g.lineTo(cx + 40, top + 46);
-    g.lineTo(cx + 78, top + 18);
-    g.lineTo(cx + 70, base);
-    g.closePath();
-    g.fill();
-    for (const x of [-78, -8, 8, 78]) { g.beginPath(); g.arc(cx + x, top + (Math.abs(x) > 40 ? 12 : -10), 8, 0, Math.PI * 2); g.fill(); }
-    g.fillRect(cx - 74, base + 4, 148, 12);
+    // a clenched fist above it: four knuckled fingers, a thick palm, a cuff
+    const top = cy - 90, base = cy - 12;
+    const rounded = (x: number, y: number, w: number, h: number, r: number) => {
+      g.beginPath();
+      g.roundRect(x, y, w, h, r);
+      g.fill();
+    };
+    [6, 0, 0, 8].forEach((drop, i) => rounded(cx - 76 + i * 38, top + drop, 36, 62, 17));      // the four fingers curled up
+    rounded(cx - 78, top + 40, 156, base - top - 40, 20);                                        // the back of the hand
+    g.save();                                                                                    // the thumb laid across the fingers
+    g.lineCap = 'round';
+    g.lineWidth = 26;
+    g.beginPath(); g.moveTo(cx + 62, top + 64); g.quadraticCurveTo(cx + 10, top + 74, cx - 52, top + 58); g.stroke();
+    g.restore();
+    g.fillRect(cx - 62, base + 6, 124, 13);                                                      // the cuff
   };
-  // the leather inside the ring sits a little darker, pressed down
   g.save();
-  g.beginPath(); g.arc(cx, cy, R - 20, 0, Math.PI * 2);
+  g.beginPath(); g.arc(cx, cy, R - 18, 0, Math.PI * 2);
   const well = g.createRadialGradient(cx, cy - R * 0.3, R * 0.1, cx, cy, R);
-  well.addColorStop(0, 'rgba(90,26,16,0.35)');
-  well.addColorStop(1, 'rgba(10,0,0,0.45)');
+  well.addColorStop(0, 'rgba(90,26,16,0.32)');
+  well.addColorStop(1, 'rgba(10,0,0,0.42)');
   g.fillStyle = well;
   g.fill();
   g.restore();
   tooled(g, ring, cy - R, cy + R);
-  tooled(g, band, cy - R, cy + R);
-  tooled(g, heart, cy - 100, cy + 120);
-  // the crack itself, cut back through the gold to the leather
+  tooled(g, crest, cy - 100, cy + 115);
+  // the cuts between the fingers and under the thumb, cut cleanly through the gold
   g.save();
   g.strokeStyle = '#2a0b06';
-  g.lineWidth = 3.5;
-  g.lineJoin = 'miter';
+  g.lineWidth = 4;
+  g.lineCap = 'round';
   g.beginPath();
-  g.moveTo(cx + 2, cy - 46);
-  g.lineTo(cx - 6, cy - 34); g.lineTo(cx + 5, cy - 24); g.lineTo(cx - 3, cy - 10);
+  for (let i = 1; i < 4; i++) { g.moveTo(cx - 76 + i * 38, cy - 78); g.lineTo(cx - 76 + i * 38, cy - 40); }
+  g.moveTo(cx + 62, cy - 28); g.quadraticCurveTo(cx + 10, cy - 18, cx - 52, cy - 34);
   g.stroke();
   g.restore();
 }
@@ -395,23 +312,37 @@ export const CHOICES: Choice[] = [
 ];
 const MENU_TOP = 420, MENU_STEP = 158;
 
+/** The menu's paper and border never change, and painting them is the slow part: done once, then copied under every redraw (each time the choice moves). */
+let menuPaper: HTMLCanvasElement | undefined;
 function menuPage(g: G, at: number, on: Device = 'keys') {
-  parchment(g, 404);
-  border(g, 8);
+  if (!menuPaper) {
+    menuPaper = canvas(PW, PH);
+    const p = menuPaper.getContext('2d')!;
+    parchment(p, 404);
+    border(p, 8);
+  }
+  g.drawImage(menuPaper, 0, 0);
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
   g.font = `104px ${face('book')}`;
   g.fillStyle = RED;
   g.fillText('Chapters', PW / 2, 255);
-  fleuron(g, PW / 2, 312);
+  g.save();                                           // and a short stroke of paint under it, not a rule
+  g.translate(PW / 2, 318);
+  g.rotate(-0.02);
+  g.globalAlpha = 0.9;
+  g.drawImage(gritCanvas('#2a130c', 17), -240, -22, 480, 44);
+  g.restore();
   CHOICES.forEach((c_, i) => {
     const c = c_.id === 'settings' ? { ...c_, sub: `rival on ${DIFFICULTY_NAME[getDifficulty()].toLowerCase()}, and the sound` } : c_;
     const y = MENU_TOP + i * MENU_STEP;
-    if (i === at) {                                   // the chosen chapter sits on a flat band of the book's red
-      g.fillStyle = '#8f1d22';
-      g.fillRect(120, y - 72, PW - 240, 150);
-      g.fillStyle = '#f3d98b';
-      g.fillRect(120, y - 72, 10, 150);
+    if (i === at) {                                   // the chosen chapter sits on a swipe of the book's red, dragged on with a dry brush
+      g.save();
+      g.translate(0, y + 4);
+      g.rotate(-0.012);
+      g.drawImage(gritCanvas('#7a1218', 3 + i), 96, -104, PW - 150, 208);
+      g.drawImage(gritCanvas('#8f1d22', 40 + i), 104, -100, PW - 170, 200);      // a second pass fills the gaps between the bristles
+      g.restore();
     }
     g.textAlign = 'center';
     g.lineJoin = 'round';
@@ -558,17 +489,28 @@ const painted = (draw: (g: G) => void) => {
   return texture(c);
 };
 
-/** Draws one fighter's picture for a plate (the game paints it with illustrate(); the lab can pass its own). */
-export type Panel = (id: CharId, width: number, height: number, shot: Partial<Parameters<typeof illustrate>[2]>) => HTMLCanvasElement | null;
+/** What a page asks of a picture: who, and roughly how they stand (a clip name and which way they face). */
+export interface Shot { clip?: string; turn?: number; frame?: number }
+/** Draws one fighter's picture for a plate, or nothing yet if it has not arrived. */
+export type Panel = (id: CharId, width: number, height: number, shot: Shot) => HTMLCanvasElement | null;
+type Plate = Parameters<typeof plateOf>[1];
+/** The nearest of the pre-rendered stained-glass poses to what the page wanted. */
+const plateKind = (shot: Shot): Plate => {
+  const clip = shot.clip ?? 'idle';
+  if (clip.startsWith('walk')) return 'walk';
+  if (/fight|bounc|boxing|angry/.test(clip) || Math.abs(shot.turn ?? 0) > 1) return 'fight';
+  if (clip === 'idle' || clip.startsWith('idle')) return 'stand';
+  return 'power';
+};
 
 /** The story's pages, as drawing functions: left pages and right pages, in reading order. */
 export function leaves(panel: Panel) {
   // the pictures are pen drawings on the page itself: each figure drawn alone at one scale, then laid down
   // side by side on a shared floor, so two or five of them can stand in one picture
-  type Figure = { id: CharId; shot: Partial<Parameters<typeof illustrate>[2]>; x: number; shadow?: boolean; size?: number; flip?: boolean };
-  const FW = 560, FH = 1000, ROOM = 1.05, FLOOR = FH / 2 + (FH / (2.25 * ROOM)) * 0.98;   // where the feet land in a figure's drawing
+  type Figure = { id: CharId; shot: Shot; x: number; shadow?: boolean; size?: number; flip?: boolean };
+  const FW = 560, FH = 1000, FLOOR = FH * 0.92;                 // where the feet land in a figure's drawing
   const figure = (g: G, f: Figure, floor: number) => {
-    const c = panel(f.id, FW, FH, { style: 'ink', crop: 'full', centre: 0.98, room: ROOM, high: 0, face: {}, ...f.shot });
+    const c = panel(f.id, FW, FH, f.shot);
     if (!c) return;
     const k = f.size ?? 1;
     let art_: HTMLCanvasElement = c;
@@ -657,7 +599,7 @@ export function leaves(panel: Panel) {
 
   const lefts = [
     page(11, (g) => {
-      tale(g, "Every tale in this book ends with someone else's name.", 3, [
+      tale(g, "Every tale has a happy end, but who gets it? That is the trouble, friend.", 3, [
         { id: 'snowwhite', shot: { clip: 'walkF', frame: 10, turn: side }, x: 335, shadow: true, size: 0.29 },
         { id: 'goldilocks', shot: { clip: 'walkF', frame: 24, turn: side }, x: 422, shadow: true, size: 0.29 },
         { id: 'redhood', shot: { clip: 'walkF', frame: 4, turn: side }, x: 510, shadow: true, size: 0.29 },
@@ -666,42 +608,63 @@ export function leaves(panel: Panel) {
       ]);
     }),
     page(31, (g) => {
-      tale(g, 'Tonight five of them tore out of their stories to settle it.', 5, [
+      tale(g, 'So tonight they tore out of the page, to settle the matter on the stage.', 5, [
         { id: 'pan', shot: { clip: 'idle~floating', frame: 20, turn: 0.9 }, x: 430, size: 0.32 },
         { id: 'snowwhite', shot: { clip: 'idle', frame: 30, turn: -0.7 }, x: 600, size: 0.33 },
       ]);
     }),
     page(51, (g) => {
-      tale(g, 'One fight each. Last one standing wins the book.', 7, [
+      tale(g, 'One fight each, and one alone stays to take the book as their own.', 7, [
         { id: 'redhood', shot: { clip: 'idle~angry', frame: 20, turn: side }, x: 360, shadow: true, size: 0.34 },
         { id: 'star', shot: { clip: 'idle', frame: 40, turn: -side }, x: 660, shadow: true, size: 0.34 },
       ]);
     }),
     page(71, (g) => {
-      picture(g, 150, 210, PW - 300, 900, 11, [
-        { id: 'pan', shot: { clip: 'idle~floating', frame: 30, turn: 0.7 }, x: 245, size: 0.6 },
-        { id: 'snowwhite', shot: { clip: 'win~victory-idle', frame: 30, turn: 0.45 }, x: 385, size: 0.62 },
-        { id: 'goldilocks', shot: { clip: 'idle~fighting-idle', frame: 20, turn: 0.15 }, x: 518, size: 0.62 },
-        { id: 'redhood', shot: { clip: 'idle~angry', frame: 80, turn: -0.4 }, x: 650, size: 0.62 },
-        { id: 'star', shot: { clip: 'idle', frame: 20, turn: -0.7 }, x: 785, size: 0.62 },
-      ]);
+      // the whole cast at once, painted on the page: whoever is still locked stands there as a black cut-out
+      const x = 92, y = 330, w = PW - 184, h = Math.round((w * 9) / 16), r = dice(71);
       g.textAlign = 'center';
-      g.fillStyle = INK;
-      ([['Peter', 245], ['Snow', 385], ['Goldilocks', 518], ['Red', 650], ['Beauty', 785]] as const).forEach(([name, x], i) => {
-        g.save();
-        g.translate(x, 1058 + (i % 2) * 40);                                  // staggered, so a long name never runs into the next
-        g.rotate((i % 2 ? 1 : -1) * 0.04);
-        g.font = `44px ${face('book')}`;
-        const wide = g.measureText(name).width;
-        if (wide > 180) g.font = `${Math.floor((44 * 180) / wide)}px ${face('book')}`;
-        const w = Math.min(wide, 180) + 26;                                     // a scrap of clean paper under it, over the hatching
-        g.fillStyle = 'rgba(240,226,190,0.92)';
-        g.beginPath(); g.roundRect(-w / 2, -36, w, 46, 10); g.fill();
-        g.fillStyle = INK;
-        g.fillText(name, 0, 0);
-        g.restore();
-      });
-      caption(g, 'Pick a fighter.', PH - 170, 70);
+      g.font = `100px ${face('book')}`;
+      g.fillStyle = RED;
+      g.fillText('The Cast', PW / 2, 255);
+      const edge = (grow: number) => {                          // a hand-torn edge round the picture
+        g.beginPath();
+        const along = (x0: number, y0: number, x1: number, y1: number, nx: number, ny: number) => {
+          const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 14);
+          for (let k = 0; k < n; k++) {
+            const t = k / n, d = grow + (r() - 0.5) * 7;
+            g.lineTo(x0 + (x1 - x0) * t + nx * d, y0 + (y1 - y0) * t + ny * d);
+          }
+        };
+        along(x, y, x + w, y, 0, -1); along(x + w, y, x + w, y + h, 1, 0); along(x + w, y + h, x, y + h, 0, 1); along(x, y + h, x, y, -1, 0);
+        g.closePath();
+      };
+      g.save();
+      g.fillStyle = 'rgba(42,19,12,0.45)';                      // its shadow on the page
+      g.translate(10, 14);
+      edge(6);
+      g.fill();
+      g.restore();
+      g.save();
+      edge(0);
+      g.clip();
+      if (chapterArt.complete && chapterArt.naturalWidth) g.drawImage(chapterArt, x - 8, y - 8, w + 16, h + 16);
+      else { g.fillStyle = '#1b2a3f'; g.fillRect(x, y, w, h); }
+      g.restore();
+      g.lineWidth = 7;
+      g.strokeStyle = INK;
+      g.lineJoin = 'round';
+      edge(0);
+      g.stroke();
+      g.save();                                                 // and a swipe of red paint for the caption
+      g.translate(PW / 2, y + h + 130);
+      g.rotate(-0.025);
+      g.drawImage(gritCanvas('#7a1218', 23), -380, -86, 760, 150);
+      g.drawImage(gritCanvas('#8f1d22', 29), -372, -82, 744, 144);
+      g.font = `74px ${face('book')}`;
+      g.fillStyle = '#fffaf0';
+      g.fillText('Pick a fighter.', 0, 12);
+      g.restore();
+      caption(g, 'A shadow sleeps. Win, and wake it.', PH - 150, 44);
     }),
   ];
   const rights = [
@@ -731,8 +694,12 @@ export class Book {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 40);
   private sheets: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
-  private lefts: THREE.Texture[] = [];
-  private rights: THREE.Texture[] = [];
+  // the pages are painted when first needed (and in the background, one at a time, after the book is open), not all at once at the start
+  private leftDraws: ((g: G) => void)[] = [];
+  private rightDraws: ((g: G) => void)[] = [];
+  private leftMaps = new Map<number, THREE.Texture>();
+  private rightMaps = new Map<number, THREE.Texture>();
+  private warming = 0;
   private cover: THREE.Texture;
   private menu = canvas(PW, PH);
   private menuMap: THREE.CanvasTexture;
@@ -747,11 +714,14 @@ export class Book {
   private dust: THREE.Points;
   choice = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, roster: Pick<Roster, 'assets'> = { assets: {} as Roster['assets'] }) {
+  constructor(private renderer: THREE.WebGLRenderer) {
+    performance.mark('book:start');
     this.cover = painted(coverArt);
+    performance.mark('book:cover');
     this.menuMap = texture(this.menu);
     this.drawMenu();
-    this.paintLeaves(roster);
+    performance.mark('book:menu');
+    this.paintLeaves();
 
     const sheet = (leafed: boolean) => {
       const geometry = new THREE.PlaneGeometry(W, H, leafed ? 64 : 1, 1).translate(W / 2, 0, 0);
@@ -776,7 +746,9 @@ export class Book {
     this.board.position.z = -0.06;
     this.scene.add(this.board);
     const r = dice(7);
+    performance.mark('book:sheets');
     const street = wall({ width: 2400, height: 1600, seed: 31, clouds: [[0.3, 0.42, 0.2, '#8f7bff'], [0.72, 0.6, 0.22, '#e8323c']] });
+    performance.mark('book:wall');
     const wood = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ map: texture(street) }));
     wood.position.z = -0.12;
     this.scene.add(wood);
@@ -788,26 +760,58 @@ export class Book {
     this.dust = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.012, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.scene.add(this.dust);
     this.settle();
+    performance.mark('book:settled');
   }
 
   /** The story leaves, drawn with whichever fighters have arrived: the book opens at once, and the pictures are
    *  inked in again when the rest of the cast has loaded. */
-  private paintLeaves(roster: Pick<Roster, 'assets'>) {
-    const panel: Panel = (id, width, height, shot) =>
-      roster.assets[id] ? illustrate(this.renderer, roster.assets[id], { width, height, crop: 'knees', style: 'poster', colour: AURA[id], high: 0.1, face: { angry: 1 }, ...shot }) : null;
+  private paintLeaves() {
+    // the pictures are stained-glass plates drawn ahead of time, so the book needs no fighter to be loaded; mirrored when the page turns them the other way
+    const panel: Panel = (id, width, height, shot) => {
+      const plate = plateOf(id, plateKind(shot));
+      if (!ready(plate)) return null;
+      const c = canvas(width, height), g = c.getContext('2d')!;
+      if ((shot.turn ?? 0) < 0) { g.translate(width, 0); g.scale(-1, 1); }
+      g.drawImage(plate, 0, 0, width, height);
+      return c;
+    };
     const pages = leaves(panel);
-    const old = [...this.lefts, ...this.rights.filter((t) => t !== this.menuMap)];
-    this.lefts = pages.lefts.map(painted);
-    this.rights = [...pages.rights.map(painted), this.menuMap];
-    old.forEach((t) => t.dispose());
+    for (const t of [...this.leftMaps.values(), ...this.rightMaps.values()]) t.dispose();
+    this.leftMaps.clear();
+    this.rightMaps.clear();
+    this.leftDraws = pages.lefts;
+    this.rightDraws = pages.rights;
+  }
+  private leftAt(i: number) {
+    let t = this.leftMaps.get(i);
+    if (!t && this.leftDraws[i]) this.leftMaps.set(i, (t = painted(this.leftDraws[i]!)));
+    return t;
+  }
+  private rightAt(i: number) {
+    if (i >= this.rightDraws.length) return this.menuMap;
+    let t = this.rightMaps.get(i);
+    if (!t) this.rightMaps.set(i, (t = painted(this.rightDraws[i]!)));
+    return t;
+  }
+  /** Paints the pages nobody has asked for yet, one at a time with a rest between, so turning a leaf never has to wait. */
+  warm() {
+    clearTimeout(this.warming);
+    const next = () => {
+      const l = this.leftDraws.findIndex((_, i) => !this.leftMaps.has(i)), r = this.rightDraws.findIndex((_, i) => !this.rightMaps.has(i));
+      if (l < 0 && r < 0) return;
+      if (r >= 0) this.rightAt(r); else this.leftAt(l);
+      this.warming = window.setTimeout(next, 90);
+    };
+    this.warming = window.setTimeout(next, 250);
   }
   /** Draws the pictures in once the fighters have loaded. */
-  fill(roster: Roster) {
-    this.paintLeaves(roster);
+  fill() {
+    this.paintLeaves();
     this.settle();
+    this.warm();
   }
 
-  private get leaves() { return this.rights.length; }         // the cover and each story leaf
+  private get leaves() { return this.rightDraws.length + 1; }         // the cover and each story leaf
   get onMenu() { return this.at >= this.leaves && this.motion === 0; }
   get closed() { return this.at === 0 && this.motion === 0; }
 
@@ -862,15 +866,15 @@ export class Book {
     const { left, right } = this.stills, n = this.at, turning = this.motion > 0;
     left.visible = n > 0;
     right.visible = n + (turning ? 1 : 0) < this.leaves || !turning;
-    if (n > 0) left.material.uniforms.front.value = this.lefts[n - 1];
+    if (n > 0) left.material.uniforms.front.value = this.leftAt(n - 1);
     const under = turning ? n : n - 1;                            // the right page revealed, or showing
-    right.material.uniforms.front.value = n === 0 && !turning ? this.cover : this.rights[Math.min(under, this.leaves - 1)];
+    right.material.uniforms.front.value = n === 0 && !turning ? this.cover : this.rightAt(Math.min(under, this.leaves - 1));
     right.material.uniforms.gilt.value = n === 0 && !turning ? 1 : 0;
     this.turning.visible = turning;
     if (turning) {
       const m = this.turning.material.uniforms;
-      m.front.value = n === 0 ? this.cover : this.rights[n - 1];
-      m.back.value = this.lefts[n];
+      m.front.value = n === 0 ? this.cover : this.rightAt(n - 1);
+      m.back.value = this.leftAt(n);
       m.gilt.value = n === 0 ? 1 : 0;
     }
   }

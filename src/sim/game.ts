@@ -161,7 +161,9 @@ const ROUTE_LETTER: Record<string, string> = { '5L': 'j', '2L': 'd', '5H': 'k', 
 /** Frames a press waits to be used: long enough to press the next button as the last one is still coming out. */
 export const BUFFER = 10;
 /** Frames after a landed blow recovers in which the next link of a string still counts. */
-const LINK = 8;
+const LINK = 14;
+/** A press for a string's ender, made this early (frames before the last blow lands), is still kept and used when it does. */
+export const FINISH_BUFFER = 18;
 
 /** a held or tapped L is settled where its press waits: queued behind a chain, or at the head */
 function settleHold(p: Fighter, b: number): void {
@@ -189,7 +191,8 @@ function finisher(p: Fighter, foe: Fighter, b: number): string {
 
 /** The move the buffered button press asks for, if any. */
 function wanted(p: Fighter, foe: Fighter): string {
-  if (p.bufferAge > BUFFER) return '';
+  if (p.bufferAge > FINISH_BUFFER) return '';
+  if (p.bufferAge > BUFFER) return p.y > 0 ? '' : finisher(p, foe, p.buffer);
   const b = p.buffer;
   const down = b & QDIR ? !!(b & DOWN) : (p.dirs[p.dirs.length - 1] ?? 5) <= 3;   // a queued press keeps the way it was made
   const own = INPUTS[p.char], moves = ROSTER[p.char].moves;
@@ -197,7 +200,7 @@ function wanted(p: Fighter, foe: Fighter): string {
   // a chain of normals that hit, finished with the right button: the fighter's own combo or string ender
   const fin = finisher(p, foe, b);
   if (fin) return fin;
-  if (b & S && b & (M | H) && own.ex && moves.ex && madeMotion(own.ex, p.dirs)) return 'ex';
+  if (b & S && b & (M | H) && own.ex && moves.ex && madeMotion(own.ex, p.dirs, p.charge >= CHARGE || p.charge < 0)) return 'ex';
   if (b & S && b & (M | H)) return down && p.meter >= MAX_METER ? 'ultra' : 'super';
   if (b & L && b & H) return 'throw';
   if (b & HELD) return own.hold?.held ?? '';

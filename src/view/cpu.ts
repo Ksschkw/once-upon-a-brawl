@@ -26,6 +26,15 @@ export function setDifficulty(d: Difficulty) {
   try { localStorage.setItem(STORE, d); } catch { /* not kept */ }
 }
 
+/** How eagerly each fighter spends meter, as multipliers on the level's base rate: the short ultimate, the super and the
+ *  ultra. A bruiser saves up for the big ones; the quick ones throw the short one whenever there is a bar. */
+const SPEND: Record<string, [ex: number, sup: number, ultra: number]> = {
+  goldilocks: [1, 1, 1], snowwhite: [0.6, 1.2, 1.3], pan: [1.4, 0.9, 0.9], redhood: [1.2, 1, 1], star: [0.8, 1.2, 1.3],
+  wolf: [1, 1.3, 1.2], pinocchio: [1.1, 1, 1], santa: [0.6, 1.3, 1.3], jack: [1.2, 1, 1.1], duckling: [1.3, 0.9, 1],
+};
+/** Frames a helper or the same big gesture is left alone for after it has been called: the giant's stomp is a gift, not a habit. */
+const HELPER_GAP: Record<string, number> = { jack: 540, goldilocks: 300, snowwhite: 300, pan: 300, redhood: 300, star: 300, wolf: 300, pinocchio: 300, santa: 300, duckling: 300 };
+
 const PRESS: Record<string, number> = { j: L, d: DOWN | L, k: H, J: L, K: H, L: S };
 
 type Seen = { attacking: boolean; level?: string; crouching: boolean; x: number };
@@ -38,15 +47,19 @@ export class Cpu {
   private lag = 17;                       // this decision's reaction time
   private recent: string[] = [];          // the last few things it did, so it does not keep doing one
   private pressure = 0;                   // frames spent pressing in close
-  private rolled = false;                 // whether it has already chosen to guard, or not, against the blow it sees
+  private rolled = false;
+  private saving = Math.random() < 0.5;                // keeping its meter for the ultra rather than spending a bar at a time
+  private helped = -9999;                 // the frame its last helper was called on                 // whether it has already chosen to guard, or not, against the blow it sees
   level: Difficulty = getDifficulty();
+  /** Which fighter it plays: the second, unless it is set up to play both sides of a match. */
+  constructor(private side = 1) {}
 
-  reset() { this.queue.length = 0; this.wait = 0; this.seen.length = 0; this.recent.length = 0; this.pressure = 0; this.rolled = false; this.level = getDifficulty(); }
+  reset() { this.queue.length = 0; this.wait = 0; this.seen.length = 0; this.recent.length = 0; this.pressure = 0; this.rolled = false; this.helped = -9999; this.saving = Math.random() < 0.5; this.level = getDifficulty(); }
 
   /** Buttons for the second fighter this frame. */
   input(g: Game): number {
     const lv = LEVELS[this.level];
-    const me = g.f[1], foe = g.f[0];
+    const me = g.f[this.side], foe = g.f[1 - this.side];
     const attack = moveOf(foe);
     this.seen.push({ attacking: !!attack && foe.state === 'attack', level: attack?.level, crouching: foe.crouching, x: foe.x });
     if (this.seen.length > 60) this.seen.shift();
@@ -97,13 +110,21 @@ export class Cpu {
       for (const c of [...links, finish]) presses.push(PRESS[c], ...Array<number>(10 + Math.floor(Math.random() * 4)).fill(0));
       return press(id, ...presses);
     };
-    const signature = () => move('236S');
-    const helper = () => (me.char === 'goldilocks' ? move(r < 0.5 ? '63214S' : r < 0.75 ? '22S' : '22H')
-      : snow ? press('22H', DOWN, 0, DOWN | H) : me.char === 'star' ? move('236S') : move('63214S'));
+    const signature = () => (this.recent.includes('236S') && r < 0.5 ? move(r < 0.25 ? '5S' : '2S') : move('236S'));
+    // a helper, not too often: after one it is left alone a while, and then it is something else
+    const helper = () => {
+      if (g.frame - this.helped < (HELPER_GAP[me.char] ?? 300)) return r < 0.5 ? signature() : hold(fwd, 12);
+      this.helped = g.frame;
+      return me.char === 'goldilocks' ? move(r < 0.5 ? '63214S' : r < 0.75 ? '22S' : '22H')
+        : snow ? press('22H', DOWN, 0, DOWN | H) : me.char === 'star' ? move('236S') : me.char === 'jack' ? move(r < 0.5 ? '22S' : '63214S') : move('63214S');
+    };
 
-    if (me.meter >= 3000 && dist < 1500 && r < 0.3 * lv.meter) return press('ultra', DOWN, DOWN | S | H);
-    if (me.meter >= 2000 && dist < 1500 && r < 0.18 * lv.meter) return press('super', S | H);
-    if (me.meter >= 1000 && ROSTER[me.char].moves.ex && dist < 900 && r < 0.12 * lv.meter) return move('ex');   // the short one, up close
+    // meter is for spending: a bar buys the short ultimate, two the super, and three the ultra, each as soon as it is close enough to land
+    const [exW, supW, ultW] = SPEND[me.char] ?? [1, 1, 1];
+    // half the time it saves up for the ultra instead, and spends nothing smaller on the way
+    if (me.meter >= 3000 && dist < 1700 && r < 0.55 * lv.meter * ultW) { this.saving = Math.random() < 0.35; return press('ultra', DOWN, DOWN | S | H); }
+    if (me.meter >= 2000 && !this.saving && dist < 1700 && r < 0.4 * lv.meter * supW) { this.saving = Math.random() < 0.35; return press('super', S | H); }
+    if (me.meter >= 1000 && !this.saving && ROSTER[me.char].moves.ex && dist < 1000 && r < 0.3 * lv.meter * exW) return move('ex');   // the short one, up close
     if (view.attacking && dist < 1900 && snow && r < 0.12 * lv.block) return move('4S');        // her counter, now and then
     if (dist > 2400) return Math.random() < 0.3 ? helper() : r < 0.3 ? signature() : hold(r < 0.65 ? fwd : r < 0.8 ? fwd | UP : 0, 16);
     if (dist > 1350) return r < 0.14 ? signature() : r < 0.24 ? helper() : r < 0.34 ? press('dashS', fwd | S) : hold(r < 0.6 ? fwd : r < 0.72 ? fwd | UP : r < 0.85 ? back : 0, 10);

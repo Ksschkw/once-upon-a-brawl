@@ -6,6 +6,14 @@ import { HeadOnScreen, placeBalloon } from './place';
 
 type Pair = `${CharId}:${CharId}`;
 
+/** The Duckling has no English: whatever he is given to say comes out as quacks and honks, as long as the line was. */
+const NOISES = ['QUAAACK!', 'HONK?!', 'Quack quack!', 'QUACK. Quack?', 'HONK! HONK!', 'Quaaaack…', 'Quack!', 'HONK.'];
+export function quacks(text: string, seed = 0): string {
+  const words = Math.max(1, Math.min(4, Math.round(text.length / 18)));
+  let n = 0; for (const c of text) n = (n * 31 + c.charCodeAt(0)) | 0;
+  return Array.from({ length: words }, (_, i) => NOISES[Math.abs(n + seed + i * 3) % NOISES.length]).join(' ');
+}
+
 /** Things anyone can hear from them. */
 const OPENERS: Record<CharId, string[]> = {
   goldilocks: ['Somebody’s been standing in my spot.', 'Let’s see if you’re just right.', 'I’ve broken better chairs than you.'],
@@ -13,6 +21,11 @@ const OPENERS: Record<CharId, string[]> = {
   pan: ['Second star to the right, then straight through you!', 'Catch me if you can. You can’t.', 'I’ll never grow up, and you’ll never land a hit.'],
   redhood: ['What big hands I have.', 'I’ve walked through worse woods than you.', 'Stay on the path. Mine.'],
   star: ['Mm… five more minutes. Then you’re done.', 'A hundred years of sleep. I am very well rested.', 'Don’t wake me. Oh. You did.'],
+  wolf: ['I’ll huff, and I’ll puff, and you know the rest.', 'What big fists I have. All the better to flatten you.', 'Three pigs. A girl. Now you. I’m still hungry.'],
+  pinocchio: ['I’m a real boy now, and I’m going to prove it.', 'I never lie. I will hit you. That is the truth.', 'No strings on me. None. Don’t look.'],
+  santa: ['You’re on the list, kid. The bad one.', 'Ho. Ho. Ho. That’s the sound before the pain.', 'I’ve been up all night delivering. Now I deliver you.'],
+  jack: ['Fee fi fo fum. Yeah, I’ve met bigger.', 'Sold a cow for beans. Worth it, if I get to hit you.', 'You’re not the tallest thing I’ve felled.'],
+  duckling: ['They called me ugly. They’re not laughing now.', 'I grew up. You can’t say the same.', 'Quack. That means “run”.'],
 };
 
 /** What one says to the other, when the two of them meet. Each pair answers the other. */
@@ -37,6 +50,22 @@ const TO: Partial<Record<Pair, string>> = {
   'star:pan': 'Shh. Some of us are trying to sleep.',
   'redhood:star': 'Grandma said never wake a sleeping beauty.',
   'star:redhood': 'Your grandma was right.',
+  'wolf:redhood': 'There you are. I’ve been looking for you all my life.',
+  'redhood:wolf': 'Funny. I was looking for you with a basket of knives.',
+  'wolf:pinocchio': 'Wood. I’ve always wondered how you taste.',
+  'pinocchio:wolf': 'My nose grows when I lie. Yours grows when you eat.',
+  'pinocchio:duckling': 'We both started off as something else.',
+  'duckling:pinocchio': 'At least yours is nicer to look at.',
+  'jack:wolf': 'Big, bad, hairy. Fits right in with the giants.',
+  'wolf:jack': 'I’ll blow your beanstalk down.',
+  'santa:goldilocks': 'Naughty. Breaking in, eating porridge. Coal.',
+  'goldilocks:santa': 'You’re the one who comes down the chimney, right?',
+  'santa:pan': 'Never grew up, huh? Always on the nice list, kid.',
+  'pan:santa': 'You’re not going to give me a present, are you?',
+  'duckling:snowwhite': 'Two of the fairest. Just one of us is good at it.',
+  'snowwhite:duckling': 'The mirror says you’re beautiful. I checked twice.',
+  'jack:redhood': 'Axe against axe. Bring your best.',
+  'redhood:jack': 'You trade cows for beans. I’m not impressed.',
 };
 
 /** What the winner says over the one who lost, when it's personal. */
@@ -51,13 +80,20 @@ const OVER: Partial<Record<Pair, string>> = {
   'redhood:goldilocks': '“Stay out of other people’s houses.”',
   'star:pan': '“Lights out, little boy.”',
   'star:snowwhite': '“Kiss your mirror goodnight.”',
+  'wolf:redhood': '“Grandmother’s waiting. Say hello.”',
+  'redhood:wolf': '“Your skin looks lovely on the wall.”',
+  'pinocchio:wolf': '“I told you. Real boy.”',
+  'jack:wolf': '“Down you go. Like the giant.”',
+  'santa:goldilocks': '“Coal. Lots of coal.”',
+  'duckling:pinocchio': '“Let that be a lesson in beauty.”',
 };
 
 const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 /** The parting line for the result screen: written for this loser if there is one, otherwise the winner's own. */
 export function parting(winner: CharId, loser: CharId, own: string) {
-  return (winner !== loser && OVER[`${winner}:${loser}`]) || own;
+  const line = (winner !== loser && OVER[`${winner}:${loser}`]) || own;
+  return winner === 'duckling' ? `“${quacks(line)}”` : line;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -104,7 +140,8 @@ export class Banter {
   begin(a: CharId, b: CharId) {
     this.end();
     const known = a !== b && TO[`${a}:${b}`] && TO[`${b}:${a}`];
-    this.lines = known ? [TO[`${a}:${b}`]!, TO[`${b}:${a}`]!] : [pick(OPENERS[a]), pick(OPENERS[b])];
+    const said: [string, string] = known ? [TO[`${a}:${b}`]!, TO[`${b}:${a}`]!] : [pick(OPENERS[a]), pick(OPENERS[b])];
+    this.lines = [a === 'duckling' ? quacks(said[0]) : said[0], b === 'duckling' ? quacks(said[1], 1) : said[1]];
     this.who = [a, b];
     this.told = [false, false];
   }
@@ -201,7 +238,10 @@ export class Banter {
     const leave = Math.atan2(dy / ry, dx / rx);
     const rim = (a: number): [number, number] => [rx * Math.cos(a), ry * Math.sin(a)];
     const [ax, ay] = rim(leave - 0.11), [bx, by] = rim(leave + 0.11);        // a slim root: the tail is a quill stroke, not a wedge
-    const reach = Math.max(0, len - 3.2 * vh);                          // stop short of the face
+    // the tip stops well short of the mouth: a third of the head's height (and never less than a little air) away, so it
+    // points at the speaker without touching the face
+    const headHeight = me ? me.r * 2 : 8 * vh, gap = Math.max(4 * vh, headHeight / 3 + 1.2 * vh);
+    const reach = Math.max(0, len - gap);
     const tx = (dx / len) * reach, ty = (dy / len) * reach;
     const bend = (dx > 0 ? 1 : -1) * 0.18 * reach;                   // a slight sweep, as a letterer draws it
     const qx = (ax + bx) / 2 * 0.5 + tx * 0.5 + (-dy / len) * bend, qy = (ay + by) / 2 * 0.5 + ty * 0.5 + (dx / len) * bend;

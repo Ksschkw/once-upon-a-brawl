@@ -2,14 +2,14 @@
 import './game.css';
 import { MAX_HP } from '../../sim/game';
 import { CharId, ROSTER, SPECIAL_LIST, commandOf } from '../../sim/moves';
-import { Arena, CARD, createRenderer, faceCards, Roster, FINALE_FACE, FINALE_LOSER, FINALE_STILL, INTRO, loadRoster } from '../arena';
-import { page } from '../assets';
+import { ALL_IDS, Arena, CARD, createRenderer, faceCards, Roster, FINALE_FACE, FINALE_LOSER, FINALE_STILL, INTRO, loadFighters, startRoster } from '../arena';
+import { asset, page } from '../assets';
 import { Cpu } from '../cpu';
 import { getVolumes, onFightStart, playOpeningMusic, playVoice, resetMatchVoices, setVolumes } from '../audio';
 import { DIFFICULTY_NAME, Difficulty, getDifficulty, setDifficulty } from '../cpu';
 import { sound } from '../effects';
 import { fonts } from '../overlay';
-import { bookReady } from '../paint';
+import { bookReady, platesReady } from '../paint';
 import { loadFaces } from '../fonts';
 import { AURA, Hud } from '../hud';
 import { illustrate, Portrait } from '../illustrate';
@@ -21,11 +21,12 @@ import { L, LEFT, RIGHT } from '../../sim/input';
 import { controls } from './controls';
 import { STAGES, StageId } from '../stages';
 import { Book, CHOICES } from './book';
-import { gritBand, gritSplat, seam, seamBurst, sparks } from './clash';
-import { look } from '../looks';
+import { gritBand, gritSplat, grass, paintLine, seam, seamBurst, silhouette, sparks, tear } from './clash';
+import { look, LOOKS, setLook } from '../looks';
 import { band } from '../ball/band';
 import { Banter, parting } from './banter';
 import { Showcase } from './showcase';
+import { Loading } from './loading';
 
 const banter = new Banter();
 
@@ -36,50 +37,76 @@ const PARTING: Record<CharId, string> = {
   pan: '“Is that all a grown-up can do?”',
   redhood: '“Tell the wolf I am walking home the long way.”',
   star: '“…did I win? Wake me if it matters.”',
+  wolf: '“Pig, girl, now you. Somebody get me a napkin.”',
+  pinocchio: '“I did not lie. I told you I would win.”',
+  santa: '“Ho. Ho. Ho. Check the list. You’re on it.”',
+  jack: '“Went up a stalk, came down with a giant’s gold. Today, with you.”',
+  duckling: '“I was never ugly. You were just looking wrong.”',
 };
 
-// The loading words wait, hidden, for their own lettering (never a plain face: see fonts.ts), then the book opens as
-// soon as the lettering and the painted art are in. The fighters (the heavy part) keep loading behind it: the pages are inked in
-// when they arrive, and choosing a chapter waits for them only if they are still on their way.
-document.body.innerHTML = '<div class="loading" id="loading">Turning the page…</div>';
-const rosterLoad = loadRoster();                    // the fighters, and all the art the fights are painted with
-await Promise.all([loadFaces(), bookReady()]);
+// The loading wall is painted at once: its words wait, hidden, for their own lettering (never a plain face: see fonts.ts).
+// The book opens as soon as the lettering and its own few pictures are in. Nothing else is waited for: the menus are drawn
+// from pictures made ahead of time (public/art), and each fighter is loaded in the background the moment they are chosen.
+document.body.innerHTML = '';
+const load = new Loading();                         // a wall of paint with a stroke that fills as things arrive: no music, no half-drawn pages
+const STEPS = 2;                                    // the lettering, and the book's own pictures
+let arrived = 0;
+const arrive = (note: string) => load.set(++arrived / STEPS, note);
+performance.mark('boot:script');
+await Promise.all([loadFaces().then(() => { performance.mark('boot:letters'); arrive('Inking the letters…'); }), bookReady().then(() => { performance.mark('boot:pictures'); arrive('Painting the pages…'); })]);
+performance.mark('boot:fetched');
 weather();
 const renderer = createRenderer();
 const hud = new Hud();
+performance.mark('boot:hud');
 const book = new Book(renderer);
+performance.mark('boot:book');
 const cpu = new Cpu();
-let roster!: Roster;
+// the plates the story pages are drawn with arrive after the book is open, and the pages are inked in again as they do
+void platesReady(ALL_IDS).then(() => book.fill());
+book.warm();
+const roster: Roster = { assets: {} as Roster['assets'], helpers: undefined as unknown as Roster['helpers'], ids: ALL_IDS };
 let arena!: Arena;
-let faces!: ReturnType<typeof faceCards>;
-let showcase!: Showcase;                            // the fighters alive on select and versus
+const faces = {} as ReturnType<typeof faceCards>;
+let showcase: Showcase | undefined;                 // the fighters alive on the face-off and the older select screens
 hud.show(false);
 const picks: CharId[] = ['goldilocks', 'snowwhite'];
 const breath = () => new Promise((done) => setTimeout(done, 30));
-// set up a piece at a time, with a breath between, so the open book keeps moving while the cast is put together
-const cast = rosterLoad.then(async (r) => {
-  await fonts();
-  await breath();
-  arena = new Arena(renderer, r);
-  await breath();
-  faces = faceCards(renderer, r);
-  await breath();
-  showcase = new Showcase(r);
-  await breath();
-  book.fill(r);
-  picks[0] = r.ids[0] ?? picks[0];
-  picks[1] = r.ids[1] ?? picks[0];
-  roster = r;
-  return r;
-});
-/** Runs `then` once the fighters are in, with the loading words up meanwhile if they are not. */
+
+/** The props, the stage and the stand-in for the older screens: built once, in the background, with a breath between the pieces. */
+let built: Promise<void> | null = null;
+function build(step: (note: string) => void = () => {}) {
+  return (built ??= (async () => {
+    const base = await startRoster(step);
+    roster.helpers = base.helpers;
+    await breath();
+    arena = new Arena(renderer, roster);
+    await breath();
+    showcase = new Showcase(roster);
+  })());
+}
+/** Loads these fighters (and the stage, if it is not up yet); resolves when they can fight. Each is asked for once. */
+const asked = new Map<CharId, Promise<void>>();
+function summon(ids: readonly CharId[], step: (note: string) => void = () => {}): Promise<void> {
+  const fighters = ids.map((id) => {
+    let one = asked.get(id);
+    if (!one) {
+      one = loadFighters(roster, [id], step).then(() => { Object.assign(faces, faceCards(renderer, roster, [id])); });
+      asked.set(id, one);
+    }
+    return one;
+  });
+  return Promise.all([build(step), ...fighters]).then(() => undefined);
+}
+/** Runs `then` once the whole cast is in, with the loading words up meanwhile if it is not (only the older screens and the dev links need everyone). */
+let everyone = false;
 function withCast(then: () => void) {
-  if (roster) return then();
+  if (everyone) return then();
   const wait = document.createElement('div');
   wait.className = 'loading';
   wait.textContent = 'Gathering the cast…';
   document.body.append(wait);
-  void cast.then(() => { wait.remove(); then(); });
+  void summon(ALL_IDS).then(() => { everyone = true; wait.remove(); then(); });
 }
 
 type Screen = 'book' | 'select' | 'versus' | 'fight' | 'result';
@@ -106,7 +133,7 @@ function art(id: CharId, crop: Portrait['crop'], width: number, height: number, 
 }
 
 function open(cls: string, html = '') {
-  showcase.detach();
+  showcase?.detach();
   layer?.remove();
   layer = document.createElement('div');
   layer.className = `screen ${cls}`;
@@ -115,7 +142,7 @@ function open(cls: string, html = '') {
   return layer;
 }
 function close() {
-  showcase.detach();
+  showcase?.detach();
   layer?.remove();
   layer = null;
 }
@@ -142,49 +169,110 @@ function chapter(i: number) {
   sound('block');
   if (id === 'desk') location.href = page('dev/');
   else if (id === 'settings') openSettings();
-  else withCast(() => {
+  else {
     lessons = id === 'lessons';
     solo = id === 'cpu' || lessons;
+    void build();                                 // the stage and props load while they choose
     toSelect();
-  });
+  }
 }
 
 // ---------- settings ----------
-let settings: HTMLElement | null = null, settingRow = 0;
+/** The character-select screens offered in Settings (the same switch the dev rooms have under Looks). */
+const SELECTS: [string, string][] = [['lineup', 'Line-up'], ['silhouette', 'Shadows'], ['clash', 'Face-off']];
 const SOUND: [keyof ReturnType<typeof getVolumes>, string][] = [['master', 'All sound'], ['music', 'Music'], ['sfx', 'Blows'], ['voices', 'Voices'], ['announcer', 'Announcer']];
 const LEVEL_IDS: Difficulty[] = ['easy', 'normal', 'hard'];
+const LEVEL_ABOUT: Record<Difficulty, string> = { easy: 'Slow to react, rarely blocks, keeps it simple.', normal: 'Reacts like a fair player and mixes things up.', hard: 'Quick, guards well and strings its blows together.' };
+
+/** One line of the settings page: how it looks, and what a step left or right does to it. */
+interface Setting { label: string; about?: string; body: () => string; change: (step: number) => void }
+/** A row of pickable words (a grit band behind the chosen one), for anything with a few named options. */
+const choices = (data: string, options: [string, string][], now: string) =>
+  options.map(([id, label]) => `<button class="pick${id === now ? ' on' : ''}" data-${data}="${id}">${label}</button>`).join('');
+const stepped = <T,>(list: T[], now: T, step: number, wrap = false) => {
+  const i = list.indexOf(now) + step;
+  return list[wrap ? (i + list.length) % list.length : Math.max(0, Math.min(list.length - 1, i))];
+};
+const lookRow = (label: string, id: 'select' | 'versus' | 'hits' | 'splash', options: [string, string][], about?: string): Setting => ({
+  label, about,
+  body: () => choices(`look-${id}`, options, look(id)),
+  change: (step) => setLook(id, stepped(options.map(([o]) => o), look(id), step, true)),
+});
+const volumeRow = ([key, label]: (typeof SOUND)[number]): Setting => ({
+  label,
+  body: () => `<input type="range" min="0" max="100" value="${Math.round(getVolumes()[key] * 100)}" data-vol="${key}"><output>${Math.round(getVolumes()[key] * 100)}</output>`,
+  change: (step) => setVolumes({ [key]: Math.max(0, Math.min(1, Math.round(getVolumes()[key] * 10 + step) / 10)) }),
+});
+const toggleFullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); };
+
+const TABS: { name: string; rows: () => Setting[] }[] = [
+  { name: 'Sound', rows: () => SOUND.map(volumeRow) },
+  { name: 'Video', rows: () => [
+    { label: 'Full screen', body: () => choices('full', [['on', 'On'], ['off', 'Off']], document.fullscreenElement ? 'on' : 'off'), change: toggleFullscreen },
+    lookRow('Hit effects', 'hits', [['ink', 'Ink'], ['light', 'Light'], ['paint', 'Paint'], ['classic', 'Classic']], 'What a landed blow throws on screen.'),
+    lookRow('Splash colour', 'splash', [['fighter', 'The striker\'s'], ['ink', 'Black and red']]),
+  ] },
+  { name: 'Controls', rows: () => [
+    { label: 'Rival', about: LEVEL_ABOUT[getDifficulty()],
+      body: () => choices('level', LEVEL_IDS.map((d) => [d, DIFFICULTY_NAME[d]] as [string, string]), getDifficulty()),
+      change: (step) => setDifficulty(stepped(LEVEL_IDS, getDifficulty(), step)) },
+    { label: 'Moves', body: () => `<span class="keysheet">${glyph('walk')} walk · ${glyph('jump')} jump · ${glyph('crouch')} duck</span>`, change: () => {} },
+    { label: 'Blows', body: () => `<span class="keysheet">${glyph('light')} light · ${glyph('heavy')} heavy · ${glyph('special')} special · ${glyph('throw')} throw · ${glyph('max')} meter</span>`, change: () => {} },
+  ] },
+  { name: 'Look', rows: () => [
+    lookRow('Pick screen', 'select', SELECTS, 'How the fighters are lined up to choose from.'),
+    lookRow('Face-off', 'versus', [['split', 'Split'], ['classic', 'Slide in']], 'The splash before a match.'),
+  ] },
+];
+let settings: HTMLElement | null = null, settingTab = 0;
+/** -1 is the strip of tabs; 0 and up are the rows under it. */
+let settingRow = -1;
 function openSettings() {
   settings?.remove();
   settings = document.createElement('div');
   settings.className = 'screen pause settings';
   document.body.append(settings);
+  settingTab = 0;
+  settingRow = -1;
   drawSettings();
 }
 function drawSettings() {
   if (!settings) return;
-  const level = getDifficulty(), vol = getVolumes();
-  const row = (i: number, label: string, body: string) => `<div class="setting${i === settingRow ? ' on' : ''}" data-row="${i}"><b>${label}</b><span>${body}</span></div>`;
+  const rows = TABS[settingTab].rows();
+  settings.style.setProperty('--band', gritBand('#c22a35', 11));
+  settings.style.setProperty('--tabband', gritBand('#141024', 4));
   settings.innerHTML = `<div class="sheet"><h1>Settings</h1>
-    ${row(0, 'Rival', LEVEL_IDS.map((d) => `<button class="tab${d === level ? ' on' : ''}" data-level="${d}">${DIFFICULTY_NAME[d]}</button>`).join(''))}
-    <p class="about">${{ easy: 'Slow to react, rarely blocks, keeps it simple.', normal: 'Reacts like a fair player and mixes things up.', hard: 'Quick, guards well and strings its blows together.' }[level]}</p>
-    ${SOUND.map(([key, label], k) => row(k + 1, label, `<input type="range" min="0" max="100" value="${Math.round(vol[key] * 100)}" data-vol="${key}">`)).join('')}
+    <nav class="tabs">${TABS.map((t, i) => `<button class="stab${i === settingTab ? ' on' : ''}${settingRow < 0 && i === settingTab ? ' here' : ''}" data-tab="${i}">${t.name}</button>`).join('')}</nav>
+    <div class="rows">${rows.map((r, i) => `<div class="setting${i === settingRow ? ' on' : ''}" data-row="${i}"><b>${r.label}</b><span>${r.body()}</span>${r.about ? `<p class="about">${r.about}</p>` : ''}</div>`).join('')}</div>
     <p class="keys">${glyph('jump')}${glyph('crouch')} choose · ${glyph('walk')} change · ${glyph('back')} back</p></div>`;
-  settings.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => (b.onclick = () => { setDifficulty(b.dataset.level as Difficulty); settingRow = 0; drawSettings(); }));
-  settings.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((input) => (input.oninput = () => setVolumes({ [input.dataset.vol!]: +input.value / 100 })));
+  const redraw = (row: number) => { settingRow = row; drawSettings(); };
+  settings.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => (b.onclick = () => { settingTab = +b.dataset.tab!; redraw(-1); }));
+  const set = (attr: string, apply: (value: string) => void) => settings!.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`).forEach((b) => (b.onclick = () => {
+    apply(b.dataset[attr.replace(/-./g, (m) => m[1].toUpperCase())]!);
+    redraw(+(b.closest('.setting') as HTMLElement).dataset.row!);
+  }));
+  set('level', (v) => setDifficulty(v as Difficulty));
+  set('full', (v) => { if ((v === 'on') !== !!document.fullscreenElement) toggleFullscreen(); });
+  for (const id of ['select', 'versus', 'hits', 'splash'] as const) set(`look-${id}`, (v) => setLook(id, v));
+  settings.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((input) => (input.oninput = () => {
+    setVolumes({ [input.dataset.vol!]: +input.value / 100 });
+    const out = input.nextElementSibling as HTMLOutputElement | null;
+    if (out) out.textContent = input.value;
+  }));
 }
+document.addEventListener('fullscreenchange', () => { if (settings) drawSettings(); });
 function closeSettings() { settings?.remove(); settings = null; book.refresh(); }
 function settingKey(k: string) {
   if (k === 'Escape' || k === 'Backspace') return closeSettings();
-  if (UP_KEYS.includes(k)) settingRow = (settingRow + SOUND.length) % (SOUND.length + 1);
-  else if (DOWN_KEYS.includes(k)) settingRow = (settingRow + 1) % (SOUND.length + 1);
+  const rows = TABS[settingTab].rows();
+  if (UP_KEYS.includes(k)) settingRow = settingRow < 0 ? rows.length - 1 : settingRow - 1;
+  else if (DOWN_KEYS.includes(k)) settingRow = settingRow >= rows.length - 1 ? -1 : settingRow + 1;
   else if (k === 'KeyA' || k === 'ArrowLeft' || k === 'KeyD' || k === 'ArrowRight') {
     const step = k === 'KeyA' || k === 'ArrowLeft' ? -1 : 1;
-    if (settingRow === 0) setDifficulty(LEVEL_IDS[Math.max(0, Math.min(2, LEVEL_IDS.indexOf(getDifficulty()) + step))]);
-    else {
-      const key = SOUND[settingRow - 1][0];
-      setVolumes({ [key]: Math.max(0, Math.min(1, Math.round(getVolumes()[key] * 10 + step) / 10)) });
-    }
-  } else return;
+    if (settingRow < 0) settingTab = (settingTab + step + TABS.length) % TABS.length;
+    else rows[settingRow].change(step);
+  } else if (YES.includes(k) && settingRow >= 0) rows[settingRow].change(1);
+  else return;
   sound('swing');
   drawSettings();
 }
@@ -199,6 +287,9 @@ function selectHint() {
     : 'Player one: <kbd>A</kbd> <kbd>D</kbd>, <kbd>J</kbd> · Player two: <kbd>←</kbd> <kbd>→</kbd>, <kbd>Numpad 1</kbd> or <kbd>/</kbd> · <kbd>Esc</kbd> back';
 }
 let cursor = [0, 1], locked = [false, false];
+/** Fighters not yet unlocked: black cut-outs that cannot be taken (for now, the Wolf). `?unlock` lifts it, for trying them out. */
+const LOCKED: CharId[] = ['wolf'];
+const sealed = (id: CharId) => LOCKED.includes(id) && !new URLSearchParams(location.search).has('unlock');
 function toSelect() {
   screen = 'select';
   leaveLessons();
@@ -206,31 +297,100 @@ function toSelect() {
   banter.end();
   cursor = picks.map((id) => Math.max(0, roster.ids.indexOf(id)));
   locked = [false, false];
-  const clash = look('select') === 'clash';
+  const mode = look('select');
+  if (mode === 'lineup' || mode === 'silhouette') return toLineup(mode);        // pictures made ahead of time: nobody has to be loaded to choose
+  if (!everyone) return withCast(toSelect);                                      // the other screens stand the real models up, so they need the whole cast
+  const clash = mode === 'clash';
   const hint = `<div class="hint">${selectHint()}</div>`;
   const view = clash
-    ? open('select clash', `<div class="panel p1"><div class="half p1"></div></div><div class="panel p2"><div class="half p2"></div></div>${seam(12)}
+    ? open('select clash', `<div class="panel p1"><div class="half p1"></div></div><div class="panel p2"><div class="half p2"></div></div><div class="paintline"></div>
       <div class="title">Who steps into the story?</div><div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`)
     : open('select', `<div class="half p1"></div><div class="half p2"></div><div class="title">Who steps into the story?</div>
     <div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`);
   if (clash) {
     view.style.setProperty('--ring-one', gritSplat('#e8323c', 1));
     view.style.setProperty('--ring-two', gritSplat('#2f8cff', 2));
+    paintLine(view.querySelector<HTMLElement>('.paintline')!, 31);          // a thick rough stroke of paint between the two sides, boiling slowly like a hand-drawn line
     setTimeout(() => layer === view && seamBurst(view, [AURA[picks[0]], AURA[picks[1]], '#ffd36b']), 260);
-  } else view.style.backgroundImage = url(wall({ seed: 12, words: [['once upon', 0.5, 0.3, 0.1, '#f4ead2', -0.12], ['a BRAWL', 0.5, 0.43, 0.14, '#e8323c', -0.06], ['wake up!', 0.09, 0.2, 0.06, '#4fe06a', -0.2]] }));
-  const cards = view.querySelector('.cards')!;
+  } else view.style.backgroundImage = url(wall({ seed: 12, words: [['once upon a', 0.5, 0.3, 0.1, '#f4ead2', -0.12], ['BRAWL', 0.5, 0.43, 0.14, '#e8323c', -0.06], ['wake up!', 0.09, 0.2, 0.06, '#4fe06a', -0.2]] }));
+  const cards = view.querySelector<HTMLElement>('.cards')!;
+  cards.style.setProperty('--n', String(roster.ids.length));
   roster.ids.forEach((id, i) => {
     const b = document.createElement('button');
     b.className = 'card';
-    b.append(art(id, 'face', 256, 320, CARD[id]));
+    const face = art(id, 'face', 256, 320, CARD[id]);
+    b.append(sealed(id) ? silhouette(face) : face);
     b.onmouseenter = () => hover(solo && locked[0] ? 1 : 0, i);
     b.onclick = () => { hover(solo && locked[0] ? 1 : 0, i); lock(solo && locked[0] ? 1 : 0); };
     cards.append(b);
   });
-  showcase.framing = 'waist';
-  showcase.attach(view);
+  showcase!.framing = 'waist';
+  showcase!.attach(view);
   paintSelect(0);
   paintSelect(1);
+}
+
+/** The whole cast standing together (`lineup`), or as black cut-outs against red paper that take their colour once picked (`silhouette`).
+ *  Both are pictures made ahead of time (tools/pipeline/portraits.py), so this screen needs no fighter loaded. */
+function toLineup(mode: 'lineup' | 'silhouette') {
+  const shadows = mode === 'silhouette';
+  const view = open(`select lineup ${shadows ? 'shadows' : 'cast'}`, `<div class="wall"></div>
+    <div class="row"></div><div class="name p1"></div><div class="name p2"></div><div class="hint">${selectHint()}</div>`);
+  view.style.setProperty('--n', String(roster.ids.length));
+  if (shadows) { view.style.setProperty('--smear', gritBand('#7d1217', 9)); view.style.setProperty('--grass', grass(5)); view.style.setProperty('--streak', gritBand('#d3121c', 3)); }
+  else view.style.setProperty('--smear', gritBand('#27405a', 4));
+  const row = view.querySelector<HTMLElement>('.row')!;
+  const picture = (file: string, cls: string) => Object.assign(new Image(), { className: cls, src: asset(`art/${file}.webp`), draggable: false, alt: '' });
+  roster.ids.forEach((id, i) => {
+    const b = document.createElement('button');
+    b.className = 'fig';
+    b.style.setProperty('--aura', AURA[id]);
+    b.style.setProperty('--i', String(i));
+    const folder = shadows ? 'shadow' : 'line';
+    b.append(picture(`${folder}/${id}`, 'lit'), picture(`${folder}/${id}_dark`, 'dark'));
+    if (!shadows) {                                                   // picked: eight frames of them acting it out, played once
+      const strip = document.createElement('i');
+      strip.className = 'strip';
+      strip.style.backgroundImage = `url(${asset(`art/strip/${id}.webp`)})`;
+      b.append(strip);
+    }
+    b.onmouseenter = () => hover(solo && locked[0] ? 1 : 0, i);
+    b.onclick = () => { hover(solo && locked[0] ? 1 : 0, i); lock(solo && locked[0] ? 1 : 0); };
+    row.append(b);
+  });
+  row.insertAdjacentHTML('beforeend', '<b class="pick one">1P</b><b class="pick two">2P</b>');
+  showcase?.detach();
+  paintLineup();
+  requestAnimationFrame(() => layer === view && paintLineup());       // once the row has its real size, the pointers sit over the right heads
+}
+
+function paintLineup() {
+  if (!layer) return;
+  const shadows = layer.classList.contains('shadows');
+  const figs = [...layer.querySelectorAll<HTMLElement>('.fig')];
+  const waiting = solo && !locked[0];
+  layer.classList.toggle('waiting', waiting);
+  figs.forEach((f, i) => {
+    const gone = sealed(roster.ids[i]), taken = [0, 1].some((p) => locked[p] && cursor[p] === i);
+    f.classList.toggle('p1', cursor[0] === i);
+    f.classList.toggle('p2', cursor[1] === i && !waiting);
+    f.classList.toggle('taken', taken);
+    f.classList.toggle('sealed', gone);
+    f.classList.toggle('shown', shadows ? taken && !gone : !gone);          // shadows only colour in once chosen
+  });
+  [0, 1].forEach((p) => {
+    const pointer = layer!.querySelector<HTMLElement>(`.pick.${p ? 'two' : 'one'}`)!, fig = figs[cursor[p]];
+    pointer.hidden = (p === 1 && waiting) || !fig;
+    if (!fig) return;
+    const both = cursor[0] === cursor[1] && !waiting, shift = both ? (p ? 1 : -1) * fig.offsetWidth * 0.12 : 0;
+    pointer.style.left = `${fig.offsetLeft + fig.offsetWidth / 2 + shift}px`;
+    pointer.textContent = p === 0 ? '1P' : solo ? 'CPU' : '2P';
+    const id = roster.ids[cursor[p]];
+    const name = layer!.querySelector<HTMLElement>(`.name.p${p + 1}`)!;
+    name.hidden = p === 1 && waiting;
+    name.style.setProperty('--band', gritBand(AURA[id], 5 + p * 11 + cursor[p]));
+    name.innerHTML = `<small>${p === 0 ? 'Player one' : solo ? 'Rival' : 'Player two'}${locked[p] ? ' · ready' : ''}</small>${sealed(id) ? '???' : ROSTER[id].name}`;
+  });
 }
 
 function hover(player: number, i: number) {
@@ -244,20 +404,22 @@ function hover(player: number, i: number) {
 
 function paintSelect(player: number) {
   if (!layer) return;
+  if (layer.classList.contains('lineup')) return paintLineup();
   const id = roster.ids[cursor[player]], half = layer.querySelector<HTMLElement>(`.half.p${player + 1}`)!;
   const clash = layer.classList.contains('clash');
   // alone, the rival's side stays empty until your own fighter is taken
   const waiting = solo && player === 1 && !locked[0];
   layer.classList.toggle('waiting', waiting && player === 1);
   if (waiting) {
-    showcase.empty(1);
+    showcase!.empty(1);
     layer.querySelector<HTMLElement>('.name.p2')!.innerHTML = '<small>Rival</small>?';
     layer.querySelector('.ready.p2')?.remove();
     return;
   }
   half.style.setProperty('--aura', AURA[id]);
   if (clash) layer.querySelector<HTMLElement>(`.panel.p${player + 1}`)!.style.setProperty('--aura', AURA[id]);
-  showcase.set(player, id, locked[player]);
+  if (sealed(id)) showcase!.empty(player);                   // a fighter still asleep: nobody stands there
+  else showcase!.set(player, id, locked[player]);
   const name = layer.querySelector<HTMLElement>(`.name.p${player + 1}`)!;
   if (clash) {
     name.style.setProperty('--band', gritBand(AURA[id], 5 + player * 11 + cursor[player]));
@@ -267,7 +429,7 @@ function paintSelect(player: number) {
     layer.querySelector(`.ready.p${player + 1}`)?.remove();
     if (locked[player]) layer.insertAdjacentHTML('beforeend', `<div class="ready p${player + 1}">Ready!</div>`);
   }
-  name.innerHTML = `<small>${player === 0 ? 'Player one' : solo ? 'Rival' : 'Player two'}${locked[player] ? ' · ready' : ''}</small>${ROSTER[id].name}`;
+  name.innerHTML = `<small>${player === 0 ? 'Player one' : solo ? 'Rival' : 'Player two'}${locked[player] ? ' · ready' : ''}</small>${sealed(id) ? '???' : ROSTER[id].name}`;
   layer.querySelectorAll('.card').forEach((card, i) => {
     card.classList.toggle('p1', cursor[0] === i);
     card.classList.toggle('p2', cursor[1] === i && (!solo || locked[0]));
@@ -280,19 +442,21 @@ function paintSelect(player: number) {
 
 function lock(player: number) {
   if (locked[player]) return;
+  if (sealed(roster.ids[cursor[player]])) { sound('block'); return; }       // not yet: the door stays shut
   locked[player] = true;
   picks[player] = roster.ids[cursor[player]];
+  void summon([picks[player]]);                                              // they start loading the moment they are chosen
   sound('heavy');
   paintSelect(player);
   paintSelect(1 - player);
-  if (layer?.classList.contains('clash')) {
+  if (layer?.classList.contains('clash') || layer?.classList.contains('cast')) {      // the shadows (no .cast) just take their colour, no fuss
     const id = picks[player];
     sparks(layer, [player ? 0.8 : 0.2, 0.6], [AURA[id], '#fff3b0'], 60);
     layer.classList.remove('flash');
     void layer.offsetWidth;
     layer.classList.add('flash');
   }
-  if (locked[0] && locked[1]) setTimeout(() => screen === 'select' && (lessons ? startLessons() : toVersus()), 450);
+  if (locked[0] && locked[1]) setTimeout(() => screen === 'select' && (lessons ? void summon(picks).then(() => screen === 'select' && startLessons()) : toVersus()), 450);
 }
 
 // ---------- versus ----------
@@ -301,25 +465,45 @@ function toVersus() {
   screen = 'versus';
   const home = (Object.keys(STAGES) as StageId[]).find((s) => STAGES[s].home === picks[1]);
   const all = Object.keys(STAGES) as StageId[];
-  const asked = new URLSearchParams(location.search).get('stage') as StageId | null;   // ?stage=ball, for trying one out
-  stage = asked && asked in STAGES ? asked : home ?? all[Math.floor(Math.random() * all.length)];
+  const wanted = new URLSearchParams(location.search).get('stage') as StageId | null;   // ?stage=ball, for trying one out
+  stage = wanted && wanted in STAGES ? wanted : home ?? all[Math.floor(Math.random() * all.length)];
   const split = look('versus') === 'split';
+  // the two chosen fighters have been loading since they were picked; the screen is pictures made ahead of time, and a bar of paint says how far they are
+  let done = 0;
+  const total = new Set(picks).size + 1;
+  let bar: HTMLElement | null = null;
+  const progress = (note: string) => { done++; if (bar && layer?.contains(bar)) { bar.style.setProperty('--p', `${Math.min(95, (done / total) * 100)}%`); bar.querySelector('span')!.textContent = note; } };
+  const ready = summon(picks, progress);
   const side = (p: number) => `<div class="half p${p + 1}" style="--aura:${AURA[picks[p]]}"><strong>${ROSTER[picks[p]].name}</strong></div>`;
-  const view = split
-    ? open('versus split clash', `<div class="panel p1" style="--aura:${AURA[picks[0]]}">${side(0)}</div><div class="panel p2" style="--aura:${AURA[picks[1]]}">${side(1)}</div>${seam(7)}
-      <div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>`)
-    : open('versus', `${side(0)}${side(1)}<div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>`);
+  let view: HTMLElement;
   if (split) {
-    // the names sit over both panels, so lift them out of the clipped halves
-    view.querySelectorAll('strong').forEach((name, p) => { name.classList.add(`p${p + 1}`); name.style.setProperty('--band', gritBand(AURA[picks[p]], 21 + p)); view.append(name); });
+    view = open('versus split clash', `<div class="panel p1" style="--aura:${AURA[picks[0]]}"></div><div class="panel p2" style="--aura:${AURA[picks[1]]}"></div>${seam(7)}
+      <img class="vsfig p1" src="${asset(`art/vs/${picks[0]}.webp`)}" alt="" draggable="false"><img class="vsfig p2" src="${asset(`art/vs/${picks[1]}.webp`)}" alt="" draggable="false">
+      <strong class="p1">${ROSTER[picks[0]].name}</strong><strong class="p2">${ROSTER[picks[1]].name}</strong>
+      <div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>
+      <div class="loadbar"><i></i><span>Waking the fighters…</span></div>`);
+    view.querySelectorAll<HTMLElement>('strong').forEach((name, p) => name.style.setProperty('--band', gritBand(AURA[picks[p]], 21 + p)));
+    view.style.setProperty('--wet', gritBand('#f2b53a', 11));
     setTimeout(() => layer === view && seamBurst(view, [AURA[picks[0]], AURA[picks[1]], '#ffd36b']), 420);
-  } else view.style.backgroundImage = url(wall({ seed: 7, clouds: [[0.22, 0.48, 0.42, AURA[picks[0]]], [0.78, 0.52, 0.42, AURA[picks[1]]]], words: [['settle it', 0.5, 0.16, 0.075, '#f4ead2', -0.05]] }));
-  showcase.framing = 'bust';
-  showcase.attach(view);
-  showcase.set(0, picks[0], true);
-  showcase.set(1, picks[1], true);
+    bar = view.querySelector<HTMLElement>('.loadbar');
+  } else {
+    view = open('versus', `${side(0)}${side(1)}<div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>`);
+    view.style.backgroundImage = url(wall({ seed: 7, clouds: [[0.22, 0.48, 0.42, AURA[picks[0]]], [0.78, 0.52, 0.42, AURA[picks[1]]]], words: [['settle it', 0.5, 0.16, 0.075, '#f4ead2', -0.05]] }));
+    void ready.then(() => {                                  // the live models stand up once they are in
+      if (layer !== view) return;
+      showcase!.framing = 'bust';
+      showcase!.attach(view);
+      showcase!.set(0, picks[0], true);
+      showcase!.set(1, picks[1], true);
+    });
+  }
   sound('super');
-  versusTimer = window.setTimeout(startMatch, 2600);
+  const began = performance.now();
+  void ready.then(() => {
+    if (screen !== 'versus' || layer !== view) return;
+    bar?.style.setProperty('--p', '100%');
+    versusTimer = window.setTimeout(startMatch, Math.max(0, 2600 - (performance.now() - began)));      // never cut the splash short, never keep them waiting past the fighters
+  });
 }
 
 // ---------- the lesson book ----------
@@ -484,6 +668,8 @@ function resultMenu() {
   const view = open('result finale', `<div class="page"><div class="words"><small>${lost ? 'and so it ends for you' : 'and the winner is'}</small><h1>${ROSTER[id].name}</h1><p>${parting(id, picks[1 - winnerSide], PARTING[id])}</p>
     ${RESULT.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div></div>`);
   view.querySelector('h1')!.style.setProperty('--band', gritBand(AURA[id], 40 + winnerSide));
+  tear(view, '.tab', 3 + winnerSide);                  // torn scraps of paper, each its own shape, not a stack of ribbons
+  tear(view, 'p', 17 + winnerSide, false);
   view.querySelectorAll('button').forEach((b, i) => {
     b.onmouseenter = () => chooseResult(i);
     b.onclick = () => RESULT[i][1]();
@@ -521,6 +707,7 @@ function pause(choice = 0) {
     <section class="moves" style="--aura:${AURA[picks[0]]}"><h2>${ROSTER[picks[0]].name}</h2>${moveList()}</section></div>`;
   paused.classList.toggle('pad', currentDevice() !== 'keys');
   document.body.append(paused);
+  tear(paused, '.menu .tab', 9, false);
   paused.querySelectorAll('button').forEach((b, i) => {
     b.onmouseenter = () => choosePause(i);
     b.onclick = () => PAUSE[i][1]();
@@ -629,7 +816,9 @@ window.addEventListener('pointerdown', (e) => {
 window.addEventListener('resize', () => book.resize());
 
 // ---------- the loop ----------
-// ?skip opens on the select screen; ?show=select|versus|fight opens straight on that screen (the UI lab's live view)
+// ?skip opens on the select screen; ?show=select|versus|fight|settings opens straight on that screen (the UI lab's live view)
+await load.finish();
+performance.mark('boot:open');
 const showing = new URLSearchParams(location.search).get('show');
 if (showing === 'versus' || showing === 'fight') withCast(() => {
   solo = true;
@@ -639,8 +828,11 @@ if (showing === 'versus' || showing === 'fight') withCast(() => {
   else { stage = 'wood'; startMatch(); }
 });
 else if (showing === 'select' || new URLSearchParams(location.search).has('skip')) withCast(() => { solo = true; toSelect(); });
+else if (showing === 'settings') { openSettings(); playOpeningMusic(); }
 else playOpeningMusic();
-document.getElementById('loading')!.remove();
+
+// the built game keeps its pictures, fighters and lettering on disk, so a second visit starts from there
+if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 let owed = 0, last = performance.now(), held = false;
 renderer.setAnimationLoop((now) => {
@@ -648,7 +840,7 @@ renderer.setAnimationLoop((now) => {
   last = now;
   pollPads(screen === 'fight' && !paused ? (lessons ? 'lessons' : arena.intro > 0 ? 'intro' : 'fight') : 'menu');
   if (screen === 'book') book.draw(dt);
-  else if (screen === 'select' || screen === 'versus') showcase.frame(dt);
+  else if (screen === 'select' || screen === 'versus') showcase?.frame(dt);
   else if (screen === 'fight') {
     owed += paused || held ? 0 : dt * 60 * arena.pace;
     for (let n = 0; owed >= 1 && n < 5; n++, owed--) {
@@ -669,8 +861,8 @@ renderer.setAnimationLoop((now) => {
 (window as unknown as Record<string, unknown>).brawl = {
   book, chapter, toSelect, toResult,
   get arena() { return arena; },
-  /** Resolves once the fighters have loaded. */
-  cast,
+  /** Loads the whole cast and the stage, and resolves once they are in. */
+  get cast() { return summon(ALL_IDS).then(() => { everyone = true; }); },
   fight(a: CharId, b: CharId, frames = 0, where?: StageId) {
     picks[0] = a;
     picks[1] = b;

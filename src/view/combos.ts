@@ -46,8 +46,24 @@ function frameIn(list: Piece[], f: number): [Piece, number] {
   return [p, frame];
 }
 
+/** The second cast's strings are built from their own attack clips: each blow plays the clip of the move named, wound up
+ *  so its strike lands on the sim frame `hit`. */
+function strikes(char: CharId, list: [slot: string, hit: number][]): Piece[] {
+  let prev = 0;
+  return list.map(([slot, hit]) => {
+    const st = ROSTER[char].moves[slot]?.startup ?? 8, at = prev, until = hit + 3;
+    prev = until;
+    return piece(slot, at, until, Math.max(0, st - (hit - at)), st + 3);
+  });
+}
+
 /** Each piece is timed so its blow reaches the victim on the frame the sim lands it. */
 const PIECES: Record<CharId, Piece[]> = {
+  wolf: strikes('wolf', [['5L', 6], ['5S', 18], ['5H', 34]]),
+  pinocchio: strikes('pinocchio', [['5L', 6], ['5S', 18], ['6S', 34]]),
+  santa: strikes('santa', [['5L', 6], ['5H', 18], ['2H', 34]]),
+  jack: strikes('jack', [['2L', 6], ['5S', 18], ['5H', 34]]),
+  duckling: strikes('duckling', [['5L', 6], ['5S', 18], ['2H', 34]]),
   goldilocks: [
     piece('5S~standing-torch-melee-attack-stab', 0, 7, 3, 10), piece('5S~standing-torch-melee-attack-stab', 7, 12, 10, 14),   // too hot: a tap
     piece('5H~great-sword-slash', 12, 22, 8, 27), piece('5H~great-sword-slash', 22, 27, 27, 32),                            // too cold: a swing
@@ -88,6 +104,11 @@ export function comboPose(char: CharId, f: number, has: (clip: string) => boolea
 
 /** The named moves (down, down, J and the J, J, J, K string): each piece timed so the blow lands on the sim's contact frame. */
 const NAMED: Record<CharId, Record<string, Piece[]>> = {
+  wolf: { LLLH: strikes('wolf', [['5L', 6], ['5H', 12]]) },
+  pinocchio: { LLLH: strikes('pinocchio', [['2L', 6], ['2H', 12]]) },
+  santa: { LLLH: strikes('santa', [['5L', 6], ['5S', 12]]) },
+  jack: { LLLH: strikes('jack', [['5L', 6], ['5H', 12]]) },
+  duckling: { LLLH: strikes('duckling', [['2L', 6], ['5S', 12]]) },
   goldilocks: {
     '22L': [piece('taunt~stomping', 0, 15, 16, 38), piece('taunt~stomping', 15, 38, 38, 80)],                       // the foot comes down on 15
     LLLH: [piece('5H~baseball-hit', 0, 13, 0, 4), piece('5H~baseball-hit', 13, 39, 4, 28)],                        // the spoon flat out at them on 13
@@ -118,6 +139,10 @@ const NAMED: Record<CharId, Record<string, Piece[]>> = {
 
 /** The short ultimates: the trigger first, then the flurry it opens, each blow timed to the sim's frames in moves.ts. */
 const SHORT: Partial<Record<CharId, Piece[]>> = {
+  wolf: strikes('wolf', [['5L', 6], ['5S', 12], ['5H', 20], ['2H', 34]]),
+  pinocchio: strikes('pinocchio', [['5L', 6], ['5L', 12], ['5S', 18], ['2H', 22], ['6S', 34]]),
+  jack: strikes('jack', [['5L', 6], ['5S', 12], ['5H', 20], ['2H', 34]]),
+  duckling: strikes('duckling', [['5L', 6], ['5S', 12], ['5L', 18], ['5H', 22], ['2H', 34]]),
   goldilocks: [
     piece('5S~standing-torch-melee-attack-stab', 0, 8, 3, 10), piece('5S~standing-torch-melee-attack-stab', 8, 10, 10, 13),   // the trigger: a stab
     piece('5H~great-sword-slash', 10, 16, 19, 27), piece('5H~great-sword-slash', 16, 18, 27, 30),
@@ -150,6 +175,10 @@ export function shortPose(char: CharId, f: number, landed: boolean, window: numb
 
 /** What each of them calls out as a short ultimate's last blow lands. */
 const SHORT_LINE: Partial<Record<CharId, [string, string, number]>> = {
+  wolf: ['LITTLE PIG, LITTLE PIG!', '#e8a24a', 3.6],
+  pinocchio: ['CUT THE STRINGS!', '#e0b070', 3.0],
+  jack: ['FEE FI FO FUM!', '#7ed957', 2.8],
+  duckling: ['WINGS WIDE!', '#fff2a8', 2.4],
   goldilocks: ['BREAKFAST IS SERVED!', '#ffd83a', 3.4],
   pan: ["I'LL NEVER GROW UP!", '#8dff7a', 3.2],
   redhood: ['MIND THE PATH!', '#ff4a3d', 2.6],
@@ -158,6 +187,7 @@ const SHORT_LINE: Partial<Record<CharId, [string, string, number]>> = {
 /** Blow `n` of a short ultimate lands; blow 0 is the trigger, `last` the closing blow. Pictures, and the one line. */
 export function shortBlow(char: CharId, n: number, last: boolean, x: number, y: number, dir: number, v: ComboView) {
   const { effects, particles } = v;
+  if (CAST_FX[char]) { if (n === 0) { particles.ring(x, y, 0xffffff, 1.2); v.flash('#ffffff', 0.3); } if (last) { const said = SHORT_LINE[char]; if (said) effects.word(said[0], x, y + 0.85, said[1], said[2]); v.punch(0.18); } return castBlow(char, n, last, x, y, dir, v); }
   if (n === 0) {                                              // the trigger caught them: the rest is coming
     particles.ring(x, y, 0xffffff, 1.2);
     v.flash('#ffffff', 0.3);
@@ -170,7 +200,6 @@ export function shortBlow(char: CharId, n: number, last: boolean, x: number, y: 
   switch (char) {
     case 'goldilocks':
       if (!last) {
-        for (let k = 0; k < 3 + n; k++) effects.fling('splat_burst', x + rand(-0.1, 0.1), y + rand(-0.1, 0.2), { size: rand(0.1, 0.18), vx: dir * rand(0.005, 0.025), vy: rand(0.005, 0.03), gravity: 0.002, life: 26 }, 0xf3e2a0);
         particles.rays(x, y, dir, 0xffd23a, 8 + n * 2, 1.2);
       } else {
         effects.burst(x, y, 0xffd23a, 1.6);
@@ -230,6 +259,7 @@ export function namedSpin(char: CharId, id: string, f: number): number {
 /** Blow `n` of a named move lands at x, y, travelling `dir`; `last` is its closing blow. Pictures only: no words. */
 export function namedBlow(char: CharId, id: string, n: number, last: boolean, x: number, y: number, dir: number, v: ComboView) {
   const { effects, particles } = v;
+  if (CAST_FX[char]) return castBlow(char, n, last || id === '22L', x, y, dir, v);
   const big = last || n > 0;
   switch (`${char} ${id}`) {
     case 'goldilocks 22L':                                  // the stamp: dust thrown out along the floor
@@ -238,7 +268,6 @@ export function namedBlow(char: CharId, id: string, n: number, last: boolean, x:
       return;
     case 'goldilocks LLLH':                                 // the home run: porridge flung off the spoon
       particles.rays(x, y, dir, 0xffd23a, 18, 2.1);
-      for (let k = 0; k < 6; k++) effects.fling('splat_burst', x, y + rand(-0.1, 0.2), { size: rand(0.12, 0.22), vx: dir * rand(0.01, 0.04), vy: rand(0.01, 0.035), gravity: 0.002, life: 30 }, 0xf3e2a0);
       v.punch(0.12);
       return;
     case 'snowwhite 22L':                                   // brow first: stars round the point of impact
@@ -279,8 +308,35 @@ export function namedBlow(char: CharId, id: string, n: number, last: boolean, x:
   }
 }
 
+/** What the second cast's blows throw off: [colour, the thing that flies]. */
+const CAST_FX: Record<string, [number, Parameters<Effects['fling']>[0]]> = {
+  wolf: [0xe8a24a, 'slash'], pinocchio: [0xe0b070, 'shard'], santa: [0xff3b30, 'star'], jack: [0x7ed957, 'feather'], duckling: [0xfff2a8, 'feather'],
+};
+/** One blow of any of their strings, short ultimates or named moves. `n` counts the blows, `last` is the closing one. */
+function castBlow(char: CharId, n: number, last: boolean, x: number, y: number, dir: number, v: ComboView) {
+  const fx = CAST_FX[char];
+  if (!fx) return;
+  const { effects, particles } = v, [colour, thing] = fx;
+  if (!last) {
+    particles.rays(x, y, dir, colour, 7 + n * 2, 1.1 + n * 0.1);
+    if (thing === 'slash') effects.fling('slash', x, y + rand(-0.1, 0.15), { size: 0.6, angle: (n % 2 ? 0.7 : -0.7) * dir, life: 10, grow: 0.3, add: true }, colour);
+    else for (let k = 0; k < 2 + n; k++) effects.fling(thing, x, y + rand(-0.1, 0.2), { size: rand(0.1, 0.17), vx: dir * rand(0.004, 0.02), vy: rand(0.006, 0.03), spin: rand(-0.2, 0.2), gravity: 0.0012, life: 28, add: thing === 'star' }, colour);
+    return;
+  }
+  particles.ring(x, y, colour, 1.4);
+  particles.rays(x, y, dir, colour, 22, 2.3);
+  effects.burst(x, y, colour, 1.5);
+  for (let k = 0; k < 9; k++) effects.fling(thing, x, y, { size: rand(0.14, 0.24), vx: rand(-0.03, 0.03) + dir * 0.012, vy: rand(0.02, 0.055), spin: rand(-0.2, 0.2), gravity: 0.0014, life: 44, add: thing === 'star' }, colour);
+  v.flash('#' + colour.toString(16).padStart(6, '0'), 0.4);
+}
+
 /** What each fighter says as the combo ends. */
 const LINE: Record<CharId, [string, string, number]> = {
+  wolf: ['WHAT BIG EYES YOU HAVE!', '#e8a24a', 4.0],
+  pinocchio: ['I NEVER LIE!', '#e0b070', 2.4],
+  santa: ['YOU\'RE ON THE NAUGHTY LIST!', '#ff4a3d', 4.2],
+  jack: ['TIMBER!', '#7ed957', 1.9],
+  duckling: ['NOT SO UGLY NOW!', '#fff2a8', 3.4],
   goldilocks: ['JUST RIGHT!', '#ffd83a', 1.9],
   snowwhite: ['HI-HO!', '#e9f6ff', 1.5],
   pan: ['CATCH ME IF YOU CAN!', '#8dff7a', 3.2],
@@ -308,6 +364,7 @@ export function comboBlow(char: CharId, n: number, last: boolean, x: number, y: 
     effects.word(line, x, y + 0.8, colour, width);
     v.punch(0.16);
   }
+  if (CAST_FX[char]) return castBlow(char, n, last, x, y, dir, v);
   switch (char) {
     case 'goldilocks':
       if (n === 0) {                                            // too hot: steam and a scald of orange
@@ -325,7 +382,6 @@ export function comboBlow(char: CharId, n: number, last: boolean, x: number, y: 
         effects.burst(x, y, 0xffd23a, 1.5);
         particles.rays(x, y, dir, 0xffd23a, 24, 2.3);
         effects.fling('bowl', x, y + 0.1, { size: 0.34, vx: dir * 0.028, vy: 0.05, spin: dir * -0.25, gravity: 0.0022, life: 50 });
-        for (let k = 0; k < 6; k++) effects.fling('splat_burst', x + rand(-0.2, 0.2), y + rand(-0.1, 0.2), { size: rand(0.12, 0.2), vx: dir * rand(0.005, 0.03), vy: rand(0.01, 0.04), gravity: 0.002, life: 30 }, 0xf3e2a0);
         v.flash('#ffd83a', 0.35);
       }
       return;

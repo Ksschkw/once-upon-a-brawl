@@ -9,7 +9,8 @@ import { Director } from './cinema';
 import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedPose, namedSpin, shortBlow, shortPose, type ComboView } from './combos';
 import { Effects, sound } from './effects';
 import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
-import { HelperViews, Ride, loadHelpers } from './helpers';
+import { CAST_IDS, CAST_KO, isCast, loadCastAsset } from './cast';
+import { HelperViews, Ride, buildActor, HELPER_HEIGHT, loadHelpers } from './helpers';
 import { AURA } from './hud';
 import { illustrate, type Portrait } from './illustrate';
 import { Ghosts, Particles, Trail } from './juice';
@@ -22,6 +23,7 @@ import { band } from './ball/band';
 import { stopMusic } from './audio';
 import { cut, textureOf } from './paint';
 import { builtSet } from './sets';
+import { QueensHall } from './sets/queenshall';
 import type { Scenery } from './sets/kit';
 
 /** Specials whose spoken line names one move: said only on that move. Goldilocks' line is "Papa! Mush!", for the Papa Ride. */
@@ -44,16 +46,30 @@ export interface Roster {
   ids: CharId[];
 }
 
-/** Everything the fight needs from disk. A fighter still in the workshop (no file yet) is simply left out. */
-export async function loadRoster(goldilocks = 'goldilocks-mixamo'): Promise<Roster> {
-  const files = [['goldilocks', goldilocks], ['snowwhite', 'snowwhite-mixamo'], ['pan', 'pan-mixamo'], ['redhood', 'redhood-mixamo'], ['star', 'star-mixamo']] as const;
-  const [pairs, helpers] = await Promise.all([
-    Promise.all(files.map(async ([id, file]) => [id, await loadFighterAsset(file).catch(() => null)] as const)),
-    loadHelpers(),
-    fonts(),
-  ]);
-  const assets = Object.fromEntries(pairs.filter(([, a]) => a)) as Record<CharId, FighterAsset>;
-  return { assets, helpers, ids: Object.keys(assets) as CharId[] };
+/** Every fighter there is, in the order the select screens lay them out. */
+export const ALL_IDS: CharId[] = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star', ...CAST_IDS];
+const FILES: Record<string, string> = { goldilocks: 'goldilocks-mixamo', snowwhite: 'snowwhite-mixamo', pan: 'pan-mixamo', redhood: 'redhood-mixamo', star: 'star-mixamo' };
+
+/** The props and the lettering the fights are painted with, and no fighter yet: they are loaded as they are chosen (loadFighters). */
+export async function startRoster(step: (note: string) => void = () => {}): Promise<Roster> {
+  const [helpers] = await Promise.all([loadHelpers().then((h) => { step('Gathering the props…'); return h; }), fonts()]);
+  return { assets: {} as Roster['assets'], helpers, ids: ALL_IDS };
+}
+
+/** Brings these fighters in from disk (the ones already here are left alone). A fighter still in the workshop is simply not added. */
+export async function loadFighters(roster: Pick<Roster, 'assets'>, ids: readonly CharId[], step: (note: string) => void = () => {}, goldilocks?: string) {
+  await Promise.all(ids.filter((id) => !roster.assets[id]).map(async (id) => {
+    const asset = await (isCast(id) ? loadCastAsset(id as never) : loadFighterAsset(id === 'goldilocks' && goldilocks ? goldilocks : FILES[id]!)).catch((e) => { console.warn(id, e); return null; });
+    if (asset) roster.assets[id] = asset;
+    step(`Waking ${ROSTER[id].name}…`);
+  }));
+}
+
+/** Everything the fight needs from disk, all of the cast at once (the dev rooms). */
+export async function loadRoster(goldilocks = 'goldilocks-mixamo', step: (note: string) => void = () => {}): Promise<Roster> {
+  const roster = await startRoster(step);
+  await loadFighters(roster, ALL_IDS, step, goldilocks);
+  return { ...roster, ids: ALL_IDS.filter((id) => roster.assets[id]) };
 }
 
 /** Flips in the air. Only the picture turns: the arc, the timing and the boxes are the sim's, untouched.
@@ -61,7 +77,7 @@ export async function loadRoster(goldilocks = 'goldilocks-mixamo'): Promise<Rost
  *  The turn runs on the jump's own clock (frames gone over frames it will last, worked out from the height and the
  *  speed now, so it is the same either side of the top): slow off the ground, quick through the top as they tuck,
  *  slow again to open out, and upright a little before the feet touch. */
-const FLIPPERS = new Set<CharId>(['pan', 'redhood', 'goldilocks']);
+const FLIPPERS = new Set<CharId>(['pan', 'redhood', 'goldilocks', 'pinocchio', 'jack', 'duckling']);
 const RISE_G = 13, FALL_G = 18;                       // the sim's pull going up and coming down, per frame
 function flip(p: Game['f'][number], now: number) {
   if (p.state !== 'air' || p.y <= 0) return 0;
@@ -89,11 +105,16 @@ export const CARD: Record<CharId, Partial<Portrait>> = {
   pan: { clip: 'taunt~being-cocky', frame: 30, turn: 0.2, high: 0.06, face: { smirk: 1 } },
   redhood: { clip: 'idle~angry', frame: 24, turn: 0.3, high: 0.1, face: { smirk: 1 } },
   star: { clip: 'idle', frame: 0, turn: 0.2, high: 0.08, face: { blink: 1, smile: 1 } },
+  wolf: { clip: 'idle~mutant-breathing-idle', frame: 30, turn: 0.35, high: 0.04, crop: 'bust', room: 1.0, face: {} },
+  pinocchio: { clip: 'idle~bouncing-fight-idle', frame: 20, turn: 0.3, high: 0.06, face: {} },
+  santa: { clip: 'taunt~taunt-1', frame: 40, turn: 0.25, high: 0.06, face: {} },
+  jack: { clip: 'idle~bouncing-fight-idle', frame: 20, turn: 0.3, high: 0.06, face: {} },
+  duckling: { clip: 'idle~mutant-breathing-idle', frame: 30, turn: 0.3, high: 0.06, room: 1.5, face: {} },
 };
 
 /** Small head shots for the health bars. */
-export function faceCards(renderer: THREE.WebGLRenderer, roster: Roster) {
-  return Object.fromEntries(roster.ids.map((id) => [id, illustrate(renderer, roster.assets[id], {
+export function faceCards(renderer: THREE.WebGLRenderer, roster: Roster, ids: readonly CharId[] = roster.ids) {
+  return Object.fromEntries(ids.filter((id) => roster.assets[id]).map((id) => [id, illustrate(renderer, roster.assets[id], {
     width: 192, height: 208, crop: 'face', colour: AURA[id], ...CARD[id],
   }).toDataURL()])) as Record<CharId, string>;
 }
@@ -101,18 +122,20 @@ export function faceCards(renderer: THREE.WebGLRenderer, roster: Roster) {
 export function createRenderer() {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);     // at full size from the first frame, not a corner of the page
   document.body.prepend(renderer.domElement);
   return renderer;
 }
 
 /** The frame of each super wind-up that faces us best. */
-const PORTRAIT: Partial<Record<CharId, number>> = { goldilocks: 62, redhood: 62, star: 60, pan: 70, snowwhite: 0 };   // frames where the face is clear of arms and props
+const PORTRAIT: Partial<Record<CharId, number>> = { goldilocks: 62, redhood: 62, star: 60, pan: 70, snowwhite: 0, wolf: 30, pinocchio: 30, santa: 30, jack: 30, duckling: 30 };   // frames where the face is clear of arms and props
 
-// ---------- sizes that swell past all sense: [bones, peak size] ----------
+// ---------- sizes that swell a little past life: [bones, peak size], never more than SWELL_CAP ----------
+const SWELL_CAP = 1.2;
 const BIG: Record<string, [string[], number]> = {
   'snowwhite:5H': [['RightHand'], 1.35], 'snowwhite:236S': [['RightHand'], 1.6], 'snowwhite:6S': [['RightHand'], 1.3],
   'snowwhite:2H': [['RightHand'], 1.4], 'snowwhite:2S': [['RightHand', 'LeftHand'], 1.35], 'snowwhite:5S': [['RightHand', 'LeftHand'], 1.2],
-  'snowwhite:super': [['RightHand', 'LeftHand'], 1.6], 'snowwhite:jH': [['RightHand', 'LeftHand'], 1.3], 'snowwhite:5L': [['LeftHand'], 1.15],
+  'snowwhite:super': [['RightHand', 'LeftHand'], 1.6], 'snowwhite:jH': [['RightHand', 'LeftHand'], 1.3], 'snowwhite:5L': [['LeftHand'], 1.25],
   'snowwhite:jD': [['RightFoot'], 1.35], 'pan:5H': [['LeftFoot'], 1.45], 'pan:jD': [['RightFoot'], 1.5], 'pan:2H': [['LeftFoot'], 1.35],
   'pan:22H': [['LeftFoot', 'RightFoot'], 1.6], 'pan:super': [['LeftFoot', 'RightFoot', 'LeftHand', 'RightHand'], 1.4],
   'redhood:5H': [['RightHand'], 1.45], 'redhood:5S': [['RightForeArm', 'RightHand'], 1.25], 'redhood:2H': [['RightLeg'], 1.25],
@@ -121,9 +144,12 @@ const BIG: Record<string, [string[], number]> = {
   'goldilocks:5L': [['LeftHand'], 1.35], 'goldilocks:jL': [['LeftFoot'], 1.35],
 };
 
+/** How far a nose grows on a move (metres past the face): Pinocchio lies, and it shows. */
+const NOSE: Record<string, number> = { 'pinocchio:5S': 0.62, 'pinocchio:236S': 1.15, 'pinocchio:5H': 0.3, 'pinocchio:super': 0.9, 'pinocchio:ultra': 1.2 };
+
 // ---------- sim state -> animation ----------
 /** Knockouts keyed by us play through from the moment of the blow: [last frame in the air, frame to land on]. */
-const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: [32, 42], pan: [40, 50], redhood: [34, 42], star: [34, 37] };
+const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: [32, 42], pan: [40, 50], redhood: [34, 42], star: [34, 37], wolf: [30, 42], pinocchio: [30, 42], santa: [30, 42], jack: [30, 42], duckling: [30, 42] };
 /** Knockouts whose own clip sits back into a chair that is not there: they tumble as usual and, once down, play
  *  their knockdown fall from where it tips over and stay lying on the floor. [frame to take it up at, frame to rest on] */
 const KO_DOWN: Partial<Record<CharId, [number, number]>> = { star: [24, 44] };
@@ -138,12 +164,17 @@ const STAND_IN: Record<string, string> = { ultra: 'super', jD: 'jH', runH: 'jH',
 export const INTRO = 150, INTRO_CLIP = 110;
 
 /** Left standing a while, each of them fidgets in their own way: [clip, how much of it to play]. */
-const QUIRK: Record<CharId, [string, number]> = {
-  goldilocks: ['idle~bored', 250],                 // sways, sighs, checks the time
-  snowwhite: ['taunt~yawn', 210],                  // can't be bothered
-  redhood: ['idle~neck-stretching', 192],          // cracks her neck
-  pan: ['taunt~being-cocky', 158],                 // hands on hips, chin up
-  star: ['idle~drunk-idle-variation', 238],        // wobbles
+const QUIRK: Record<CharId, [string, number][]> = {
+  goldilocks: [['idle~bored', 250]],                 // sways, sighs, checks the time
+  snowwhite: [['taunt~yawn', 210]],                  // can't be bothered
+  redhood: [['idle~neck-stretching', 192]],          // cracks her neck
+  pan: [['taunt~being-cocky', 158]],                 // hands on hips, chin up
+  star: [['idle~drunk-idle-variation', 238]],        // wobbles
+  wolf: [['idle~mutant-idle', 320], ['taunt~mutant-roaring', 326]],                      // sniffs the air, then a roar at nothing
+  pinocchio: [['taunt~robot-hip-hop-dance', 300], ['idle~zombie-idle', 220]],           // the clockwork runs on, then the strings sag
+  santa: [['taunt~silly-dancing', 232], ['taunt~can-can', 222], ['taunt~chicken-dance', 288], ['taunt~hokey-pokey', 400], ['taunt~macarena-dance', 400], ['taunt~ymca-dance', 272]],   // whatever he feels like
+  jack: [['taunt~pick-fruit', 374], ['idle~idle-1', 220]],                              // picks a bean off the air
+  duckling: [['idle~nervously-look-around', 378], ['taunt~shaking-it-off', 352]],       // checks nobody is looking, shakes out his feathers
 };
 const QUIET = 270, QUIRK_GAP = 420;                // first fidget after 4.5 s still, then every 7 s or so
 
@@ -167,9 +198,16 @@ function routine(char: CharId, t: number, clips: Fighter['clips']): [string, num
 }
 
 /** Later rounds open on a quick taunt instead of the full walk-on. */
-const ENCORE: Partial<Record<CharId, string>> = { goldilocks: 'taunt~stomping', snowwhite: 'taunt~angry-point', pan: 'taunt~cocky-head-turn', redhood: 'taunt~insult' };
+const ENCORE: Partial<Record<CharId, string>> = { goldilocks: 'taunt~stomping', snowwhite: 'taunt~angry-point', pan: 'taunt~cocky-head-turn', redhood: 'taunt~insult', wolf: 'taunt~roar', pinocchio: 'taunt~taunt-2', santa: 'taunt~silly-dancing-2', jack: 'taunt~threatening', duckling: 'taunt~shake-fist' };
 /** How they celebrate the whole match, before they walk off. */
-const CHAMPION: Partial<Record<CharId, string>> = { goldilocks: 'win~cheering', snowwhite: 'win~victory-idle', pan: 'win~rallying', redhood: 'win~cheering' };
+const CHAMPION: Partial<Record<CharId, string>> = { goldilocks: 'win~cheering', snowwhite: 'win~victory-idle', pan: 'win~rallying', redhood: 'win~cheering', wolf: 'win~roar', pinocchio: 'win~cheering', santa: 'win~silly-dancing', jack: 'win~watering', duckling: 'win~flexing-muscles' };
+/** Wins that are one of several, chosen by when the match ended: Santa never wins the same silly way twice running. */
+const WIN_PICKS: Partial<Record<CharId, string[]>> = {
+  santa: ['win~silly-dancing', 'win~can-can', 'win~chicken-dance', 'win~gangnam-style', 'win~macarena-dance', 'win~hokey-pokey', 'win~ymca-dance', 'win~dancing-twerk', 'win~silly-dancing-2', 'win~booty-hip-hop-dance'],
+  pinocchio: ['win~cheering', 'win~hip-hop-dancing', 'win~drinking'],
+  jack: ['win~watering', 'win~pick-fruit-ground', 'win~fist-pump'],
+  duckling: ['win~flexing-muscles', 'win~chicken-dance', 'win~super-excited', 'win~victory'],
+};
 
 /** How fast each walk and run plays against its own clip, so the planted foot keeps pace with the ground going by
  *  instead of skating: the fighter's speed over the speed the clip's standing foot slides back, measured from the
@@ -181,10 +219,19 @@ const STRIDE: Partial<Record<CharId, { walkF: number; walkB: number; run: number
   star: { walkF: 0.88, walkB: 0.88, run: 0.85 },
 };
 
+const tipsy = new WeakMap<SimFighter, boolean>();
+/** One knockout in three, Pinocchio staggers about drunk before he topples. Decided once per knockout, from when it started. */
+function tipsyKo(p: SimFighter, g: Game, clips: Fighter['clips']): boolean {
+  if (p.char !== 'pinocchio' || !clips['walkF~drunk-walk'] || p.hp > 0) { tipsy.delete(p); return false; }
+  if (p.state !== 'airHit' && p.state !== 'ko') return tipsy.get(p) ?? false;
+  if (!tipsy.has(p)) tipsy.set(p, (g.frame - p.frame) % 3 === 0);
+  return tipsy.get(p)!;
+}
+
 /** Which clip, at which frame, eased in over how many frames. */
 export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fighter['clips'], intro = 0, encore = false): [string, number, number] {
   const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
-  const ko = KO[p.char];
+  const ko = (isCast(p.char) && CAST_KO[p.char]) || KO[p.char];
   const down = KO_DOWN[p.char];
   const fall = KO_FALL[p.char];
   if (keyed && fall && clips[fall[0]]) {
@@ -192,12 +239,16 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
     if (p.state === 'ko') return p.frame > SULK_AFTER ? [fall[3], fall[4], 26] : [fall[0], Math.min(fall[1] + 1 + p.frame, fall[2]), 5];
   }
   if (keyed && down && p.state === 'ko') return ['down', Math.min(down[0] + p.frame, down[1]), 5];
+  const tipsy = tipsyKo(p, g, clips);
+  if (tipsy && p.state === 'airHit') return ['walkF~drunk-walk', p.frame * 1.2, 6];                  // blown back, still trying to walk it off
+  if (tipsy && p.state === 'ko') return ['ko', ko[0] * 0.35 + p.frame, 8];                          // ...and then the legs go
   if (keyed && !down && p.hp <= 0 && p.state === 'airHit') return ['ko', Math.min(p.frame, ko[0]), 3];
   if (keyed && p.state === 'ko') return ['ko', ko[1] + p.frame, 4];
   if (winner && g.over > 50 && p.y === 0 && p.state !== 'attack') {
     const step = routine(p.char, g.over - 50, clips);
     if (step) return [step[0], step[1], 14];
-    const won = WIN_CLIP[p.char];
+    const picks = WIN_PICKS[p.char]?.filter((c) => clips[c]);
+    const won = picks?.length ? picks[((g.frame - g.over) >>> 0) % picks.length] : WIN_CLIP[p.char];
     return [won && clips[won] ? won : 'win', g.over - 50, 12];
   }
   const opener = encore && clips[ENCORE[p.char] ?? ''] ? ENCORE[p.char]! : 'intro';
@@ -210,7 +261,8 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
         if (short) return short;
       }
       { const named = namedPose(p.char, p.move, p.frame, (c) => !!clips[c]); if (named) return named; }
-      return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', p.frame, p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
+      { const kick = KICK[`${p.char}:${p.move}`]; if (kick && clips[kick]) return [kick, windup(p), p.move === '2L' || p.move === 'jL' ? 2 : 4]; }
+      return [clips[p.move] ? p.move : STAND_IN[p.move] ?? 'taunt', windup(p), p.move === '5L' || p.move === '2L' || p.move === 'jL' ? 2 : 4];
     case 'hit': return [p.heavy ? 'hitHeavy' : 'hit', (p.frame * (p.heavy ? 34 : 30)) / Math.max(p.stun, 1), 2];
     case 'block': return [p.crouching ? 'crouchBlock' : 'block', p.frame, 3];
     case 'air': return p.vy < -35 && clips.fall ? ['fall', p.frame, 5] : ['jump', p.frame, 3];
@@ -227,6 +279,25 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
   }
 }
 
+/** Kicks: the clip each fighter's low and air kicks play. Their own keyed pokes and swings stay for the moves that hold a
+ *  weapon; a kick is a kick, with the blow on the foot (the hit spark finds the nearest limb tip). */
+const KICK: Record<string, string> = {
+  'goldilocks:2L': '2L~mixamo', 'goldilocks:jL': 'jL~mixamo',
+  'snowwhite:2L': '2L~mixamo', 'snowwhite:jL': 'jL~mixamo',
+  'redhood:2L': '2L~mixamo', 'redhood:jL': 'jL~mixamo',
+  'pan:2L': '2L~mma-kick', 'pan:jL': 'jL~mixamo', 'pan:5H': '5H~spin-flip-kick',
+};
+
+/** Moves whose wind-up is drawn out in the sim: the frame of their clip the blow lands on. The clip's draw-back is played
+ *  slower to fill the longer startup, then the follow-through at its own pace. */
+const WINDUP: Record<string, { clipHit: number; clipEnd: number }> = { 'snowwhite:5L': { clipHit: 6, clipEnd: 17 } };
+function windup(p: SimFighter): number {
+  const w = WINDUP[`${p.char}:${p.move}`], move = moveOf(p);
+  if (!w || !move) return p.frame;
+  const total = move.startup + move.active + move.recovery;
+  return p.frame <= move.startup ? (p.frame * w.clipHit) / move.startup : w.clipHit + ((p.frame - move.startup) * (w.clipEnd - w.clipHit)) / Math.max(1, total - move.startup);
+}
+
 export function phase(p: SimFighter): string {
   const move = moveOf(p);
   if (move) {
@@ -239,7 +310,7 @@ export function phase(p: SimFighter): string {
 }
 export const within = (frame: number, w?: [number, number]) => !!w && frame >= w[0] && frame <= w[1];
 
-interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; spin: number; lean: number; still: number; float: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
+interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; spin: number; lean: number; still: number; quirks: number; float: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
 
 export class Arena {
   readonly scene = new THREE.Scene();
@@ -275,7 +346,7 @@ export class Arena {
   /** Pictures for the super cut-in, made as needed. */
   private art = new Map<CharId, HTMLCanvasElement>();
 
-  private effects = new Effects(this.scene);
+  readonly effects = new Effects(this.scene);
   private particles = new Particles();
   private helpers: HelperViews;
   private director: Director;
@@ -292,7 +363,7 @@ export class Arena {
   private shot?: ReturnType<Director['tick']>;          // set while a super scene is playing
   private eye = new THREE.Vector3(0, 1.05, 6); private target = new THREE.Vector3(0, 0.76, 0);
   private cameraX = 0; private cameraZ = 6;
-  private apples: { group: THREE.Group; glow: THREE.SpriteMaterial }[] = [];
+  private apples: { group: THREE.Group; prop: THREE.Group; glow: THREE.SpriteMaterial }[] = [];
   private boxPool: { line: THREE.LineSegments; fill: THREE.Mesh }[] = [];
   private boxGroup = new THREE.Group();
 
@@ -302,7 +373,7 @@ export class Arena {
       hit: (x, y, big, dir) => {
         this.effects.hit(big ? 'super' : 'heavy', x, y, dir, this.picks[this.game.cinema?.who ?? 0]);
         this.particles.streaks(x, y, dir, 0xffc56a, big ? 16 : 8, big ? 1.4 : 0.8);
-        sound(big ? 'heavy' : 'hit');
+        sound(big ? 'heavy' : 'hit', this.picks[this.game.cinema?.who ?? 0]);
       },
       word: (text, x, y, colour) => {                      // tagged on the glass, so a close-up cannot blow it up
         const at = new THREE.Vector3(x, y, 0.4).project(this.camera);
@@ -316,7 +387,7 @@ export class Arena {
       ring: (x, y, colour, size) => this.particles.ring(x, y, hexOf(colour), size, y < 0.2),
       burst: (x, y, colour, count) => this.particles.streaks(x, y, 1, hexOf(colour), count, 2),
       dust: (x, count) => this.particles.dust(x, count, 0.9),
-      sound,
+      sound: (kind) => sound(kind, this.picks[this.game.cinema?.who ?? 0]),
       speed: (opacity) => this.overlay.speed(opacity),
     }, FACING_ANGLE, HIPS);
     this.dim.position.z = -0.9;
@@ -370,6 +441,14 @@ export class Arena {
     this.scene.add(this.backdrop);
   }
 
+  /** The announcer is the Magic Mirror: it only speaks in the Queen's Hall, and its face wakes in the glass to do it. */
+  private announce(context?: string, cooldownMs = 12000) {
+    if (this.stage !== 'hall' || !(this.set instanceof QueensHall)) return false;
+    if (!playAnnouncer(context, cooldownMs)) return false;
+    this.set.speak(3.4);
+    return true;
+  }
+
   private dress(i: number, char: CharId) {
     const old = this.sides[i];
     if (old) this.scene.remove(old.holder, old.ghosts.group, old.trail.mesh);
@@ -382,7 +461,7 @@ export class Arena {
     tumble.add(view.root);
     const holder = new THREE.Group();                                       // facing left is the mirror image, as in 2D fighters
     holder.add(tumble);
-    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, spin: 0, lean: 0, still: 0, float: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
+    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, spin: 0, lean: 0, still: 0, quirks: 0, float: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
     this.scene.add(holder, side.ghosts.group, side.trail.mesh);
     this.sides[i] = side;
   }
@@ -518,7 +597,7 @@ export class Arena {
         particles.ring(x, y, 0x8fe0ff, 0.6);
         light(0x2f8cff, 16);
         hurt(0.02);
-        sound('block');
+        sound('block', game.f[1 - e.who].char);
         return;
       case 'armor':
         effects.hit('light', x, y, dir, game.f[1 - e.who].char);
@@ -527,14 +606,14 @@ export class Arena {
         effects.word('ARMOUR!', x, y + 0.55, '#ffb347');
         light(0xff8a1f, 14);
         hurt(0.04);
-        sound('heavy');
+        sound('heavy', game.f[1 - e.who].char);
         return;
       case 'counter':
         effects.word('MIRRORED!', x, y + 0.7, '#8ff0ff');
         effects.burst(x, y, 0x8ff0ff, 1.4);
         particles.ring(x, y, 0x8ff0ff, 1.5);
         overlay.screenFlash('#bff4ff', 0.7);
-        sound('super');
+        sound('super', game.f[e.who].char);
         playVoice(game.f[e.who].char, 'comedy', 1200);
         return;
       case 'super': {
@@ -544,7 +623,7 @@ export class Arena {
         this.titling = { id: p.char, name: ROSTER[p.char].name, move: p.move === 'ultra' ? ROSTER[p.char].ultraName : ROSTER[p.char].superName, aura: AURA[p.char], art: this.card(p.char), right: e.who === 1 };
         overlay.title(this.titling);
         overlay.screenFlash('#ffffff', 0.85);
-        sound('super');
+        sound('super', p.char);
         playVoice(p.char, p.move === 'ultra' ? 'ultra' : 'super', 300);
         return;
       }
@@ -557,7 +636,7 @@ export class Arena {
         this.overlay.screenFlash('#ffffff', 1);
         this.director.start(c, a.x / 1000, a.facing, this.backdrop);
         document.body.classList.add('scene');
-        sound('super');
+        sound('super', a.char);
         return;
       }
       case 'maxBreak': {                                  // knocked out of MAX: the glow cracks off them in shards
@@ -573,7 +652,7 @@ export class Arena {
         particles.ring(x, 0.9, hexOf(colour), 1.6);
         overlay.screenFlash(colour, 0.45);
         this.punch = 0.07;
-        sound('super');
+        sound('super', game.f[e.who].char);
         return;
       }
       case 'ex': {                                      // a short ultimate: a quick white flash and a ring in their colour, no title
@@ -581,7 +660,7 @@ export class Arena {
         overlay.screenFlash('#ffffff', 0.5);
         particles.ring(p.x / 1000, 0, aura, 1.6, true);
         particles.ring(p.x / 1000, 1.1, aura, 1.0);
-        sound('super');
+        sound('super', p.char);
         return;
       }
       case 'combo': {                                   // light, heavy, special: the fighter's own finisher
@@ -632,7 +711,7 @@ export class Arena {
       this.kick += dir * 0.08;
       this.roll = -dir * 0.075;
       playVoice(game.f[1 - e.who].char, 'comedy', 3000);
-      playAnnouncer('counter', 4000);
+      this.announce('counter', 4000);
     } else if (e.tag === 'PUNISH') {
       effects.word('PUNISH!', x, y + 0.55, '#c9a2ff');
       playVoice(game.f[1 - e.who].char, 'comedy', 3500);
@@ -642,7 +721,7 @@ export class Arena {
       particles.bolt(x, y, 0xffd83a, 1.65);
       this.punch = Math.max(this.punch, 0.17);
       this.roll = -dir * 0.055;
-      playAnnouncer('sweet', 4000);
+      this.announce('sweet', 4000);
       playVoice(game.f[e.who].char, 'comedy', 6000);
     }
     if (e.type === 'ko') {
@@ -655,22 +734,30 @@ export class Arena {
       particles.streaks(x, y, dir, 0xffffff, 30, 2.4);
       this.punch = Math.max(this.punch, 0.2);
       this.roll = -dir * 0.08;
-      sound('big');
+      sound('big', striker.char);
       playDeathAudio(game.f[e.who].char);
-      window.setTimeout(() => playAnnouncer('ko', 4000), 550);
+      window.setTimeout(() => this.announce('ko', 4000), 550);
     } else if (big) {
       playVoice(game.f[e.who].char, 'hurt', 2500);
     }
-    sound(big ? 'heavy' : 'hit');
+    sound(big ? 'heavy' : 'hit', striker.char);
   }
 
   private swell(side: Side, p: SimFighter) {
     const move = moveOf(p);
-    const big = move && BIG[`${p.char}:${p.move}`];
+    if (p.char === 'pinocchio') {
+      // the nose pays out through the wind-up, stays out while the blow is live, and draws back in the recovery
+      const reach = move ? NOSE[`pinocchio:${p.move}`] ?? 0 : 0;
+      const out = move ? move.startup + move.active + 3 : 0;
+      const t = !move ? 0 : p.frame <= move.startup ? Math.max(0, 1 - (move.startup - p.frame) / 9) ** 1.5 : p.frame <= out ? 1 : Math.max(0, 1 - (p.frame - out) / 12);
+      side.view.nose(reach * t);
+    }
+    // never while the camera is close (a super's scene, a cinema): a foot filling the frame is not a blow, it is a bug
+    const big = move && !move.isSuper && !this.game.cinema && !this.director.running && BIG[`${p.char}:${p.move}`];
     if (!move || !big || !Arena.stretchy) return side.view.bulge([], 1);
     const out = move.startup + move.active + 3;
     const t = p.frame <= move.startup ? Math.max(0, 1 - (move.startup - p.frame) / 6) : p.frame <= out ? 1 : Math.max(0, 1 - (p.frame - out) / 8);
-    side.view.bulge(big[0], 1 + (big[1] - 1) * t);
+    side.view.bulge(big[0], 1 + (Math.min(big[1], p.char === 'snowwhite' && p.move === '5L' ? 1.25 : SWELL_CAP) - 1) * t);
   }
 
   /** Advance one frame. */
@@ -712,14 +799,14 @@ export class Arena {
     // the announcer has something to say about every ten seconds of fighting, never over the opening lines or a super
     if (this.intro === 0 && !g.cinema && !g.over && !g.training && g.frame - this.chattedAt >= 600) {
       const low = Math.min(g.f[0].hp, g.f[1].hp) < 300;
-      if (playAnnouncer(low ? 'low' : undefined, 8000)) this.chattedAt = g.frame;
+      if (this.announce(low ? 'low' : undefined, 8000)) this.chattedAt = g.frame;
     }
     if (g.cinema && this.director.running) return this.perform();
 
     g.f.forEach((p, i) => {
       const side = this.sides[i], was = before[i], x = p.x / 1000, particles = this.particles;
       if (p.state === 'attack' && (was.move !== p.move || p.frame < was.frame)) {
-        sound('swing');
+        sound('swing', p.char);
         const fresh = moveOf(p);
         if (fresh?.special && !fresh.isSuper) {
           this.overlay.special(i, fresh.name, AURA[p.char], p.char);
@@ -750,14 +837,16 @@ export class Arena {
       // a fighter left standing well apart fidgets; any input cuts it off, because the state changes first
       const lively = this.fidgets && look('fidgets') === 'on';
       side.still = lively && p.state === 'idle' && !g.over && !this.intro && Math.abs(other.x - p.x) > 1700 ? side.still + 1 : 0;
-      const [quirk, length] = QUIRK[p.char];
+      const quirks = QUIRK[p.char].filter(([c]) => side.view.clips[c]);
+      const [quirk, length] = quirks.length ? quirks[side.quirks % quirks.length] : ['', 0];
       let fidget = false;
-      if (side.still > QUIET && side.view.clips[quirk]) {
+      if (quirk && side.still > QUIET) {
         const t = side.still - QUIET;
         if (t < length) [clip, frame, blend, fidget] = [quirk, t, 16, true];
         else {
           blend = 18;                                              // settle back
           side.still = QUIET - QUIRK_GAP;
+          side.quirks++;
         }
       }
       const leaving = this.finale?.who === i && this.finale.t >= FINALE_WALK ? this.finale.t - FINALE_WALK : -1;
@@ -961,22 +1050,26 @@ export class Arena {
     const g = this.game;
     while (this.apples.length < g.apples.length) {
       const group = new THREE.Group();
-      const map = textureOf(cut('apple'));
-      const fruit = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, alphaTest: 0.4 }));
-      fruit.scale.setScalar(0.3);
-      const glow = new THREE.SpriteMaterial({ map, color: 0x8dff4a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const actor = buildActor(this.roster.helpers.apple, HELPER_HEIGHT.apple, 'apple');
+      actor.holder.visible = true;
+      actor.view.root.rotation.y = 0.25;
+      const glowTex = textureOf(cut('blob'));
+      const glow = new THREE.SpriteMaterial({ map: glowTex, color: 0x8dff4a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
       const halo = new THREE.Sprite(glow);
-      halo.scale.setScalar(0.42);
-      group.add(halo, fruit);
+      halo.scale.setScalar(0.5);
+      halo.position.y = 0.16;
+      group.add(halo, actor.holder);
       this.scene.add(group);
-      this.apples.push({ group, glow });
+      this.apples.push({ group, prop: actor.holder, glow });
     }
-    this.apples.forEach(({ group, glow }, i) => {
+    this.apples.forEach(({ group, prop, glow }, i) => {
       const apple = g.apples[i];
       group.visible = !!apple;
       if (!apple) return;
-      group.position.set(apple.x / 1000, 0.1, 0.1);
-      glow.opacity = apple.age > APPLE_ARM ? 0.18 + 0.14 * Math.sin(apple.age / 6) : 0;       // glows once it is live
+      const live = apple.age > APPLE_ARM;
+      group.position.set(apple.x / 1000, live ? 0.04 + 0.03 * Math.sin(apple.age / 8) : 0, 0.1);
+      prop.rotation.y = live ? apple.age * 0.04 : 0;
+      glow.opacity = live ? 0.28 + 0.16 * Math.sin(apple.age / 6) : 0;       // glows once it is live
     });
   }
 

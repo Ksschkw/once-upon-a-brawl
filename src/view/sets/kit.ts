@@ -32,7 +32,7 @@ export function outline<T extends THREE.Mesh>(mesh: T, width = 0.03, color: THRE
     shader.uniforms.uInk = { value: width };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uInk;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(objectNormal) * uInk;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uInk;');
   };
   mat.customProgramCacheKey = () => `ink${width}`;
   const line = (mesh as unknown as THREE.InstancedMesh).isInstancedMesh
@@ -238,4 +238,91 @@ export class Motes {
     }
     p.needsUpdate = true;
   }
+}
+
+// ---------------------------------------------------------------- stock models
+// Optimised .glb props from public/props (see tools/pipeline/props_optimize.mjs). A prop is a holder returned at once
+// that fills in when the file has loaded, so a set can stay synchronous. Each is fitted to a size, given the toon
+// paint the fighters wear, and cached: copies share geometry and paint.
+import { loadGltf } from '../fighter';
+
+export interface PropOpts {
+  /** metres tall (or `width`: metres across, `depth`: the thinnest way); the model is scaled to it */
+  height?: number; width?: number;
+  /** where the holder's origin sits on the model: its foot, its top (hanging things) or its middle */
+  origin?: 'base' | 'top' | 'centre';
+  /** turn about the up axis before fitting, radians */
+  yaw?: number;
+  /** keep only nodes whose name contains one of these */
+  only?: string[];
+  /** drop nodes whose name contains one of these */
+  without?: string[];
+  /** materials whose name matches are drawn unlit, so they glow like glass in a night scene */
+  unlit?: RegExp;
+}
+
+const loading = new Map<string, Promise<THREE.Group>>();
+function source(name: string): Promise<THREE.Group> {
+  let hit = loading.get(name);
+  if (!hit) {
+    hit = loadGltf(`props/${name}.glb`).then(({ scene }) => {
+      const done = new Map<THREE.Material, THREE.Material>();
+      scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.frustumCulled = true;
+        const old = mesh.material as THREE.MeshStandardMaterial;
+        if (!done.has(old)) {
+          const cutout = old.alphaTest > 0 || old.transparent;
+          const params = { map: old.map ?? null, side: THREE.DoubleSide, alphaTest: cutout ? 0.5 : 0, transparent: false };
+          done.set(old, toon(old.map ? 0xffffff : old.color, { ...params, emissive: old.emissive, emissiveMap: old.emissiveMap ?? null }));
+        }
+        mesh.material = done.get(old)!;
+      });
+      return scene;
+    });
+    loading.set(name, hit);
+  }
+  return hit;
+}
+
+/** A stock prop, fitted and ready; it appears in the returned holder once loaded. */
+export function prop(name: string, opts: PropOpts = {}): THREE.Group {
+  const holder = new THREE.Group();
+  void source(name).then((original) => {
+    const model = original.clone(true);
+    const drop: THREE.Object3D[] = [];
+    model.traverse((o) => {
+      if (!(o as THREE.Mesh).isMesh) return;
+      if ((opts.only && !opts.only.some((k) => hasAncestorNamed(o, k))) || opts.without?.some((k) => hasAncestorNamed(o, k))) drop.push(o);
+    });
+    drop.forEach((o) => o.parent?.remove(o));
+    if (opts.unlit) model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && opts.unlit!.test(mesh.name)) {
+        const old = mesh.material as THREE.MeshToonMaterial;
+        // lit by itself: the colour map as its own emissive glow, no light needed
+        mesh.material = toon(0x000000, { emissive: 0xffffff, emissiveMap: old.map, side: THREE.DoubleSide, fog: false });
+      }
+    });
+    const turn = new THREE.Group();
+    turn.add(model);
+    turn.rotation.y = opts.yaw ?? 0;
+    turn.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(turn);
+    const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+    const scale = opts.height ? opts.height / size.y : opts.width ? opts.width / size.x : 1;
+    const y = opts.origin === 'top' ? box.max.y : opts.origin === 'centre' ? centre.y : box.min.y;
+    const fit = new THREE.Group();
+    fit.add(turn);
+    turn.position.set(-centre.x, -y, -centre.z);
+    fit.scale.setScalar(scale);
+    holder.add(fit);
+  });
+  return holder;
+}
+
+function hasAncestorNamed(o: THREE.Object3D, key: string): boolean {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.name.includes(key)) return true;
+  return false;
 }

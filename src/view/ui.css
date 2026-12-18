@@ -7,10 +7,10 @@ canvas { display: block; }
 kbd { font: 14px var(--f-button); background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); padding: 0 6px; }
 
 /* ---------- buttons: cut paper tabs ---------- */
-.tab { font: 16px var(--f-button); letter-spacing: .02em; color: var(--ink); background: var(--paper); border: 0; padding: 4px 18px 6px; cursor: pointer; text-decoration: none; display: inline-block;
+.tab { font: 16px var(--f-button); letter-spacing: .02em; color: var(--ink); background: var(--tone, var(--paper)); transform: rotate(var(--tilt, 0deg)); border: 0; padding: 4px 18px 6px; cursor: pointer; text-decoration: none; display: inline-block;
   clip-path: polygon(2% 6%, 30% 0, 66% 7%, 99% 0, 96% 52%, 100% 94%, 62% 100%, 28% 93%, 1% 100%, 3% 46%); }
 .tab:hover, .tab:focus-visible { background: var(--gold); outline: none; }
-.tab.on { background: var(--blood); color: #fffaf0; transform: scale(1.08); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; box-shadow: none; filter: drop-shadow(0 0 0 var(--ink)) drop-shadow(.5vh .5vh 0 #000); }
+.tab.on { background: var(--blood); color: #fffaf0; transform: rotate(var(--tilt, 0deg)) scale(1.08); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; box-shadow: none; filter: drop-shadow(0 0 0 var(--ink)) drop-shadow(.5vh .5vh 0 #000); }
 .tab.on::before { content: '▶ '; color: var(--gold); -webkit-text-stroke: 3px var(--ink); }
 
 /* ---------- the fight HUD ---------- */
@@ -45,10 +45,23 @@ kbd { font: 14px var(--f-button); background: var(--paper); color: var(--ink); b
 .hud .wins s.won { background-image: var(--win-won); }
 .hud .wins s:nth-child(2) { transform: rotate(14deg); }
 
-.hud .medal { position: absolute; left: 50%; top: 0; width: calc(var(--s) * 13); height: calc(var(--s) * 11); transform: translateX(-50%); text-align: center; }
-.hud .medal svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hud .medal b { position: relative; font: calc(var(--s) * 4.6)/1 var(--f-hud); margin-top: calc(var(--s) * 1.7); color: var(--paper); text-shadow: 4px 4px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink); }
-.hud .medal small { position: relative; display: block; font: calc(var(--s) * 1.25) var(--f-hud); letter-spacing: .14em; color: var(--gold); margin-top: calc(var(--s) * .4); }
+.hud .medal { --shape: polygon(0 0, 100% 0, 95% 62%, 50% 100%, 5% 62%); position: absolute; left: 50%; top: 0; width: calc(var(--s) * 12.4); height: calc(var(--s) * 10.4); transform: translateX(-50%); text-align: center; filter: drop-shadow(0 calc(var(--s) * .5) 0 #0008); }
+.hud .medal > i { position: absolute; inset: 0; clip-path: var(--shape); }
+.hud .medal .rim { background: linear-gradient(100deg, var(--gold) 0 46%, var(--paper) 46% 52%, var(--gold) 52%); }
+.hud .medal .slab { inset: calc(var(--s) * .38) calc(var(--s) * .45) calc(var(--s) * .55); background: #140a12; }
+/* the tick marks run round the plate like a stopwatch's */
+.hud .medal .ticks { inset: calc(var(--s) * .9) calc(var(--s) * 1.1) calc(var(--s) * 1.1); background: repeating-linear-gradient(90deg, #f4ead244 0 2px, transparent 2px calc(var(--s) * .62)); clip-path: polygon(0 0, 100% 0, 100% 14%, 0 14%); }
+.hud .medal .tag { position: absolute; left: 50%; top: calc(var(--s) * 1.1); transform: translateX(-50%) skewX(-12deg); font: normal calc(var(--s) * 1.3)/1 var(--f-hud); letter-spacing: .3em; padding-left: .3em; color: #140a12; background: var(--gold); padding: calc(var(--s) * .12) calc(var(--s) * .7) calc(var(--s) * .18); }
+.hud .medal b { position: relative; display: block; font: calc(var(--s) * 4.7)/1 var(--f-hud); letter-spacing: .02em; margin-top: calc(var(--s) * 2.7); color: var(--paper); transform: skewX(-8deg); -webkit-text-stroke: calc(var(--s) * .34) var(--ink); paint-order: stroke fill; text-shadow: calc(var(--s) * .28) calc(var(--s) * .28) 0 var(--blood); }
+.hud .medal.endless b { font-size: calc(var(--s) * 4.4); margin-top: calc(var(--s) * 2.9); }
+.hud .medal .drain { position: absolute; left: 27%; right: 27%; bottom: calc(var(--s) * 3); height: calc(var(--s) * .42); background: #f4ead230; transform: skewX(-30deg); overflow: hidden; }
+.hud .medal .drain s { display: block; height: 100%; background: var(--gold); transform-origin: 0 50%; transition: transform .25s linear; }
+.hud .medal small { position: absolute; left: 0; right: 0; bottom: calc(var(--s) * 1.5); font: normal calc(var(--s) * .85) var(--f-hud); letter-spacing: .14em; color: var(--gold); }
+.hud .medal.low b { color: #ff5a4a; animation: tension .5s steps(2) infinite; }
+.hud .medal.low .drain s { background: #ff3b30; }
+.hud .medal.low .slab { animation: alarm 1s steps(1) infinite; }
+@keyframes tension { 0% { translate: 0 0; } 50% { translate: calc(var(--s) * .12) calc(var(--s) * -.1); } }
+@keyframes alarm { 50% { background: #3a0e12; } }
 
 .hud .plot { --aura: #ffb524; position: absolute; bottom: calc(var(--s) * 1.4); width: 27%; display: flex; gap: calc(var(--s) * .45); align-items: flex-end; }
 .hud .plot.p1 { left: 1.6%; }
@@ -109,9 +122,43 @@ html:not(.lettered) .loading { color: transparent; animation: none; }
 .loading { animation: turning 1.6s ease-in-out infinite alternate; }
 @keyframes turning { from { color: var(--paper); } to { color: color-mix(in srgb, var(--paper) 55%, transparent); } }
 
+/* the paint loading screen: two rough bands behind the title and a gold stroke that fills as things arrive */
+.loading.paint { display: block; animation: none; z-index: 60; overflow: hidden; background: var(--night); color: var(--paper); font-family: var(--f-once, var(--f-book)); }
+html:not(.lettered) .loading.paint h1, html:not(.lettered) .loading.paint .what { visibility: hidden; }
+.loading.paint::before { content: ''; position: absolute; inset: 0; background: #cde4f6 var(--boot) center bottom / cover no-repeat; opacity: .92; }
+.loading.paint .slash { position: absolute; left: -10vw; width: 120vw; background: center / 100% 100% no-repeat; }
+.loading.paint .slash.a { top: 11vh; height: 33vh; background-image: var(--red); transform: rotate(-6deg); animation: smear 1.1s cubic-bezier(.2,.8,.2,1) both; }
+.loading.paint .slash.b { top: 50vh; height: 24vh; background-image: var(--teal); transform: rotate(4deg) scaleX(-1); opacity: .92; animation: smear 1.3s .15s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes smear { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.loading.paint h1 { position: absolute; left: 50%; top: 28%; margin: 0; transform: translate(-50%, -50%) rotate(-3deg); font: 400 17vh/.9 var(--f-once, var(--f-book)); text-align: center; white-space: nowrap;
+  color: var(--paper); -webkit-text-stroke: 1.3vh var(--ink); paint-order: stroke fill; animation: slam .5s .25s cubic-bezier(.2,1.2,.3,1) both; }
+.loading.paint h1 small { display: block; font-size: 5.6vh; letter-spacing: .08em; color: var(--gold); -webkit-text-stroke-width: .8vh; transform: translateX(-14vh) rotate(1deg); }
+@keyframes slam { from { transform: translate(-50%, -50%) rotate(-3deg) scale(1.6); opacity: 0; } }
+.loading.paint .track { position: absolute; left: 50%; bottom: 20vh; width: 64vw; height: 12vh; transform: translateX(-50%) rotate(-1.2deg); }
+.loading.paint .track > i { position: absolute; inset: 0; background-position: center; background-size: 100% 100%; background-repeat: no-repeat; }
+.loading.paint .ghost { background-image: var(--ghost); }
+.loading.paint .gold { background-image: var(--wet); clip-path: inset(-10% calc(100% - var(--p, 0%)) -10% 0); }
+.loading.paint .blob { inset: auto; left: var(--p, 0%); top: 50%; width: 17vh; height: 17vh; background-image: var(--blob); transform: translate(-62%, -50%) rotate(calc(var(--p, 0%) * 6)); }
+.loading.paint .what { position: absolute; left: 50%; bottom: 8.5vh; margin: 0; transform: translateX(-50%) rotate(-.8deg); font: 4.6vh var(--f-once, var(--f-book)); white-space: nowrap;
+  color: var(--paper); -webkit-text-stroke: .6vh var(--ink); paint-order: stroke fill; }
+.loading.paint .what b { margin-left: 1.6vw; color: var(--gold); font-weight: 400; }
+.loading.paint.done { opacity: 0; transition: opacity .5s; }
+
 /* Words set in depth: each leans into the picture toward where its lines run away (overlay.ts VP), and rests there */
 .fx.callout > canvas { --lean: rotateX(14deg); transform: perspective(900px) var(--lean); }
+.fx.callout { position: fixed; }
+.fx.callout > canvas.band { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -46%) rotate(-1.5deg) scaleY(1.25); z-index: -1; }
 .fx.shout > canvas { --lean: rotateX(-10deg); transform: perspective(900px) var(--lean); }
 .fx.banner.left > canvas, .fx.special.p1 > canvas { --lean: rotateY(16deg) rotateX(8deg); transform: perspective(900px) var(--lean); transform-origin: left center; }
 .fx.banner.right > canvas, .fx.special.p2 > canvas { --lean: rotateY(-16deg) rotateX(8deg); transform: perspective(900px) var(--lean); transform-origin: right center; }
 .fx.tagged > canvas { --lean: rotateX(12deg); transform: perspective(700px) var(--lean); }
+
+/* what carries a landing string on: NEXT, then the button (or the choice of two) */
+.hud .cue { position: absolute; top: calc(var(--s) * 22); font-size: calc(var(--s) * 1.5); color: var(--paper); display: flex; align-items: center; gap: .35em; text-shadow: 1px 1px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); pointer-events: none; }
+.hud .cue:empty { display: none; }
+.hud .cue.p1 { left: 2%; }
+.hud .cue.p2 { right: 2%; flex-direction: row-reverse; }
+.hud .cue span { font-size: .6em; letter-spacing: .12em; color: var(--gold); }
+.hud .cue b { background: var(--gold); color: var(--ink); padding: 0 .45em; transform: skewX(-8deg); box-shadow: 2px 2px 0 var(--ink); animation: cue-pop .18s ease-out; }
+.hud .cue i { font-style: normal; opacity: .7; }
+@keyframes cue-pop { from { transform: skewX(-8deg) scale(1.5); } to { transform: skewX(-8deg) scale(1); } }

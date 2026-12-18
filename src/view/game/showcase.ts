@@ -9,7 +9,8 @@ import { AURA } from '../hud';
 
 /** What each of them does while we look them over. */
 export const IDLE: Record<CharId, string> = {
-  goldilocks: 'idle~fighting-idle', snowwhite: 'idle', pan: 'idle~floating', redhood: 'idle~angry', star: 'idle',      // not the mutant idle: it hunched her over with long gorilla arms
+  goldilocks: 'idle~fighting-idle', snowwhite: 'idle', pan: 'idle~floating', redhood: 'idle~angry', star: 'idle',
+  wolf: 'idle~mutant-breathing-idle', pinocchio: 'idle~bouncing-fight-idle', santa: 'idle~boxing', jack: 'idle~bouncing-fight-idle', duckling: 'idle~mutant-breathing-idle',      // not the mutant idle: it hunched her over with long gorilla arms
 };
 /** Chosen: they play this clip up to `hold` and stay there. */
 export const CHOSEN: Record<CharId, { clip: string; hold: number; face: Record<string, number> }> = {
@@ -17,7 +18,12 @@ export const CHOSEN: Record<CharId, { clip: string; hold: number; face: Record<s
   snowwhite: { clip: 'taunt~pointing-gesture', hold: 32, face: { smirk: 1 } },
   pan: { clip: 'taunt~being-cocky', hold: 70, face: { smile: 1 } },
   redhood: { clip: 'taunt~mutant-flexing-muscles', hold: 66, face: { smirk: 1 } },   // flexed, fists clenched low: the raised block bent her arm like rubber
-  star: { clip: 'superIntro', hold: 50, face: { smile: 1 } },          // the pillow hoisted, ready to swing
+  star: { clip: 'superIntro', hold: 50, face: { smile: 1 } },
+  wolf: { clip: 'taunt~mutant-flexing-muscles', hold: 70, face: {} },
+  pinocchio: { clip: 'taunt~taunt-2', hold: 30, face: {} },
+  santa: { clip: 'taunt~silly-dancing', hold: 60, face: {} },
+  jack: { clip: 'taunt~threatening', hold: 60, face: {} },
+  duckling: { clip: 'taunt~chicken-dance', hold: 50, face: {} },          // the pillow hoisted, ready to swing
 };
 
 export type Framing = 'waist' | 'bust';
@@ -148,14 +154,15 @@ export class Showcase {
       const span = waist ? 1.15 : 0.85, below = waist ? 0.29 : 0.17;      // head high, the frame ending about the hips
       const want = new THREE.Vector3(head.x, head.y - below - spot.holder.position.y, head.z);   // the bob shows; the camera holds
       spot.focus = spot.focus ? spot.focus.lerp(want, 1 - Math.pow(0.9, steps)) : want;
-      const vw = width * 0.46, vx = side ? width - vw : 0;   // each fighter keeps to their own side, clear of the roster and the title
+      const vw = width * 0.58, vx = side ? width - vw : 0;   // each fighter keeps to their own side; the view runs a little past the middle so wide arms and weapons are never cut off
       spot.camera.aspect = vw / height;
       spot.camera.fov = 22;
       const distance = span / 2 / Math.tan(THREE.MathUtils.degToRad(11));
       const slide = (1 - spot.enter) ** 3 * (side ? -1 : 1) * 0.8;   // they come in from their own edge
       const across = (side ? -1 : 1) * 0.12;
-      spot.camera.position.set(spot.focus.x - across + slide, spot.focus.y + 0.12, spot.focus.z + distance);
-      spot.camera.lookAt(spot.focus.x + slide * 0.9 - across * 0.4, spot.focus.y, spot.focus.z);
+      const inward = (0.06 * width / height) * span * (side ? -1 : 1);      // the wider view would pull them toward the middle: slide the camera so they stay where they were
+      spot.camera.position.set(spot.focus.x - across + slide + inward, spot.focus.y + 0.12, spot.focus.z + distance);
+      spot.camera.lookAt(spot.focus.x + slide * 0.9 - across * 0.4 + inward, spot.focus.y, spot.focus.z);
       spot.camera.updateProjectionMatrix();
 
       outlineUniforms.uAspect.value = spot.camera.aspect;

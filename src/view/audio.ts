@@ -2,7 +2,8 @@
 import { asset } from './assets';
 
 export type MusicRole = 'opening' | 'boss' | 'fight';
-export type SfxKind = 'swing' | 'hit' | 'block' | 'big' | 'heavy' | 'super';
+import { sfxFiles, voiceOf, MATERIAL, type SfxKind } from './sfxbanks';
+export type { SfxKind };
 
 export interface MusicTrack {
   id: string;
@@ -176,32 +177,6 @@ export const ANNOUNCER_LINES: AudioEntry[] = ANNOUNCER_SLUGS.map((id) => ({
   path: `audio/announcer/${id}.ogg`,
 }));
 
-const SFX_POOLS: Record<SfxKind, string[]> = {
-  swing: ['audio/sfx/metal/metal_swing1.ogg', 'audio/sfx/fleshy/sword_1a.ogg', 'audio/sfx/fleshy/sword_1b.ogg'],
-  block: [
-    'audio/sfx/metal/metal_interaction1.ogg', 'audio/sfx/metal/metal_interaction2.ogg',
-    'audio/sfx/metal/metal_button_press1.ogg', 'audio/sfx/metal/metal_button_press2.ogg',
-  ],
-  hit: [
-    ...SFX_HITS.slice(0, 15).map((e) => e.path),
-    'audio/sfx/fleshy/punch_1a.ogg', 'audio/sfx/fleshy/punch_1b.ogg',
-  ],
-  heavy: [
-    ...SFX_HITS.slice(15, 30).map((e) => e.path),
-    'audio/sfx/fleshy/punch_alt_2a.ogg', 'audio/sfx/fleshy/punch_alt_2b.ogg',
-    'audio/sfx/fleshy/hammer_1a.ogg', 'audio/sfx/fleshy/hammer_1b.ogg',
-  ],
-  big: [
-    ...SFX_HITS.slice(30).map((e) => e.path),
-    'audio/sfx/fleshy/hammer_arm_2a.ogg', 'audio/sfx/fleshy/hammer_arm_2b.ogg',
-    'audio/sfx/fleshy/piercing_1a.ogg', 'audio/sfx/fleshy/piercing_1b.ogg',
-  ],
-  super: [
-    'audio/sfx/fleshy/sword_arm_2a.ogg', 'audio/sfx/fleshy/sword_arm_2b.ogg',
-    'audio/sfx/fleshy/guns_arm_2a.ogg', 'audio/sfx/fleshy/guns_arm_2b.ogg',
-  ],
-};
-
 // ---------- WebAudio state ----------
 const STORAGE_KEY = 'brawl.audio';
 const volumes: VolumeState = (() => {
@@ -352,23 +327,60 @@ function thump(level: number, from: number) {
   osc.stop(now + 0.27);
 }
 
-const lastSfx: Partial<Record<SfxKind, string>> = {};
+const lastSfx: Record<string, string> = {};
 
-export function playSfx(kind: SfxKind): boolean {
+/** Filtered noise, swept in pitch: the air a fist or a foot moves. */
+function whoosh([length, from, to, level]: [number, number, number, number]) {
+  const audioCtx = ensureCtx();
+  if (!audioCtx || !sfxBus) return;
+  const now = audioCtx.currentTime, size = Math.ceil(audioCtx.sampleRate * length);
+  const buffer = audioCtx.createBuffer(1, size, audioCtx.sampleRate), data = buffer.getChannelData(0);
+  for (let i = 0; i < size; i++) { const t = i / size; data[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * Math.pow(t, 0.7)); }
+  const src = audioCtx.createBufferSource(), filter = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
+  src.buffer = buffer;
+  filter.type = 'bandpass';
+  filter.Q.value = 0.9;
+  filter.frequency.setValueAtTime(from, now);
+  filter.frequency.exponentialRampToValueAtTime(to, now + length);
+  g.gain.value = level * 0.5;
+  src.connect(filter).connect(g).connect(sfxBus);
+  src.start(now);
+}
+
+/** A tone with a quick fall, for wood (a knock) or fur and feather (a soft pat). */
+function layer(kind: 'knock' | 'pat', level: number) {
+  const audioCtx = ensureCtx();
+  if (!audioCtx || !sfxBus) return;
+  const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+  osc.type = kind === 'knock' ? 'triangle' : 'sine';
+  osc.frequency.setValueAtTime(kind === 'knock' ? 420 : 150, now);
+  osc.frequency.exponentialRampToValueAtTime(kind === 'knock' ? 190 : 70, now + 0.07);
+  g.gain.setValueAtTime(level, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + (kind === 'knock' ? 0.09 : 0.14));
+  osc.connect(g).connect(sfxBus);
+  osc.start(now);
+  osc.stop(now + 0.16);
+}
+
+/** One sound of a fight, as `char` makes it: its own bank of samples, pitch and weight (see sfxbanks.ts). */
+export function playSfx(kind: SfxKind, char?: string): boolean {
   preloadSfx();
-  const pool = SFX_POOLS[kind];
+  const voice = voiceOf(char);
+  if (kind === 'swing' && MATERIAL[char ?? ''] !== 'metal' && char) { whoosh(voice.whoosh); return true; }
+  const pool = sfxFiles(kind, char);
+  const key = `${char ?? ''}:${kind}`;
   let path = pick(pool);
-  if (path === lastSfx[kind] && pool.length > 1) path = pick(pool.filter((q) => q !== path));    // never the same one twice running
+  if (path === lastSfx[key] && pool.length > 1) path = pick(pool.filter((q) => q !== path));    // never the same one twice running
   if (!buffers.has(path)) {
     void loadBuffer(path);
     return false;
   }
-  lastSfx[kind] = path;
-  // a little spread in pitch so a flurry doesn't sound like one sample on repeat; bigger blows sit a touch lower
-  const low = kind === 'heavy' || kind === 'big' || kind === 'super';
-  const rate = (low ? 0.9 : 0.96) + Math.random() * 0.1;
-  if (kind === 'heavy') thump(0.28, 95);
-  else if (kind === 'big') thump(0.4, 80);
+  lastSfx[key] = path;
+  // a little spread in pitch so a flurry doesn't sound like one sample on repeat; each fighter sits at their own weight
+  const rate = voice.rate[0] + Math.random() * (voice.rate[1] - voice.rate[0]) - (kind === 'heavy' || kind === 'big' || kind === 'super' ? 0.05 : 0);
+  const weight = voice.thump[kind];
+  if (weight) thump(weight, kind === 'big' || kind === 'super' ? 80 : 95);
+  if (voice.layer && kind !== 'swing' && kind !== 'block') layer(voice.layer.kind, voice.layer.level);
   return playSfxFile(path, kind === 'swing' ? 0.55 : kind === 'block' ? 0.75 : 0.9, rate);
 }
 
@@ -498,9 +510,54 @@ function variedPitch(key: string, min: number, max: number): number {
   return rate;
 }
 
+/** One quack: a buzzy reed tone gliding down through two vowel-ish filters, a little sloppy in its pitch. */
+function quack(at: number, pitch: number, length: number, level: number) {
+  const audioCtx = ensureCtx();
+  if (!audioCtx || !voiceBus) return;
+  const osc = audioCtx.createOscillator(), osc2 = audioCtx.createOscillator(), g = audioCtx.createGain();
+  const f1 = audioCtx.createBiquadFilter(), f2 = audioCtx.createBiquadFilter();
+  osc.type = osc2.type = 'sawtooth';
+  const wobble = 1 + (Math.random() - 0.5) * 0.08;
+  osc.frequency.setValueAtTime(pitch * 1.25 * wobble, at);
+  osc.frequency.exponentialRampToValueAtTime(pitch * 0.72 * wobble, at + length);
+  osc2.frequency.setValueAtTime(pitch * 1.27 * wobble, at);                // a hair off: the rasp of a real bill
+  osc2.frequency.exponentialRampToValueAtTime(pitch * 0.7 * wobble, at + length);
+  f1.type = f2.type = 'bandpass';
+  f1.frequency.setValueAtTime(900, at); f1.frequency.linearRampToValueAtTime(600, at + length); f1.Q.value = 4;
+  f2.frequency.setValueAtTime(2100, at); f2.frequency.linearRampToValueAtTime(1500, at + length); f2.Q.value = 3;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(level, at + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  osc.connect(f1); osc2.connect(f1); osc.connect(f2);
+  const sum = audioCtx.createGain();
+  f1.connect(sum); f2.connect(sum);
+  sum.connect(g).connect(voiceBus);
+  osc.start(at); osc2.start(at); osc.stop(at + length + 0.02); osc2.stop(at + length + 0.02);
+}
+
+/** The Ugly Duckling has no English: every line of his is quacks and honks, as many and as loud as the moment is. */
+function duckVoice(slot: VoiceSlot): boolean {
+  const audioCtx = ensureCtx();
+  if (!audioCtx) return false;
+  const t = audioCtx.currentTime + 0.02;
+  const loud = slot === 'super' || slot === 'ultra' || slot === 'win';
+  const hurt = slot === 'hurt' || slot === 'hurt_2' || slot === 'ko';
+  const count = loud ? 3 : slot === 'taunt' || slot.startsWith('comedy') ? 2 : 1;
+  for (let i = 0; i < count; i++) {
+    const honk = !hurt && (slot.startsWith('special') || i === count - 1 && loud);
+    quack(t + i * 0.27, hurt ? 520 : honk ? 330 : 480 + Math.random() * 90, hurt ? 0.3 : honk ? 0.34 : 0.17, loud ? 0.5 : 0.35);
+  }
+  return true;
+}
+
 export function playVoice(char: string, slot: VoiceSlot, cooldownMs = 1400): boolean {
   const now = performance.now();
   if (cooldownMs > 0 && now - (lastVoiceAt.get(char) ?? 0) < cooldownMs) return false;
+  if (char === 'duckling') {
+    if (activeAnnouncer !== null && slot !== 'win' && slot !== 'super' && slot !== 'ultra') return false;
+    lastVoiceAt.set(char, now);
+    return duckVoice(slot);
+  }
   // Don't collide with the announcer during mid-fight chatter
   if (activeAnnouncer !== null && slot !== 'win' && slot !== 'super' && slot !== 'ultra') return false;
 
@@ -543,6 +600,7 @@ export function playVoice(char: string, slot: VoiceSlot, cooldownMs = 1400): boo
 
 /** Short death groan/oof on K.O. (no spoken losing sentence). */
 export function playDeathAudio(char: string): boolean {
+  if (char === 'duckling') return duckVoice('ko');
   const entry = VOICE_CLIPS.find((v) => v.char === char && v.slot === 'hurt')
     ?? VOICE_CLIPS.find((v) => v.char === char && v.slot === 'grunt');
   if (!entry) return false;

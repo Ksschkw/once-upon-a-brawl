@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { Motes, canvas, dice, glow, outline, scatter, toon, type Scenery } from './kit';
+import { Motes, canvas, dice, glow, outline, prop, scatter, toon, type Scenery } from './kit';
+import { loadGltf } from '../fighter';
 
 const GOLD = 0xd9a441, STONE = 0x6f6488, DARK_STONE = 0x3e3456, CRIMSON = 0x8e1d3c, IRON = 0x2a2233;
 const FIRE = 0x9dff7a, FIRE_CORE = 0xeaffd6, FOG = 0x221634;
@@ -398,15 +399,12 @@ export class QueensHall implements Scenery {
     wall.position.set(0, 8, -10.5);
     g.add(wall);
     for (const x of [-10.5, -6, 6, 10.5]) {
-      const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(archShape(2.3, 4.2, 6.4), { depth: 0.25, bevelEnabled: false }), toon(DARK_STONE));
-      frame.position.set(x, 1.4, -10.45);
-      const glass = new THREE.Mesh(new THREE.ShapeGeometry(archShape(1.8, 4.0, 6.0), 12), new THREE.MeshBasicMaterial({ map: glassTexture(x * 7 + 50), fog: false }));
-      const uv = glass.geometry.getAttribute('uv'), pos = glass.geometry.getAttribute('position');
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 1.8 + 0.5, pos.getY(i) / 6.0);
-      glass.position.set(x, 1.6, -10.15);
+      // leaded stained glass from the stock window model, two designs in turn
+      const pane = prop('stained', { only: Math.abs(x) > 8 ? ['Frame1', 'Glass1'] : ['Frame2', 'Glass2'], height: 6.3, origin: 'base', yaw: Math.PI / 2, unlit: /glass/i });
+      pane.position.set(x, 1.4, -10.3);
       const sill = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 0.5), toon(STONE));
       sill.position.set(x, 1.4, -10.2);
-      g.add(frame, outline(frame, 0.03), glass, sill, outline(sill, 0.02));
+      g.add(pane, sill);
       // a shaft of moonlight from the window down across the floor
       const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 9), new THREE.MeshBasicMaterial({ map: beamTex, color: 0x9fb6ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       beam.position.set(x * 0.92, 3.2, -7.4);
@@ -454,15 +452,26 @@ export class QueensHall implements Scenery {
       cushion.position.set(side * 2.6, 1.07, -7.0);
       g.add(plinth, outline(plinth, 0.02), cushion, outline(cushion, 0.015));
       if (side < 0) {
-        const apple = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10).scale(1, 0.9, 1), toon(0xc8202e));
-        apple.position.set(side * 2.6, 1.28, -7.0);
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.08, 4), toon(0x3a2210));
-        stem.position.set(side * 2.6, 1.44, -7.0);
-        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4).scale(1.4, 0.3, 0.7), toon(0x3e8a3a));
-        leaf.position.set(side * 2.6 + 0.06, 1.44, -7.0);
+        // the real poisoned apple model, fitted onto the cushion once it has loaded
+        const spot = new THREE.Group();
+        spot.position.set(side * 2.6, 1.14, -7.0);
+        void loadGltf('assists/apple.glb').then(({ scene: model }) => {
+          const box = new THREE.Box3().setFromObject(model);
+          const size = box.getSize(new THREE.Vector3());
+          model.scale.setScalar(0.34 / (size.y || 1));
+          box.setFromObject(model);
+          model.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+          model.rotation.y = 0.25;
+          model.traverse((o) => {
+            if (!(o instanceof THREE.Mesh)) return;
+            const map = (o.material as THREE.MeshStandardMaterial).map;
+            o.material = toon(0xffffff, { map, side: THREE.DoubleSide });
+          });
+          spot.add(model);
+        });
         this.apple = glow(0x7dff6a, 0.9, 0.45);
-        this.apple.position.set(side * 2.6, 1.28, -6.95);
-        g.add(apple, outline(apple, 0.012), stem, leaf, this.apple);
+        this.apple.position.set(side * 2.6, 1.3, -6.95);
+        g.add(spot, this.apple);
       } else {
         const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.13, 10, 1, true), toon(GOLD, { side: THREE.DoubleSide }));
         crown.position.set(side * 2.6, 1.21, -7.0);
@@ -540,25 +549,13 @@ export class QueensHall implements Scenery {
     // iron chandeliers hung from the dark above, a ring of candles each
     for (const [x, y, z] of [[-5.2, 3.5, -6.2], [5.2, 3.5, -6.2], [-9.5, 4.2, -4.5], [9.5, 4.2, -4.5]] as const) {
       const lamp = new THREE.Group();
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.045, 6, 24).rotateX(Math.PI / 2), toon(IRON));
-      const inner = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 6, 16).rotateX(Math.PI / 2), toon(IRON));
-      inner.position.y = -0.25;
-      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), toon(GOLD));
-      hub.position.y = -0.35;
       const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 6, 4).translate(0, 3, 0), toon(IRON));
-      lamp.add(ring, outline(ring, 0.015), inner, hub, chain);
-      for (let k = 0; k < 4; k++) {                                                       // the arms, out from the hub to the ring
-        const a = (k / 4) * Math.PI * 2, arm = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4), toon(IRON));
-        arm.position.set(Math.cos(a) * 0.36, -0.15, Math.sin(a) * 0.36);
-        arm.rotation.set(0, -a, Math.PI / 2 - 0.35);
-        lamp.add(arm);
-      }
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2, c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.2, 6).translate(0, 0.1, 0), toon(0xf1e6cf));
-        c.position.set(Math.cos(a) * 0.7, 0.02, Math.sin(a) * 0.7);
-        const flame = glow(0xffc46a, 0.34, 0.95);
-        flame.position.set(Math.cos(a) * 0.7, 0.3, Math.sin(a) * 0.7);
-        lamp.add(c, flame);
+      lamp.add(chain, prop('chandelier', { width: 1.5, origin: 'top' }));
+      for (let k = 0; k < 8; k++) {                                                       // a flame at the head of each candle
+        const a = (k / 8) * Math.PI * 2;
+        const flame = glow(0xffc46a, 0.3, 0.95);
+        flame.position.set(Math.cos(a) * 0.62, -0.5, Math.sin(a) * 0.62);
+        lamp.add(flame);
       }
       const halo = glow(0xffb45a, 3.4, 0.22);
       halo.material.fog = false;
@@ -605,6 +602,16 @@ export class QueensHall implements Scenery {
     // the mirror wakes for a few seconds now and then: the face swims up, holds, and sinks away
     const m = this.glass.material as THREE.ShaderMaterial, cycle = (t + 6) % 14;
     m.uniforms.time.value = t;
-    m.uniforms.face.value = cycle < 3 ? THREE.MathUtils.smoothstep(cycle, 0, 1) * (1 - THREE.MathUtils.smoothstep(cycle, 2, 3)) * 0.85 : 0;
+    const idle = cycle < 3 ? THREE.MathUtils.smoothstep(cycle, 0, 1) * (1 - THREE.MathUtils.smoothstep(cycle, 2, 3)) * 0.85 : 0;
+    const left = this.speakUntil - t, talking = left > 0 ? Math.min(1, left * 2, (t - this.spoke) * 3) * 0.95 : 0;   // the face holds while a line is spoken
+    m.uniforms.face.value = Math.max(idle, talking);
+  }
+
+  private speakUntil = 0;
+  private spoke = 0;
+  /** The mirror is the announcer: its face swims up for as long as it has something to say. */
+  speak(seconds: number) {
+    if (this.speakUntil < this.time) this.spoke = this.time;
+    this.speakUntil = Math.max(this.speakUntil, this.time + seconds);
   }
 }

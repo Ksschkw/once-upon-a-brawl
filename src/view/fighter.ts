@@ -1199,6 +1199,63 @@ export class Fighter {
     for (const bone of this.swollen) bone.scale.setScalar(scale);
   }
 
+  private noseGrown?: { cone: THREE.Group; unit: number };
+
+  /**
+   * A wooden nose that grows out of the end of the face, `metres` long (0 puts it away). It is made once, from the
+   * tip of the modelled nose: the vertex of the head furthest the way the face points, in the head joint's frame.
+   */
+  nose(metres: number) {
+    const head = this.bone('Head');
+    if (!head || (!this.noseGrown && metres <= 0.001)) return;
+    if (!this.noseGrown) {
+      const body = this.meshes.find((m) => m.skeleton.bones.includes(head as THREE.Bone));
+      if (!body) return;
+      const index = body.skeleton.bones.indexOf(head as THREE.Bone), inverse = body.skeleton.boneInverses[index];
+      const pos = body.geometry.getAttribute('position'), skin = body.geometry.getAttribute('skinIndex'), weight = body.geometry.getAttribute('skinWeight');
+      const at = new THREE.Vector3(), tip = new THREE.Vector3(), mine: THREE.Vector3[] = [];
+      let far = -Infinity;
+      for (let v = 0; v < pos.count; v++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (skin.getComponent(v, k) === index) w += weight.getComponent(v, k);
+        if (w < 0.9) continue;
+        at.fromBufferAttribute(pos, v).applyMatrix4(body.bindMatrix).applyMatrix4(inverse);
+        mine.push(at.clone());
+        const d = at.dot(this.ahead);
+        if (d > far) { far = d; tip.copy(at); }
+      }
+      if (!isFinite(far)) return;
+      // how many of the head joint's own units make a metre
+      head.updateWorldMatrix(true, false);
+      const unit = 1 / Math.max(1e-4, Math.abs(head.getWorldScale(new THREE.Vector3()).x));       // abs: a model exported mirrored reads -0.01, and clamping that to 1e-4 made the nose a hundred times too long
+      // the nose's own line: from the middle of what is near the tip out to the tip
+      const near = new THREE.Vector3();
+      let count = 0;
+      for (const v of mine) if (v.distanceTo(tip) < 0.05 * unit) { near.add(v); count++; }
+      const line = count > 3 ? tip.clone().sub(near.divideScalar(count)).normalize() : this.ahead.clone();
+      if (line.dot(this.ahead) < 0.5) line.copy(this.ahead);
+      const cone = new THREE.Group();
+      const shape = (radius: number, material: THREE.Material, side: THREE.Side) => {
+        const geo = new THREE.CylinderGeometry(radius * 0.22, radius, 1, 12, 1, false);     // a blunt, tapering wooden nose
+        geo.translate(0, 0.5, 0);
+        return new THREE.Mesh(geo, Object.assign(material, { side }));
+      };
+      const r = 0.017 * unit;
+      const wood = shape(r, new THREE.MeshToonMaterial({ color: 0xe2b070 }), THREE.FrontSide);
+      const ink = shape(r * 1.35, new THREE.MeshBasicMaterial({ color: 0x120a0c }), THREE.BackSide);
+      ink.scale.set(1, 1.04, 1);
+      cone.add(ink, wood);
+      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), line);
+      cone.position.copy(tip).addScaledVector(line, -0.02 * unit);
+      cone.traverse((o) => { o.frustumCulled = false; });
+      head.add(cone);
+      this.noseGrown = { cone, unit };
+    }
+    const { cone, unit } = this.noseGrown;
+    cone.visible = metres > 0.001;
+    cone.scale.set(1, Math.max(0.001, metres * unit), 1);
+  }
+
   bone(name: string): THREE.Object3D | undefined {
     return this.root.getObjectByName(name);
   }

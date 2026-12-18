@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-const PAGES = ['index', 'dev/index', 'dev/training', 'dev/animations', 'dev/moves', 'dev/gallery', 'dev/cutscenes', 'dev/lab', 'dev/audio', 'dev/vfx', 'dev/preview'];
+const PAGES = ['index', 'dev/index', 'dev/training', 'dev/animations', 'dev/moves', 'dev/gallery', 'dev/cutscenes', 'dev/lab', 'dev/audio', 'dev/vfx', 'dev/preview', 'dev/cover', 'dev/cast', 'dev/prop', 'dev/portraits'];
 
 export default defineConfig({
   base: './',

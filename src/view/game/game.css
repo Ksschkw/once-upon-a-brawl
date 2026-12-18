@@ -16,7 +16,7 @@
 .select .name.p1 { left: 2.5vw; }
 .select .name.p2 { right: 2.5vw; text-align: right; transform: rotate(4deg); }
 .select .cards { position: absolute; left: 50%; bottom: 7.6vh; transform: translateX(-50%); display: flex; gap: .8vw; z-index: 3; }
-.select .card { position: relative; width: min(8.4vw, 14.6vh); aspect-ratio: 4 / 5; border: 0; padding: .7vh .7vh 1.6vh; background: var(--paper); cursor: pointer; box-shadow: .6vh .6vh 0 #000b; transform: rotate(-2.5deg); transition: transform .12s; }
+.select .card { position: relative; width: min(calc(80vw / var(--n, 5) - .8vw), 14.6vh); aspect-ratio: 4 / 5; border: 0; padding: .7vh .7vh 1.6vh; background: var(--paper); cursor: pointer; box-shadow: .6vh .6vh 0 #000b; transform: rotate(-2.5deg); transition: transform .12s; }
 .select .card:nth-child(even) { transform: rotate(2.5deg); }
 .select .card::before { content: ''; position: absolute; left: 26%; top: -1.1vh; width: 48%; height: 2.2vh; background: #e8dcaed8; transform: rotate(-3deg); z-index: 1; }
 .select .card canvas { width: 100%; height: 100%; object-fit: cover; }
@@ -49,7 +49,7 @@
 .result .page canvas { position: absolute; left: 4%; bottom: 0; height: 100%; width: auto; }
 .result .words { position: absolute; right: 2%; top: 14%; width: 46%; text-align: center; }
 .result h1 { margin: 0; font: 400 6.4vh var(--f-head); color: var(--paper); -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; transform: rotate(-3deg); }
-.result p { font: 2.6vh/1.45 var(--f-quote); margin: 2.6vh 4% 4vh; color: var(--ink); background: var(--paper); padding: 1.4vh 1.4vw; box-shadow: .7vh .7vh 0 #000a; transform: rotate(1.2deg); }
+.result p { font: 2.6vh/1.45 var(--f-quote); margin: 2.6vh 4% 4vh; color: var(--ink); background: var(--tone, var(--paper)); padding: 1.6vh 1.6vw; transform: rotate(1.2deg); }
 .result .tab, .pause .tab { display: block; margin: 1.3vh auto; font-size: 2.8vh; min-width: 60%; }
 /* the finale: the menu comes in over the arena, which plays on behind it */
 .result.finale { background: linear-gradient(90deg, transparent 38%, #0a0612b8 62%, #0a0612ee); justify-content: flex-end; align-items: stretch; }
@@ -144,13 +144,24 @@ body.still-frame::before { content: ''; position: fixed; inset: 0; z-index: 2; p
 @keyframes still-in { from { opacity: 0; } }
 
 /* ---------- settings ---------- */
-.settings .sheet { display: block; width: min(70vw, 100vh); text-align: left; transform: none; }
-.settings h1 { text-align: center; }
-.settings .setting { display: flex; align-items: center; gap: 2vw; padding: .8vh 1.2vw; border-left: .6vh solid transparent; }
-.settings .setting.on { border-left-color: var(--blood); background: #0000000d; }
-.settings .setting b { width: 11vw; font: 400 2.6vh var(--f-book); }
-.settings .setting span { flex: 1; display: flex; gap: 1vw; align-items: center; }
-.settings .setting .tab { display: inline-block; min-width: 0; margin: 0; font-size: 2.2vh; }
-.settings input[type=range] { flex: 1; accent-color: var(--blood); }
-.settings .about { margin: .2vh 0 1.4vh calc(11vw + 3.4vw); font-size: 1.9vh; opacity: .75; }
-.settings .keys { text-align: center; font-size: 1.8vh; opacity: .7; margin-top: 2vh; }
+.settings .sheet { display: block; width: min(78vw, 120vh); text-align: left; transform: none; padding: 3vh 3vw 2.4vh; }
+.settings h1 { text-align: center; margin: 0 0 1.2vh; font-size: 6.4vh; }
+.settings .tabs { display: flex; justify-content: center; gap: .6vw; margin: 0 0 2.4vh; }
+.settings .stab { font: 400 3vh var(--f-button); letter-spacing: .03em; color: var(--paper); background: var(--tabband) center / 100% 100% no-repeat, #141024; border: 0; padding: 1vh 3.2vw 1.2vh; margin: 0 -.6vw; cursor: pointer;
+  clip-path: polygon(7% 0, 100% 0, 93% 100%, 0 100%); transform: skewX(-6deg); opacity: .8; }
+.settings .stab:hover { opacity: 1; }
+.settings .stab.on { background: var(--blood); opacity: 1; color: #fffaf0; transform: skewX(-6deg) scale(1.06); }
+.settings .stab.here { outline: .5vh solid var(--gold); outline-offset: -.5vh; }
+.settings .rows { display: grid; gap: 1.2vh; min-height: 56vh; align-content: start; }
+.settings .setting { display: flex; flex-wrap: wrap; align-items: center; gap: 1vh 2vw; padding: 1.8vh 1.6vw; min-height: 6vh; border-left: .8vh solid transparent; position: relative; }
+.settings .setting.on { border-left-color: var(--blood); background: #00000014; }
+.settings .setting b { width: 15vw; font: 400 3.6vh var(--f-button); letter-spacing: .02em; }
+.settings .setting > span { flex: 1; display: flex; gap: .8vw; align-items: center; flex-wrap: wrap; }
+.settings .pick { font: 400 3vh var(--f-button); color: var(--ink); background: transparent; border: 0; padding: .8vh 2vw 1vh; cursor: pointer; letter-spacing: .02em; }
+.settings .pick:hover { background: #0000001a; }
+.settings .pick.on { color: #fffaf0; background: var(--band) center / 100% 100% no-repeat; -webkit-text-stroke: .5vh var(--ink); paint-order: stroke fill; }
+.settings input[type=range] { flex: 1; height: 3vh; accent-color: var(--blood); }
+.settings output { width: 4.5vw; text-align: right; font: 400 3vh var(--f-button); }
+.settings .about { flex-basis: 100%; margin: -.6vh 0 0 calc(15vw + 2vw); font-size: 2.2vh; opacity: .75; }
+.settings .keysheet { font-size: 2.4vh; display: flex; gap: .5vw; align-items: center; flex-wrap: wrap; }
+.settings .keys { text-align: center; font-size: 2.2vh; opacity: .7; margin-top: 2.4vh; }

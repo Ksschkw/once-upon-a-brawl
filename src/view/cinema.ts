@@ -26,8 +26,8 @@ export interface Actor {
   ease?: 'in' | 'out' | 'io' | 'lin';   // its own timing, where it should not follow the camera's
 }
 export interface Cut { kind: CutKind; at: V3; to?: V3; size: Span; rot?: Span; from?: number; till?: number; arc?: number; front?: boolean; tint?: string; soft?: boolean }
-export type CameoKind = 'mama' | 'baby' | 'papa' | 'miner' | 'pixie' | 'pillow' | 'hunter';
-export interface Cameo { kind: CameoKind; at: V3; to?: V3; key?: string; clip?: string; rate?: number; start?: number; size?: Span; face?: 1 | -1; spin?: Span; from?: number; till?: number; arc?: number }
+export type CameoKind = 'mama' | 'baby' | 'papa' | 'miner' | 'pixie' | 'pillow' | 'hunter' | 'apple';
+export interface Cameo { kind: CameoKind; at: V3; to?: V3; key?: string; clip?: string; rate?: number; start?: number; size?: Span; rot?: Span; face?: 1 | -1; spin?: Span; from?: number; till?: number; arc?: number }
 export type Cue =
   | [number, 'hit', number, number, boolean?]
   | [number, 'word', string, number, number, string?]
@@ -42,6 +42,11 @@ export type Cue =
 
 export interface Shot {
   len: number;
+  /** A deliberately short shot, part of a fast montage. Every other shot runs at least two seconds (120 frames). */
+  quick?: boolean;
+  /** The camera circles a point instead of travelling in a line: `a` is the angle (0 on the camera's usual side, in
+   *  radians), `r` the distance, `y` the height. The eye and eye2 are then ignored. */
+  orbit?: { c: V3; r: Span; a: Span; y: Span };
   eye: V3; eye2?: V3;
   look: V3; look2?: V3;
   roll?: Span; fov?: Span;
@@ -268,8 +273,8 @@ export class Director {
     const key = `${c.key ?? c.kind}`;
     let a = this.cameos.get(key);
     if (!a) {
-      this.cameos.set(key, (a = buildActor(this.models[c.kind], HELPER_HEIGHT[c.kind])));
-      if (c.kind === 'pillow') a.view.root.rotation.y = 0.25;                       // show its face, not its edge
+      this.cameos.set(key, (a = buildActor(this.models[c.kind], HELPER_HEIGHT[c.kind], c.kind)));
+      if (c.kind === 'pillow' || c.kind === 'apple') a.view.root.rotation.y = 0.25;  // show its face, not its edge
       this.group.add(a.holder);
     }
     // nothing blinks in or out mid-shot: it pops in with a little overshoot and, when it leaves before the cut,
@@ -283,9 +288,10 @@ export class Director {
     a.holder.scale.set(size, size, size);
     a.holder.position.set(wx * f, y + (c.arc ?? 0) * Math.sin(Math.PI * t), z);
     a.spin.rotation.z = span(c.spin, t, 0);
+    a.spin.rotation.y = span(c.rot, t, 0);
     if (c.kind === 'mama' || (c.kind === 'papa' && !c.clip)) gallopPose(a, u * 0.42);
     else if (c.kind === 'baby') { curlUp(a); a.view.root.position.y = -a.height * 0.42; }
-    else if (c.kind === 'pillow') a.view.root.position.y = -a.height / 2;
+    else if (c.kind === 'pillow' || c.kind === 'apple') a.view.root.position.y = -a.height / 2;
     else if (c.clip) a.view.pose(c.clip, u * (c.rate ?? 1));
     a.holder.scale.x = f * size;
     a.holder.position.x = wx;
@@ -344,7 +350,12 @@ export class Director {
       back.offset.set(0, (1 - show) * span(shot.rise, t, 0));
     }
 
-    const eye = between(shot.eye, shot.eye2, t), look = between(shot.look, shot.look2, t);
+    let eye = between(shot.eye, shot.eye2, t);
+    const look = between(shot.look, shot.look2, t);
+    if (shot.orbit) {
+      const o = shot.orbit, a = span(o.a, t, 0), r = span(o.r, t, 4);
+      eye = [o.c[0] + Math.sin(a) * r, span(o.y, t, 1.4), o.c[2] + Math.cos(a) * r];
+    }
     this.view.eye.set(this.x + this.facing * eye[0], Math.max(0.9, eye[1]), eye[2]);      // never up anyone's skirt
     this.view.target.set(this.x + this.facing * look[0], look[1], look[2]);
     if (shot.track) {

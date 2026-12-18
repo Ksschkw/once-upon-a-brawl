@@ -2,7 +2,7 @@
 import './ui.css';
 import { face, loadFaces, Role } from './fonts';
 import { lettering } from './lettering';
-import { artReady } from './paint';
+import { artReady, dice } from './paint';
 
 const el = (cls: string, tag = 'div') => {
   const node = document.createElement(tag);
@@ -14,6 +14,39 @@ const el = (cls: string, tag = 'div') => {
 /** Ready the lettering and the pictures before anything is painted with them on a canvas. */
 export async function fonts() {
   await Promise.all([artReady(), loadFaces()]);
+}
+
+
+/** A broad swipe of the roller laid behind big words: ragged top and bottom, dry bristle streaks and tails at both ends. */
+function swipeBand(width: number, height: number, ink: string, edge: string, seed: number) {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(width);
+  c.height = Math.ceil(height);
+  const g = c.getContext('2d')!, r = dice(seed * 53 + 11), step = height * 0.09, half = height * 0.36, mid = height / 2;
+  const x0 = width * 0.04, x1 = width * 0.96;
+  const edgeLine = (dy: number, colour: string) => {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.moveTo(x0 - r(0, half * 0.5), mid - half * 0.4 + dy);
+    for (let x = x0; x <= x1; x += step) g.lineTo(x, mid - half + dy + r(-half * 0.1, half * 0.08));
+    g.lineTo(x1 + r(half * 0.4, half * 1.1), mid - half * 0.3 + dy);
+    for (let x = x1; x >= x0; x -= step) g.lineTo(x, mid + half + dy + r(-half * 0.08, half * 0.12));
+    g.lineTo(x0 - r(half * 0.3, half * 0.9), mid + half * 0.4 + dy);
+    g.fill();
+  };
+  edgeLine(half * 0.16, edge);                       // the second pass, a little lower, shows beneath as a coloured lip
+  edgeLine(-half * 0.04, ink);
+  g.strokeStyle = '#ffffff22';                       // bristle streaks along the stroke
+  g.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    const y = mid + r(-half, half), from = r(x0, x1 * 0.6);
+    g.lineWidth = r(1, height * 0.018 + 1);
+    g.beginPath();
+    g.moveTo(from, y);
+    g.lineTo(from + r(width * 0.1, width * 0.5), y + r(-2, 2));
+    g.stroke();
+  }
+  return c;
 }
 
 /** The same canvas copied, so a cached picture can be hung up twice. */
@@ -77,8 +110,16 @@ export class Overlay {
     this.shown = text;
     this.board.replaceChildren();
     if (!text) return;
-    this.board.append(this.paint(text, 13, accent, /K\.O|TIME|DEFEAT|DOWN/.test(text) ? 'ko' : 'shout', undefined, true, VP.shout, 0.14));
-    sprayOn(this.board.firstElementChild!);
+    const words = this.paint(text, 13, accent, /K\.O|TIME|DEFEAT|DOWN/.test(text) ? 'ko' : 'shout', undefined, true, VP.shout, 0.14);
+    const seed = [...text].reduce((n, ch) => n + ch.charCodeAt(0), 3), w = parseFloat(words.style.width) * 0.8, h = w * 0.2;
+    const ratio = window.devicePixelRatio || 1;
+    const band = swipeBand(w * ratio, h * ratio, '#120a10e6', accent, seed);
+    band.className = 'band';
+    band.style.width = `${w}px`;
+    this.board.append(band, words);
+    // the roller goes on first, left to right, and the words are thrown at it
+    band.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 170, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
+    sprayOn(words);
   }
 
   /** A super's name, sprayed low on its owner's side beside their picture. */

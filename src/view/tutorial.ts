@@ -6,7 +6,7 @@ import { command as key, glyph as g_ } from './pads';
 interface Lesson { title: string; text: (c: CharId) => string; done: (g: Game, seen: Set<string>) => boolean; times?: number; only?: (c: CharId) => boolean }
 
 const name = (c: CharId, id: string) => ROSTER[c].moves[id].name;
-const HELPER: Record<CharId, string> = { goldilocks: '63214S', snowwhite: '22H', pan: '63214S', redhood: '63214S', star: '236S' };
+const HELPER: Record<CharId, string> = { goldilocks: '63214S', snowwhite: '22H', pan: '63214S', redhood: '63214S', star: '236S', wolf: '63214S', pinocchio: '63214S', santa: '63214S', jack: '22H', duckling: '63214S' };
 
 const LESSONS: Lesson[] = [
   { title: 'Walk the path', text: () => `Walk with ${g_('walk')}.`, done: (g) => g.f[0].state === 'walkF' },
@@ -15,11 +15,11 @@ const LESSONS: Lesson[] = [
   { title: 'Swoop', text: () => `In the air, hold ${g_('crouch')} and press ${g_('heavy')} to <b>dive</b>.`, done: (_, s) => s.has('jD') },
   { title: 'First blow', text: () => `${g_('light')} is light, ${g_('heavy')} is heavy. Land three hits.`, done: (_, s) => s.has('hit'), times: 3 },
   { title: 'Stand your ground', text: () => 'Hold <b>away</b> to block. The blue shield means you did it. (The other one will attack.)', done: (_, s) => s.has('myblock'), times: 2 },
-  { title: 'A tale in three parts', text: (c) => `${name(c, 'combo')}: ${key(commandOf(c, 'combo'))}. Every fighter tells it their own way.`, done: (_, s) => s.has('combo') },
+  { title: 'A tale in three parts', text: (c) => `${name(c, 'combo')}: ${key(commandOf(c, 'combo'))}. Every fighter tells it their own way. While it lands, NEXT on the screen shows which button carries it on; press it a touch early and it still counts.`, done: (_, s) => s.has('combo') },
   { title: 'Finish the rhyme', text: (c) => `${name(c, 'LLLH')}: ${key(commandOf(c, 'LLLH'))}.`, done: (_, s) => s.has('LLLH') },
   { title: 'A trick of the feet', text: (c) => `${name(c, '22L')}: ${key(commandOf(c, '22L'))}.`, done: (_, s) => s.has('22L') },
   { title: 'Signature trick', text: (c) => `${name(c, '236S')}: ${key(commandOf(c, '236S'))}.`, done: (_, s) => s.has('236S') },
-  { title: 'Call for help', text: (c) => `${name(c, HELPER[c])}: ${key(commandOf(c, HELPER[c]))}.`, done: (_, s) => s.has('helper') },
+  { title: 'Call for help', only: (c) => !!ROSTER[c].moves[HELPER[c]]?.assist, text: (c) => `${name(c, HELPER[c])}: ${key(commandOf(c, HELPER[c]))}.`, done: (_, s) => s.has('helper') },
   { title: 'Grab', text: () => `Stand close and press ${g_('throw')} (or ${g_('light')}+${g_('heavy')}). Blocking cannot stop it.`, done: (_, s) => s.has('throw') },
   { title: 'A short tale', only: (c) => !!ROSTER[c].moves.ex, text: (c) => `With one bar lit, <b>${name(c, 'ex')}</b>: ${key(commandOf(c, 'ex'))}. Only if its first blow lands does the rest follow.`, done: (_, s) => s.has('ex') },
   { title: 'Happily ever after', text: (c) => `With two bars lit, ${g_('special')}+${g_('heavy')} unleashes <b>${name(c, 'super')}</b>. With all three, hold ${g_('crouch')} too for <b>${name(c, 'ultra')}</b>.`, done: (_, s) => s.has('super') },

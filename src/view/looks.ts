@@ -27,7 +27,9 @@ export const LOOKS = {
   select: {
     label: 'Character select',
     options: {
-      clash: 'Clash: angled team panels, slanted roster, ink-ring cursor',
+      lineup: 'Line-up: the whole cast stands together like the cover, the picked ones step forward and their colour glows',
+      silhouette: 'Shadows: black cut-outs on red paper, a 1P / 2P pointer hangs over them and glides across; picking just colours one in',
+      clash: 'Face-off: two big fighters, one each side, with a thick rough line of paint between them, and a slanted roster',
       classic: 'Classic: polaroid strip',
     },
   },

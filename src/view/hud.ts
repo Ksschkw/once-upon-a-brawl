@@ -1,17 +1,12 @@
 // The fight's HUD: slanted health bars with name plates, a crest for the clock, the PLOT gauge and combo counts.
 import './ui.css';
-import { art, ready } from './paint';
 import { Game, MAX_HP, MAX_TIME } from '../sim/game';
-import { CharId, ROSTER } from '../sim/moves';
+import { CharId, ROSTER, nextBlows } from '../sim/moves';
 import { face } from './fonts';
 import { namePlate } from './plate';
 import { hudPaint, lifeClip } from './hudpaint';
 
-export const AURA: Record<CharId, string> = { goldilocks: '#ffb524', snowwhite: '#49c6f2', pan: '#4fe06a', redhood: '#e8323c', star: '#8f7bff' };
-
-const crest = `<svg viewBox="0 0 130 110" preserveAspectRatio="xMidYMin meet">
-  <path d="M4 6 L36 14 L50 2 L65 12 L80 2 L94 14 L126 6 L112 36 L122 52 L102 60 L106 80 L82 78 L65 106 L48 78 L24 80 L28 60 L8 52 L18 36 Z" fill="#170a0c"/>
-  <path d="M34 22 L65 15 L96 22 L103 48 L92 70 L65 84 L38 70 L27 48 Z" fill="#3a1d2c" stroke="#f2b53a" stroke-width="3.5"/></svg>`;
+export const AURA: Record<CharId, string> = { goldilocks: '#ffb524', snowwhite: '#49c6f2', pan: '#4fe06a', redhood: '#e8323c', star: '#8f7bff', wolf: '#e8a24a', pinocchio: '#e0b070', santa: '#ff3b30', jack: '#7ed957', duckling: '#ffe96a' };
 
 const side = (i: number) => `<div class="side p${i + 1}">
   <div class="burst"></div><div class="face"><img alt=""></div>
@@ -21,28 +16,27 @@ const plot = (i: number) => `<div class="plot p${i + 1}"><em>PLOT</em><span><i><
 
 export class Hud {
   readonly el = document.createElement('div');
-  private sides: { life: HTMLElement; hp: HTMLElement; chip: HTMLElement; plot: HTMLElement; cells: HTMLElement[]; combo: HTMLElement; note: HTMLElement; lag: number; wait: number; show: number; hits: number }[];
+  private sides: { life: HTMLElement; hp: HTMLElement; chip: HTMLElement; plot: HTMLElement; cells: HTMLElement[]; combo: HTMLElement; note: HTMLElement; cue: HTMLElement; lag: number; wait: number; show: number; hits: number }[];
   private clock: HTMLElement;
   private label: HTMLElement;
+  private medal: HTMLElement;
+  private drain: HTMLElement;
 
   constructor() {
     this.el.className = 'hud';
     for (const [name, value] of Object.entries(hudPaint())) this.el.style.setProperty(name, value);
-    this.el.innerHTML = `${side(0)}${side(1)}<div class="medal">${crest}<b>∞</b><small></small></div>${plot(0)}${plot(1)}
-      <div class="combo p1"></div><div class="combo p2"></div><div class="note p1"></div><div class="note p2"></div>`;
-    // painted pieces take the drawn ones' place once they are in
-    for (const [drawn, name] of [['.medal svg', 'hud_crest']]) {
-      const image = art(`cut/${name}`);
-      if (ready(image)) for (const node of this.el.querySelectorAll(drawn)) node.replaceWith(Object.assign(image.cloneNode() as HTMLImageElement, { className: name, alt: '' }));
-    }
+    this.el.innerHTML = `${side(0)}${side(1)}<div class="medal"><i class="rim"></i><i class="slab"></i><i class="ticks"></i><em class="tag">TIME</em><b>∞</b><u class="drain"><s></s></u><small></small></div>${plot(0)}${plot(1)}
+      <div class="combo p1"></div><div class="combo p2"></div><div class="note p1"></div><div class="note p2"></div><div class="cue p1"></div><div class="cue p2"></div>`;
     document.body.append(this.el);
     const q = <T extends HTMLElement = HTMLElement>(s: string) => this.el.querySelector<T>(s)!;
+    this.medal = q('.medal');
+    this.drain = q('.medal .drain s');
     this.clock = q('.medal b');
     this.label = q('.medal small');
     this.sides = [1, 2].map((n) => ({
       life: q(`.side.p${n} .life`), hp: q(`.side.p${n} .life i`), chip: q(`.side.p${n} .life u`),
       plot: q(`.plot.p${n}`), cells: [...this.el.querySelectorAll<HTMLElement>(`.plot.p${n} i`)],
-      combo: q(`.combo.p${n}`), note: q(`.note.p${n}`), lag: 100, wait: 0, show: 0, hits: 0,
+      combo: q(`.combo.p${n}`), note: q(`.note.p${n}`), cue: q(`.cue.p${n}`), lag: 100, wait: 0, show: 0, hits: 0,
     }));
   }
 
@@ -64,10 +58,21 @@ export class Hud {
     });
   }
 
-  /** The clock in the crest; null means no time limit. */
+  /** The round clock; null means no time limit. It punches on every second and goes red and shaky for the last ten. */
   time(seconds: number | null, label: string) {
-    const text = seconds === null ? '∞' : String(Math.max(0, Math.ceil(seconds)));
-    if (this.clock.textContent !== text) this.clock.textContent = text;
+    const left = seconds === null ? null : Math.max(0, Math.ceil(seconds));
+    const text = left === null ? '∞' : String(left).padStart(2, '0');
+    const medal = this.medal;
+    if (this.clock.textContent !== text) {
+      this.clock.textContent = text;
+      if (left !== null && left < 99) {
+        this.clock.animate([{ transform: 'scale(1.35) skewX(-8deg)' }, { transform: 'scale(1) skewX(-8deg)' }], { duration: left <= 10 ? 340 : 200, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+        if (left <= 10) medal.animate([{ filter: 'brightness(2.2)' }, { filter: 'none' }], { duration: 380 });
+      }
+    }
+    medal.classList.toggle('low', left !== null && left <= 10);
+    medal.classList.toggle('endless', left === null);
+    this.drain.style.transform = `scaleX(${seconds === null ? 1 : Math.max(0, Math.min(1, seconds / 99))})`;
     if (this.label.textContent !== label) this.label.textContent = label;
   }
 
@@ -102,6 +107,11 @@ export class Hud {
         cell.style.width = `${fill * 100}%`;
         cell.parentElement!.classList.toggle('full', fill === 1);
       });
+      // a string that is landing says what carries it on: the next button, or the one that ends it
+      const live = (p.state === 'attack' ? p.moveHit : p.linkAge <= 14 && !!p.linked) && g.f[1 - i].combo >= 1 && (g.f[1 - i].state === 'hit' || g.f[1 - i].state === 'airHit');
+      const next = live ? nextBlows(p.char, p.route) : [];
+      const cue = next.length ? `<span>NEXT</span>${next.map((b) => `<b>${b}</b>`).join('<i>/</i>')}` : '';
+      if (h.cue.innerHTML !== cue) h.cue.innerHTML = cue;
       // the combo counter belongs to the attacker: it counts what the other side took
       const victim = g.f[1 - i];
       if (victim.combo >= 2 && (victim.state === 'hit' || victim.state === 'airHit')) {

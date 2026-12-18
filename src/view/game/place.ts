@@ -22,7 +22,7 @@ export function placeBalloon(me: HeadOnScreen, other: HeadOnScreen | null, rx: n
     // how far the ellipse reaches back along this way, so its rim clears the head by a gap
     const reach = (rx * ry) / Math.hypot(ry * ux, rx * uy);
     const d = me.r * 1.3 + reach + gap;
-    let cx = me.x + ux * d, cy = me.y + uy * d;
+    let cx = me.x + ux * d, cy = me.y + uy * d - me.r * 0.45;       // and lifted a little: clear air between the tail and the face
     const ox = cx, oy = cy;
     cx = Math.min(W - rx - 0.02 * W, Math.max(rx + 0.02 * W, cx));
     cy = Math.min(H * 0.72, Math.max(ry + 0.02 * H, cy));

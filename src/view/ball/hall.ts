@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { band } from './band';
+import { prop } from '../sets/kit';
 
 const GOLD = 0xd9a441, IVORY = 0xf1e7d2, WINE = 0x4a1f3a, VELVET = 0x8e1530;
 
@@ -273,37 +274,14 @@ function dancerGeometry() {
   return { gown, tails, head, updo, short };
 }
 
-/** One chandelier: two gilded rings of candles, strands of crystal, a soft glow. */
+/** One chandelier: a crystal-and-brass stock model on its chain, with a soft glow. */
 function chandelier() {
   const g = new THREE.Group(), gold = toon(GOLD);
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 4, 6).translate(0, 2.4, 0), gold));
-  g.add(new THREE.Mesh(new THREE.LatheGeometry([[0, -0.6], [0.08, -0.55], [0.05, -0.3], [0.14, -0.1], [0.06, 0.2], [0.05, 0.45], [0, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 12), gold));
-  const flames: THREE.Sprite[] = [];
-  for (const [r, y, n] of [[0.8, 0, 10], [0.48, 0.32, 6]] as const) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 6, 40), gold);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = y;
-    g.add(ring);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 6), toon(IVORY));
-      candle.position.set(x, y + 0.1, z);
-      g.add(candle);
-      const f = glow(0xffc46b, 0.22);
-      f.position.set(x, y + 0.22, z);
-      flames.push(f);
-      g.add(f);
-    }
-  }
-  const crystal = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.045, 0).scale(1, 1.8, 1), new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.9 }), 64);
-  const m = new THREE.Matrix4();
-  let k = 0;
-  for (let s = 0; s < 16; s++) {
-    const a = (s / 16) * Math.PI * 2, r = s % 2 ? 0.8 : 0.62;
-    for (let d = 0; d < 4; d++) m.setPosition(Math.cos(a) * r * (1 - d * 0.12), -0.1 - d * 0.11 - (s % 2) * 0.1, Math.sin(a) * r * (1 - d * 0.12)), crystal.setMatrixAt(k++, m);
-  }
-  g.add(crystal);
+  g.add(prop('chandelier2', { width: 2.1, origin: 'top' }));
+  const flames: THREE.Sprite[] = [];                  // the model carries its own candles
   const halo = glow(0xffd9a0, 3.4, 0.35);
+  halo.position.y = -0.6;
   g.add(halo);
   return { group: g, flames, halo };
 }
@@ -445,15 +423,9 @@ export class Ballroom {
     const clock = new THREE.Group();
     clock.position.set(0, 3.0, -10.9);
     clock.scale.setScalar(0.85);
-    clock.add(new THREE.Mesh(new THREE.CircleGeometry(0.85, 48), toon(IVORY)));
-    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.09, 8, 48), toon(GOLD));
-    clock.add(bezel);
-    const ticks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.16, 0.02), toon(0x1d0f14), 12);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      ticks.setMatrixAt(i, new THREE.Matrix4().makeRotationZ(-a).setPosition(Math.sin(a) * 0.68, Math.cos(a) * 0.68, 0.02));
-    }
-    clock.add(ticks);
+    const face = prop('clock', { width: 1.95, origin: 'centre', without: ['H_', 'M_', 'Sec'] });
+    face.position.z = -0.1;
+    clock.add(face);
     const hand = (len: number, width: number) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(width, len, 0.02).translate(0, len / 2 - 0.08, 0.05), toon(0x1d0f14));
       return m;
@@ -461,9 +433,6 @@ export class Ballroom {
     this.hour.add(hand(0.45, 0.07));
     this.minute.add(hand(0.66, 0.045));
     clock.add(this.hour, this.minute, new THREE.Mesh(new THREE.CircleGeometry(0.06, 16).translate(0, 0, 0.08), toon(GOLD)));
-    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.5, 4), toon(GOLD));
-    crest.position.set(0, 1.15, 0);
-    clock.add(crest);
     g.add(clock);
 
     // chandeliers

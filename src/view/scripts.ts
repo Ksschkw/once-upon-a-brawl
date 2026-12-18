@@ -1,14 +1,16 @@
-// The super scenes, shot by shot. x is metres toward the victim from where the attacker stood, y is up,
-// z is toward the camera. Every fighter has two: the super, and the longer second one on three bars.
+// The scenes, shot by shot. x is metres toward the victim from where the attacker stood, y is up, z is toward the
+// camera. Every fighter has two: the super (supers.ts, one idea each) and the longer second one on three bars.
 import type { CharId } from '../sim/moves';
 import type { Actor, Cue, Cut, Shot, V3 } from './cinema';
+import { clouds, debris, grow, HANDBACK, HOME, named, reel, set, SUPERS } from './supers';
+import type { Take } from './supers';
 
 type Extra = Partial<Actor>;
 const p = (at: V3, clip: string, f?: Actor['f'], extra: Extra = {}): Actor => ({ at, clip, f, ...extra });
 
 // SURE: Goldilocks' look in her supers, a smirk with her eyes on you, not a head-back laugh
 const SURE = { smirk: 1, angry: 0.3 };
-const MAD = { angry: 1, open: 1 }, SMUG = { smirk: 1 }, OUCH = { hurt: 1, open: 0.6 }, OUT = { blink: 1, open: 0.4 };
+const MAD = { angry: 1, open: 1 }, SMUG = { smirk: 1 }, OUCH = { hurt: 1, open: 0.6 }, WIDE = { wide: 1, open: 1 }, OUT = { blink: 1, open: 0.4 };
 
 /** The same close-up every super opens on: face to camera, low and tilted, the name slammed across it. */
 const opening = (sky: Shot['sky'], colour: string, extra: Partial<Shot> = {}): Shot => ({
@@ -65,190 +67,160 @@ const circle = (kind: Cut['kind'], n: number, c: V3, r: number, size: number, ex
     return { kind, at: c, to: [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r * 0.75, c[2]], size: [size * 0.4, size], rot: [0, i % 2 ? 2 : -2], from: i, ...extra };
   });
 
-/** Clouds hung in the sky at fixed heights, some behind and some in front: a camera climbing or falling past them
- *  sees them stream by at different speeds. */
-const clouds = (x: number, low: number, high: number, n: number, seed = 1): Cut[] => Array.from({ length: n }, (_, i): Cut => {
-  const k = (i * 0.618 + seed * 0.37) % 1, near = i % 3 === 0;
-  return { kind: 'cloud', at: [x + (k - 0.5) * (near ? 3 : 6), low + ((high - low) * i) / Math.max(1, n - 1), near ? 1.6 : -3 - k * 3], size: near ? 1.6 : 2.6 + k * 2, soft: true, front: near };
-});
 
 // ====================================================================== Goldilocks
-const porridgeStorm: Shot[] = [
-  opening('porridge', '#ffb524', { a: p([0, 0, 0], 'superIntro', [40, 58], { yaw: -0.85, face: SURE }) }),
-  ...flurry(96, ['5H', '2H', '5L', '6S', '2L', '5H'], 10, 'porridge', ['TOO HOT!', '', 'TOO COLD!', '', '', '']),
-  { len: 44, sky: 'porridge', speed: 0.7, ease: 'out', eye: [1.4, 0.3, 3.6], eye2: [1.2, 0.5, 4.2], look: [0.9, 1.0, 0], look2: [0.9, 2.3, 0], roll: [0.05, 0.14],
-    a: p([0.1, 0, 0], '2H', [6, 16], { face: MAD }), v: p([0.95, 0.2, 0], 'airHit', [8, 30], { to: [1.0, 2.5, 0], face: OUCH, spin: [0, 0.2] }),
-    cues: [[2, 'hit', 0.9, 1.2, true], [2, 'flash', '#ffd978', 0.6], [4, 'sound', 'big'], [12, 'word', 'UP!', 0.9, 2.6]] },
-  { len: 26, sky: 'white', eye: [1.0, 2.6, 4.0], look: [0.9, 2.4, 0], roll: [-0.2, -0.24],
-    a: p([0.3, 2.9, 0], 'jH', [4, 14], { to: [0.65, 2.55, 0], paint: '#14070b' }), v: p([1.0, 2.2, 0], 'airHit', 28, { paint: '#c8202f', spin: [0.2, 0.4] }),
-    cues: [[14, 'hit', 0.9, 2.5, true], [14, 'shake', 0.14], [14, 'sound', 'heavy'], [15, 'card', 'JUST RIGHT!', '#ffb524']] },
-  { len: 34, sky: 'porridge', ease: 'in', eye: [-0.4, 3.2, 5.4], eye2: [-0.2, 1.6, 5.0], look: [0.8, 2.7, 0], look2: [0.9, 0.6, 0],
-    a: p([0.45, 2.3, 0], 'fall', [0, 30], { to: [0.25, 0, 0] }), v: p([1.0, 2.2, 0], 'airHit', [30, 52], { to: [1.25, 0, 0], face: OUCH, spin: [0.4, 1.1] }),
-    cues: [[30, 'dust', 1.2, 30], [30, 'ring', 1.2, 0.05, '#ffd978', 2.6], [30, 'shake', 0.16], [30, 'sound', 'big']] },
-  curtain(30, 'gold', 'idle', [0, 30], { face: SURE, yaw: -0.5 }),
-];
 
-const justRight: Shot[] = [
-  opening('gold', '#ffb524', { len: 48, a: p([0, 0, 0], 'superIntro', [40, 58], { yaw: -0.85, face: SURE }), cuts: [...circle('star', 6, [0, 1.45, -0.5], 0.95, 0.34)] }),
-  // one: Mama Bear, too hard
-  { len: 66, sky: 'porridge', speed: 0.4, ease: 'io', eye: [0.4, 1.3, 6.2], eye2: [1.1, 1.2, 5.6], look: [0.6, 1.1, 0], look2: [1.3, 1.1, 0], roll: 0.06,
-    a: p([-0.3, 0, 0.3], 'taunt', [0, 60], { face: SMUG }), v: p([1.0, 0, 0], 'hit', [0, 30], { to: [1.0, 0, 0], face: OUCH }),
-    cameos: [{ kind: 'mama', at: [-4.2, 0, -0.2], to: [3.8, 0, -0.2] }],
-    cues: [[4, 'card', 'TOO BIG!', '#c4560f'], [34, 'hit', 1.0, 1.1, true], [34, 'shake', 0.14], [34, 'sound', 'big'], [34, 'burst', 1.0, 1.1, '#ffd978', 30]] },
-  // two: Baby Bear, at the ankles
-  { len: 58, sky: 'cold', speed: 0.3, ease: 'io', eye: [2.6, 0.35, 3.6], eye2: [1.5, 0.4, 3.4], look: [1.0, 0.8, 0], roll: -0.1,
-    a: p([-0.3, 0, 0.3], '236S', [0, 30], {}), v: p([1.1, 0, 0], 'airHit', [6, 40], { arc: 1.2, to: [1.0, 0, 0], spin: [0, 6.28], face: OUCH }),
-    cameos: [{ kind: 'baby', at: [4.4, 0.42, 0.1], to: [-1.0, 0.42, 0.1], spin: [0, 22] }],
-    cues: [[2, 'card', 'TOO SMALL!', '#1e5fae'], [34, 'hit', 1.05, 0.4, true], [34, 'shake', 0.1], [34, 'sound', 'heavy'], [56, 'dust', 1.0, 20]] },
-  // three: Papa stands behind her
-  { len: 62, sky: 'porridge', ease: 'io', eye: [0.9, 0.3, 4.4], eye2: [0.6, 0.5, 5.2], look: [0.2, 1.3, 0], look2: [0.2, 1.8, 0], fov: [30, 34],
-    a: p([0, 0, 0.3], 'superIntro', [44, 58], { yaw: -0.6, face: SURE }), v: p([2.0, 0, -0.2], 'getup', [0, 22], { face: OUCH }),
-    cameos: [{ kind: 'papa', at: [-1.45, -1.2, -0.7], to: [-1.25, 0.1, -0.7], clip: 'Chest_Pound_Taunt', rate: 2 }],
-    cues: [[8, 'sound', 'big'], [14, 'shake', 0.08], [22, 'card', 'BUT THIS ONE...', '#7a2c04'], [30, 'shake', 0.08], [46, 'shake', 0.1]] },
-  ...flurry(90, ['5H', '6S', '2H', '236S', '5H'], 11, 'gold'),
-  { len: 40, sky: 'white', ease: 'in', eye: [0.6, 1.0, 4.6], look: [0.9, 1.4, 0], roll: [-0.1, -0.3], fov: [34, 26],
-    a: p([0.0, 0, 0], '5H', [0, 14], { size: [1, 1.7], paint: '#14070b' }), v: p([1.35, 0, 0], 'hit', 10, { paint: '#c8202f' }),
-    cues: [[26, 'hit', 1.3, 1.2, true], [26, 'shake', 0.2], [26, 'sound', 'big'], [28, 'flash', '#ffffff', 1]] },
-  { len: 56, sky: 'gold', speed: 0.6, eye: [1.2, 1.4, 6.0], eye2: [2.6, 1.3, 6.4], look: [1.4, 1.3, 0], look2: [3.0, 1.0, 0], roll: 0.08,
-    a: p([0.1, 0, 0], '5H', 20, { size: [1.7, 1] }), v: p([1.3, 0.5, 0], 'airHit', [8, 50], { to: [3.6, 0, 0], arc: 2.2, spin: [0, 12.56], face: OUCH }),
-    cues: [[0, 'card', 'JUST RIGHT!!', '#e8323c'], [0, 'burst', 1.3, 1.2, '#fff0b0', 60], [0, 'ring', 1.3, 1.2, '#ffffff', 4], [50, 'dust', 3.6, 36], [50, 'shake', 0.14]] },
-  curtain(60, 'gold', 'idle', [0, 60], { face: SURE, yaw: -0.5 }),
-];
+// JUST RIGHT: she broke into the bears' house, and now it is her house. She whistles up the family one at a time, rides the
+// biggest, and finishes it herself. Exit: Papa's landing bounces them up to the height the fight picks them up at.
+const justRight: Take[] = reel([
+  // she points: that one. The camera comes round her as the floor begins to shake
+  { len: 120, sky: 'gold', speed: 0.2, swing: { c: [0.1, 1, 0], a: 0.75, r: 2.7, y: 1.35 }, cam: [[0, 0, 0], [0.15, 1.15, 0], 30, 0.08],
+    a: { clip: 'taunt~pointing-gesture', f: [4, 70], yaw: [0, -0.4], face: SURE }, v: { clip: 'hitHeavy', f: [2, 30], to: [1.3, 0, -0.1], face: OUCH },
+    cues: [...named('#ffb524'), [70, 'shake', 0.04], [90, 'shake', 0.06], [108, 'shake', 0.09]] },
+  // Mama Bear, flat out, straight through the frame: the camera pans with her
+  { len: 120, sky: 'porridge', speed: 0.6, stop: 9, cam: [[2.3, 1.1, 6.0], [2.0, 1.0, 0], 34, -0.05],
+    a: { clip: 'taunt~stomping', f: [0, 80], to: [-0.5, 0, 0.2], face: SMUG }, v: { clip: 'airHit', f: [2, 40], to: [3.2, 0.2, 0], arc: 0.6, from: 58, ease: 'out', spin: [0, 6.283], face: OUCH },
+    cameos: [{ kind: 'mama', at: [-5, 0, -0.3], to: [7, 0, -0.3], size: 1.15 }], cuts: debris('shard', '#7a4e2a', [1.4, 0.1, 0.2], 10, 1.4, 0.4, 60),
+    cues: [[6, 'card', 'TOO BIG!', '#c4560f'], [60, 'hit', 1.4, 1.0, true], [60, 'shake', 0.18], [60, 'sound', 'big'], [60, 'dust', 1.3, 30], [100, 'dust', 3, 20]] },
+  // Baby Bear rolls up to her feet like a ball: she addresses it, waggles the spoon...
+  { len: 120, sky: 'cold', cam: [[0.3, 1.1, 4.1], [0.7, 0.8, 0], 32, 0.08],
+    a: { clip: '236S', f: [0, 12], yaw: [0, -0.3], face: SURE }, v: { clip: 'airHit', f: [40, 54], to: [3.4, 0, 0], face: OUCH },
+    cameos: [{ kind: 'baby', at: [-4, 0.42, 0.25], to: [0.45, 0.42, 0.25], spin: [0, -16] }],
+    cues: [[6, 'card', 'TOO SMALL!', '#1e5fae'], [20, 'dust', 3.3, 16], [110, 'sound', 'swing']] },
+  // ...and drives him down the fairway
+  { len: 44, quick: true, sky: 'cold', speed: 1, stop: 6, ease: 'out', cam: [[2.3, 1.2, 6.2], [2.1, 0.95, 0], 36, -0.08],
+    a: { clip: '236S', f: [13, 20], ease: 'lin', face: MAD }, v: { clip: 'hitHeavy', f: [2, 20], from: 24, to: [4.1, 0, 0], face: OUCH },
+    cameos: [{ kind: 'baby', at: [0.45, 0.42, 0.25], to: [5.6, 1.1, 0.1], spin: [0, -14] }],
+    cues: [[1, 'sound', 'heavy'], [1, 'burst', 0.5, 0.5, '#dff4ff', 20], [25, 'hit', 3.5, 1.0, true], [25, 'shake', 0.14], [25, 'sound', 'big']] },
+  // the light goes: something stands up behind her, and goes on standing up
+  { len: 132, sky: 'ink', cam: [[1.0, 0.95, 4.6], [0.1, 1.9, -0.3], 38, 0.06],
+    a: { clip: 'superIntro', f: [44, 60], to: [0, 0, 0.5], yaw: [0, -0.5], face: SURE }, v: { clip: 'down', f: [0, 30], to: [4.2, 0, 0], face: WIDE },
+    cameos: [{ kind: 'papa', key: 'huge', at: [-0.9, -3.6, -1.3], to: [-0.9, 0, -1.3], size: 1.75, clip: 'Chest_Pound_Taunt', rate: 1.4 }], cuts: debris('shard', '#5a3a24', [-0.8, 0, -0.8], 12, 1.6, 0.6, 16),
+    cues: [[14, 'sound', 'big'], [14, 'shake', 0.1], [44, 'shake', 0.08], [60, 'card', 'BUT THIS ONE...', '#e8a00c'], [80, 'shake', 0.1], [80, 'sound', 'heavy']] },
+  // she is on his back, spoon up like a lance: the camera gallops alongside, then falls behind the charge
+  { len: 130, sky: 'porridge', speed: 1, ease: 'in', cam: [[3.6, 1.6, 6.4], [3.3, 1.4, 0], 36, -0.06],
+    a: { clip: '63214S', f: [18, 54], at: [-1.2, 0.72, 0], to: [2.9, 0.72, 0], yaw: -0.2, face: MAD }, v: { clip: 'getup', f: [0, 20], to: [4.2, 0, 0], face: WIDE },
+    cameos: [{ kind: 'papa', key: 'ride', at: [-1.75, 0, -0.15], to: [2.35, 0, -0.15], size: 1.2 }],
+    cut: ['a shock: from the bear rearing in the dark straight to the charge', [[-2.2, 1.2, 4.6], [-1.0, 1.5, 0], 34, 0.06]],
+    cues: [[0, 'flash', '#fff0b0', 0.9], [0, 'sound', 'super'], [20, 'dust', -0.6, 18], [50, 'dust', 0.2, 18], [80, 'dust', 1.4, 20], [108, 'dust', 2.4, 24]] },
+  // contact, in black on white
+  { len: 30, quick: true, sky: 'white', ease: 'out', cam: [[3.7, 1.5, 5.4], [3.6, 1.3, 0], 34, 0.1],
+    a: { clip: '63214S', f: [54, 60], to: [3.4, 1.0, 0], paint: '#14070b' }, v: { clip: 'hitHeavy', f: [4, 16], to: [4.4, 0.2, 0], paint: '#c8202f' },
+    cameos: [{ kind: 'papa', key: 'ride', at: [2.35, 0, -0.15], to: [2.9, 0, -0.15], size: 1.2 }],
+    cues: [[2, 'hit', 4.0, 1.1, true], [2, 'shake', 0.24], [2, 'sound', 'big']] },
+  // she vaults off his back over the top of them and brings the spoon down, huge
+  { len: 126, sky: 'gold', speed: 0.5, stop: 12, cam: [[3.4, 1.6, 7.4], [3.5, 1.45, 0], 37, -0.04],
+    a: { clip: 'jH~mutant-jump-attack', f: [2, 14], to: [3.3, 0, 0.1], arc: 0.9, size: [1, 1.35], face: MAD }, v: { clip: 'airHit', f: [10, 40], to: [4.1, 0, 0], from: 0, arc: 0.4, spin: [0, 6.283], face: WIDE },
+    cuts: debris('shard', '#f0b860', [4.1, 0.1, 0.3], 14, 1.9, 0.6, 96),
+    hits: [[10.6, 4.1, 0.6]], on: [[0, 'card', 'JUST RIGHT!!', '#e8323c'], [0, 'ring', 4.1, 0.05, '#fff0b0', 4], [0, 'burst', 4.1, 0.6, '#fff0b0', 70], [0, 'dust', 4.1, 40], [0, 'flash', '#ffffff', 0.8]] },
+  // back to the mark: the spoon flicked up on to her shoulder, them dragged back through the air by the recoil
+  { len: 120, sky: 'gold', cam: HOME,
+    a: { clip: 'win~cheering', f: [10, 80], to: [0, 0, 0], arc: 0.5, size: [1.35, 1], ease: 'io', face: SURE }, v: { clip: 'airHit', f: [0, 20], to: HANDBACK, arc: 0.3, ease: 'io', face: OUCH },
+    cuts: set('bowl', '#ffffff', [[-1.2, 2.3, -1.6, 0.8, 0.2], [1.2, 2.6, -1.8, 0.9, -0.2], [3.2, 2.1, -1.6, 0.8, 0.1]], { from: 8 }),
+    cues: [[10, 'sound', 'swing'], [112, 'flash', '#ffffff', 0.7]] },
+]);
 
-// ====================================================================== Snow White
-const poisonedApple: Shot[] = [
-  opening('poison', '#9dff4a', { a: p([0, 0, 0], 'superIntro', [20, 50], { yaw: -0.8, face: SMUG }),
-    cuts: [{ kind: 'apple', at: [0.55, 0.9, 0.35], to: [0.42, 1.42, 0.45], size: [0.1, 0.42], rot: [-1, 0.25] }] }),
-  { len: 36, sky: 'poison', speed: 0.6, ease: 'in', eye: [1.0, 1.4, 3.6], eye2: [1.5, 1.4, 2.8], look: [0.6, 1.3, 0], look2: [1.0, 1.45, 0], roll: -0.1,
-    a: p([0, 0, 0], '5S', [0, 14], { face: SMUG }), v: p([1.25, 0, 0], 'idle', [0, 20], { face: { wide: 1 } }),
-    cuts: [{ kind: 'apple', at: [0.4, 1.4, 0.4], to: [1.12, 1.5, 0.35], size: [0.3, 0.24], rot: [0, 9] }], cues: [[4, 'sound', 'swing'], [32, 'sound', 'heavy']] },
-  { len: 40, sky: 'white', eye: [1.7, 1.55, 1.9], eye2: [1.55, 1.55, 1.6], look: [1.15, 1.5, 0], roll: [0.12, 0.05], fov: [28, 24],
-    a: p([0, 0, 0], 'idle', 0, { hide: true }), v: p([1.2, 0, 0], 'hit', [6, 20], { yaw: -0.8, face: { wide: 1, open: 1 } }),
-    cuts: [{ kind: 'apple', at: [1.12, 1.45, 0.4], size: [0.24, 0.2], rot: [0, 0.4] }],
-    cues: [[0, 'hit', 1.15, 1.5, true], [0, 'shake', 0.1], [10, 'sound', 'hit']] },
-  { len: 56, sky: 'poison', ease: 'io', eye: [1.3, 1.1, 3.4], eye2: [1.2, 0.9, 4.0], look: [1.1, 1.1, 0], look2: [1.2, 0.8, 0], roll: [0, 0.16],
-    a: p([-0.1, 0, 0], 'taunt', [0, 50], { face: SMUG }), v: p([1.2, 0, 0], 'ko', [0, 24], { face: OUCH, paint: undefined }),
-    cuts: circle('blob', 8, [1.2, 1.3, 0.2], 1.1, 0.5, { tint: '#8ff03a' }),
-    cues: [[2, 'word', 'DIZZY...', 1.2, 2.1, '#c9ff7a'], [20, 'burst', 1.2, 1.3, '#9dff4a', 30], [40, 'burst', 1.2, 0.8, '#7a2bb0', 30]] },
-  ...flurry(48, ['6S', '236S', '5H'], 12, 'poison'),
-  { len: 30, sky: 'white', eye: [1.0, 1.0, 4.8], look: [1.1, 1.0, 0], roll: -0.12,
-    a: p([0.25, 0, 0], '236S', [10, 18], { paint: '#14070b' }), v: p([1.3, 0.2, 0], 'airHit', [6, 18], { to: [2.2, 0.8, 0], paint: '#3f8f1e' }),
-    cues: [[2, 'hit', 1.15, 1.2, true], [2, 'shake', 0.16], [2, 'sound', 'big'], [3, 'card', 'SWEET DREAMS, DEARIE', '#3f8f1e']] },
-  curtain(32, 'poison', 'win', [30, 62]),
-];
+// ====================================================================== Snow White: GLASS COFFIN
+// She gives you the funeral first and the fight second: frozen where you stand, laid out in glass, the mourners let loose on
+// it, and then she punches the lid in. Exit: a headbutt, because a kiss was never coming.
+const glassCoffin: Take[] = reel([
+  // the cold comes up out of the ground round her knuckles
+  { len: 124, sky: 'frost', swing: { c: [0.3, 1, 0], a: -0.42, r: 3.6, y: 1.15 }, cam: [[0, 0, 0], [0.45, 1.1, 0], 32, 0.08],
+    a: { clip: 'superIntro', f: [2, 44], yaw: [0, 0.2], face: SMUG }, v: { clip: 'hitHeavy', f: [4, 30], to: [1.3, 0, 0], face: OUCH },
+    cuts: grow('shard', '#ffffff', [[-0.9, 0.4, -0.8, 1.5, -0.2], [-0.45, 0.2, -0.5, 1.0, 0.15], [0.5, 0.15, -0.8, 1.1, 0.1], [1.9, 0.5, -0.9, 1.7, 0.25], [2.4, 0.3, -0.6, 1.2, 0.4]], 1.4, 26),
+    cues: [...named('#49c6f2'), [40, 'sound', 'heavy'], [40, 'shake', 0.06], [90, 'shake', 0.04]] },
+  // both palms: they stop dead, blue, mid-flinch
+  { len: 40, quick: true, sky: 'cold', speed: 0.9, stop: 8, ease: 'out', cam: [[1.4, 1.15, 5.2], [1.3, 1.05, 0], 33, -0.06],
+    a: { clip: '236S~two-hand-spell-casting', f: [10, 26], ease: 'lin', face: MAD }, v: { clip: 'hitHeavy', f: [1, 14], to: [2.1, 0, 0], paint: '#a9dcf5' },
+    hits: [[18, 1.3, 1.2]], on: [[0, 'flash', '#dff8ff', 0.9], [0, 'ring', 1.4, 1.1, '#bfeeff', 3], [0, 'burst', 1.5, 1.1, '#dff8ff', 60]] },
+  // the coffin stands up behind them and ice closes in front, while she walks over to admire it
+  { len: 128, sky: 'frost', cam: [[2.2, 1.25, 4.8], [1.9, 1.15, 0], 32, 0.06],
+    a: { clip: 'walkF', f: [0, 100], to: [1.15, 0, 0.1], yaw: [0, -0.3], face: SMUG }, v: { clip: 'hitHeavy', f: [14, 16], paint: '#a9dcf5' },
+    cuts: [...grow('coffin', '#ffffff', [[2.2, 1.25, -0.6, 3.1]], 3, 12), ...grow('shard', '#dff4ff', [[1.75, 0.15, 0.5, 0.9, -0.2], [2.5, 0.2, 0.5, 1.1, 0.25], [2.95, 0.4, 0.3, 1.3, 0.35]], 1.2, 64)],
+    cues: [[12, 'shake', 0.1], [12, 'sound', 'big'], [40, 'dust', 2.2, 24], [56, 'card', 'HERE LIES YOU.', '#1e5fae'], [64, 'sound', 'heavy'], [64, 'shake', 0.08]] },
+  // the mourners: seven small men with nothing to lose, leaping on it one after another as the camera wheels round
+  { len: 130, sky: 'night', swing: { c: [2.0, 1, 0], a: -0.45, r: 6.2, y: 1.6 }, cam: [[0, 0, 0], [1.9, 1.1, 0], 34, -0.06],
+    a: { clip: 'taunt~angry-point', f: [8, 50], to: [0.3, 0, 0], face: MAD }, v: { clip: 'hitHeavy', f: [16, 14], paint: '#a9dcf5' },
+    cameos: [[-1.6, 1.8, 0.5, 2], [5.4, 2.6, 0.4, 24], [-1.5, 1.5, 0.2, 46], [5.2, 2.5, 0.3, 64]].map(([x0, x1, z, from], i) =>
+      ({ kind: 'miner' as const, key: `mourner${i}`, at: [x0!, 0, z!] as V3, to: [x1!, 0, z!] as V3, arc: 0.35, clip: 'Basic_Jump', rate: 1.2, face: (x0! < 0 ? 1 : -1) as 1 | -1, from, till: from! + 46 })),
+    cuts: [{ kind: 'coffin', at: [2.2, 1.25, -0.6], size: 3.1, soft: true }, ...debris('shard', '#ffffff', [2.1, 1.2, 0.3], 10, 1.5, 0.35, 70)],
+    cues: [[6, 'card', 'SEVEN LITTLE REASONS', '#1e5fae'], [46, 'hit', 1.8, 1.0, false], [44, 'sound', 'heavy'], [68, 'hit', 2.5, 1.3, false], [66, 'sound', 'heavy'], [90, 'hit', 1.9, 0.7, false], [86, 'sound', 'heavy'], [108, 'hit', 2.3, 1.2, true], [108, 'shake', 0.14], [108, 'sound', 'big']] },
+  // her turn: elbow, then the other hand coming up under it
+  { len: 46, quick: true, sky: 'cold', speed: 0.7, stop: 5, ease: 'out', cam: [[1.7, 1.2, 4.6], [1.7, 1.15, 0], 32, 0.08],
+    a: { clip: '2H~elbow-uppercut-combo', f: [3, 22], ease: 'lin', to: [1.2, 0, 0.1], face: MAD }, v: { clip: 'hitHeavy', f: [14, 10], paint: '#a9dcf5' },
+    cuts: [{ kind: 'coffin', at: [2.2, 1.25, -0.6], size: 3.1, soft: true }, ...debris('shard', '#ffffff', [1.9, 1.3, 0.3], 10, 1.3, 0.35, 20)],
+    hits: [[9, 1.85, 1.2, false], [15, 1.9, 1.5]] },
+  // everything stops. The fist goes back and the camera goes with it
+  { len: 126, sky: 'ink', ease: 'io', cam: [[1.15, 1.0, 3.0], [1.05, 1.0, 0], 30, -0.14],
+    a: { clip: '6S', f: [0, 13], to: [0.75, 0, 0.1], yaw: [0, -0.3], face: MAD }, v: { clip: 'hitHeavy', f: [10, 14], paint: '#a9dcf5' },
+    cuts: [{ kind: 'coffin', at: [2.2, 1.25, -0.6], size: 3.1, soft: true }],
+    cues: [[26, 'card', 'NO KISS IS COMING.', '#2a6fc0'], [40, 'dust', 0.6, 14], [70, 'shake', 0.04], [96, 'shake', 0.08], [112, 'sound', 'swing']] },
+  // black on white: the glove through the lid
+  { len: 32, quick: true, sky: 'white', stop: 12, ease: 'out', cam: [[1.8, 1.2, 5.8], [1.8, 1.1, 0], 36, 0.12],
+    a: { clip: '6S', f: [14, 26], ease: 'lin', to: [1.35, 0, 0.1], paint: '#14070b' }, v: { clip: 'hitHeavy', f: [2, 12], to: [2.3, 0, 0], paint: '#2a6fc0' },
+    cuts: [{ kind: 'coffin', at: [2.2, 1.25, -0.6], size: 3.1, soft: true, till: 18 }],
+    hits: [[18, 2.0, 1.1]], on: [[0, 'card', 'SMASH!', '#2a6fc0'], [0, 'shake', 0.26]] },
+  // the glass hangs in the air with them in the middle of it
+  { len: 126, sky: 'frost', speed: 0.3, cam: [[2.5, 1.45, 7.0], [2.5, 1.2, 0], 36, -0.05],
+    a: { clip: '6S', f: [24, 44], to: [2.1, 0, 0.1], face: SMUG }, v: { clip: 'airHit', f: [4, 44], to: [2.8, 0.1, 0], arc: 0.5, spin: [0, 6.283], face: OUCH },
+    cuts: [...debris('shard', '#ffffff', [2.2, 1.3, 0.3], 22, 2.6, 0.7, 1), ...debris('shard', '#f0d070', [2.2, 1.2, -0.3], 8, 2.2, 0.6, 2)],
+    cues: [[0, 'burst', 2.2, 1.2, '#dff8ff', 80], [0, 'sound', 'big'], [60, 'sound', 'hit'], [104, 'dust', 2.8, 24]] },
+  // she hauls them out of the snow by the collar and puts her forehead through the last of it
+  { len: 132, sky: 'cold', stop: 12, cam: HOME,
+    a: { clip: 'throw~headbutt', f: [4, 28], to: [0, 0, 0], face: MAD }, v: { clip: 'airHit', f: [44, 12], from: 0, to: HANDBACK, face: OUCH },
+    cuts: debris('shard', '#dff4ff', [2.1, 1.3, 0.3], 10, 1.5, 0.35, 56),
+    hits: [[14, 1.9, 1.5]], on: [[0, 'card', 'SLEEP TIGHT.', '#1e5fae'], [0, 'burst', 1.9, 1.5, '#dff8ff', 50], [54, 'flash', '#dff8ff', 0.7]] },
+]);
 
-const miners = (x: number, from: number): Shot['cameos'] => [-1.75, -1.2, 1.2, 1.75].map((dx, i) =>
-  ({ kind: 'miner' as const, key: `miner${i}`, at: [x + dx, -1.3, i % 2 ? 0.45 : -0.45] as V3, to: [x + dx, 0, i % 2 ? 0.45 : -0.45] as V3, clip: 'Chest_Pound_Taunt', rate: 2.4 + i * 0.2, face: (dx > 0 ? -1 : 1) as 1 | -1, from: from + i * 5, till: 999 }));
-
-const coffinOn = (x: number): Cut => ({ kind: 'coffin', at: [x, 1.15, 0.5], size: 2.5, front: true });
-
-const glassCoffin: Shot[] = [
-  opening('frost', '#49c6f2', { len: 48, a: p([0, 0, 0], 'superIntro', [20, 62], { yaw: -0.85, face: SMUG }), cuts: circle('shard', 9, [0, 1.4, -0.4], 1.1, 0.4) }),
-  ...flurry(84, ['5H', '6S', '2H', '236S'], 12, 'cold'),
-  { len: 46, sky: 'frost', ease: 'in', eye: [1.2, 2.4, 4.4], eye2: [1.2, 1.4, 4.6], look: [1.2, 1.2, 0], look2: [1.2, 0.9, 0],
-    a: p([-0.6, 0, -0.3], '5S', [0, 30], { face: SMUG }), v: p([1.2, 0, 0], 'idle', 0, { face: OUT, yaw: -1.2 }),
-    cuts: [{ kind: 'coffin', at: [1.2, 4.2, 0.5], to: [1.2, 1.15, 0.5], size: 2.5, till: 22, front: true }, { ...coffinOn(1.2), from: 23 }],
-    cues: [[22, 'shake', 0.18], [22, 'sound', 'big'], [22, 'dust', 1.2, 30], [22, 'flash', '#dff8ff', 0.7]] },
-  { len: 100, sky: 'cold', ease: 'io', eye: [2.8, 1.1, 6.4], eye2: [-0.2, 1.4, 6.8], look: [1.1, 0.9, 0], roll: [0.08, -0.06],
-    a: p([-0.6, 0, -0.3], 'taunt', [0, 100], { face: SMUG, yaw: -0.6 }), v: p([1.2, 0, 0], 'idle', 0, { face: OUT, yaw: -1.2 }),
-    cuts: [coffinOn(1.2)], cameos: miners(1.2, 0),
-    cues: [[10, 'card', 'SEVEN LITTLE REASONS', '#1e5fae'], [24, 'sound', 'heavy'], [24, 'ring', 0.4, 0.8, '#ffd86a', 1.4], [42, 'hit', 1.9, 0.8, true], [58, 'hit', 0.5, 1.2, true], [72, 'hit', 1.7, 1.4, true], [86, 'hit', 0.8, 0.6, true], [86, 'shake', 0.09]] },
-  { len: 48, sky: 'poison', ease: 'io', eye: [0.5, 1.4, 2.6], eye2: [0.9, 1.45, 2.2], look: [0.8, 1.4, 0], look2: [1.1, 1.4, 0], roll: [-0.14, -0.04],
-    a: p([0.2, 0, 0.2], 'walkF', [0, 44], { to: [0.72, 0, 0.2], face: { kiss: 1, blink: 1 } }), v: p([1.2, 0, 0], 'idle', 0, { face: OUT, yaw: -0.6 }),
-    cuts: [{ kind: 'heart', at: [0.95, 1.6, 0.6], to: [1.2, 2.1, 0.6], size: [0.05, 0.3], from: 24 }, coffinOn(1.2)], cues: [[24, 'sound', 'super']] },
-  { len: 34, sky: 'white', eye: [0.8, 1.2, 4.2], look: [1.15, 1.2, 0], roll: 0.18,
-    a: p([0.2, 0, 0.2], '5H', [4, 16], { paint: '#14070b' }), v: p([1.2, 0, 0], 'hit', 8, { paint: '#2a6fc0' }), cuts: [{ ...coffinOn(1.2), till: 15 }, ...circle('shard', 14, [1.2, 1.2, 0.6], 2.4, 0.55, { from: 16, front: true })],
-    cues: [[16, 'hit', 1.1, 1.3, true], [16, 'shake', 0.22], [16, 'sound', 'big'], [16, 'burst', 1.2, 1.2, '#dff8ff', 70], [17, 'card', 'SMASH!', '#2a6fc0']] },
-  { len: 60, sky: 'frost', speed: 0.3, eye: [1.4, 1.4, 6.0], eye2: [2.2, 1.0, 6.2], look: [1.4, 1.2, 0], look2: [2.4, 0.8, 0],
-    a: p([0.3, 0, 0], 'taunt', [20, 70], { face: SMUG }), v: p([1.3, 0.4, 0], 'airHit', [8, 52], { to: [2.9, 0, 0], arc: 1.9, spin: [0, 6.28], face: OUCH }), cuts: circle('shard', 10, [1.3, 1.4, 0.3], 2.0, 0.3),
-    cues: [[50, 'dust', 2.9, 30], [50, 'shake', 0.12]] },
-  curtain(60, 'cold', 'win', [40, 100]),
-];
-
-// ====================================================================== Peter Pan
-/** One diving kick from a direction, the victim juggled toward the other side. */
-const dive = (len: number, from: V3, hitAt: number, vy: number, sky: Shot['sky'], side: 1 | -1, spin: [number, number], word?: string): Shot => ({
-  len, sky, speed: 0.75, ease: 'io', roll: side * 0.18,
-  eye: [1.1 + side * 1.3, vy + 0.2, 5.6], eye2: [1.1 + side * 0.9, vy + 0.4, 4.4], look: [1.1, vy + 1.2, 0],
-  a: p(from, 'jH', [4, 16], { to: [1.1 - side * 0.35, vy + 0.35, 0.05], spin: [side * 0.5, side * 0.15], face: { smile: 1, angry: 0.6 } }),
-  v: p([1.1, vy, 0], 'airHit', [12, 34], { to: [1.1 + side * 0.25, vy + 0.25, 0], face: OUCH, spin }),
-  cues: [[hitAt, 'hit', 1.1, vy + 1.0, true], [hitAt, 'shake', 0.08], [hitAt, 'sound', 'heavy'], ...(word ? [[hitAt, 'word', word, 1.1, vy + 2.0, '#4fe06a'] as Cue] : [])],
-});
-
-const neverGrowUp: Shot[] = [
-  opening('dream', '#4fe06a', { a: p([0, 0, 0], 'superIntro', [62, 76], { yaw: -0.5, face: { smile: 1 } }), cuts: circle('star', 8, [0, 1.6, -0.4], 1.0, 0.24) }),
-  { len: 34, sky: 'dream', speed: 0.6, ease: 'io', eye: [0.4, 1.0, 5.4], eye2: [1.6, 1.6, 5.0], look: [1.0, 1.3, 0], look2: [1.1, 1.8, 0],
-    a: p([0, 0.1, 0], 'run', [0, 34], { to: [1.0, 0.1, 0.5], arc: 1.9, spin: [0, 6.28] }), v: p([1.1, 0, 0], 'airHit', [6, 22], { to: [1.1, 1.0, 0], face: OUCH, spin: [0, 1.0], from: 18 }),
-    cues: [[4, 'sound', 'swing'], [18, 'hit', 1.1, 1.2, true], [18, 'dust', 1.1, 20]] },
-  { ...dive(28, [-0.4, 2.5, 0], 20, 1.0, 'heavens', 1, [1.0, 2.9]), rise: [0.08, 0.16] },
-  { ...dive(26, [2.6, 2.5, 0], 18, 1.3, 'heavens', -1, [2.9, 4.75]), rise: [0.2, 0.3] },
-  { ...dive(24, [-0.4, 2.8, 0], 16, 1.6, 'heavens', 1, [4.75, 6.58]), rise: [0.34, 0.46] },
-  { len: 40, sky: 'white', eye: [1.6, 3.4, 4.6], look: [1.1, 2.6, 0], roll: [-0.2, -0.3],
-    a: p([0.7, 3.4, 0.25], 'jH', [6, 18], { to: [0.9, 2.55, 0.25], paint: '#14070b', size: [1.3, 1.3] }), v: p([1.1, 1.8, 0], 'airHit', 26, { paint: '#1f9d42', spin: [0.3, 0.55] }),
-    cues: [[22, 'hit', 1.1, 2.8, true], [22, 'shake', 0.18], [22, 'sound', 'big'], [23, 'card', 'COCK-A-DOODLE-DOO!', '#1f9d42']] },
-  { len: 36, sky: 'heavens', rise: [0.45, 0.02], ease: 'in', eye: [2.6, 3.0, 6.0], eye2: [2.0, 1.2, 5.6], look: [1.1, 2.6, 0], look2: [1.2, 0.6, 0],
-    a: p([1.0, 2.7, 0], 'jump', [10, 30], { to: [0, 1.0, 0.4] }), v: p([1.1, 2.0, 0], 'airHit', [30, 52], { to: [1.3, 0, 0], face: OUCH, spin: [0.55, 1.3] }),
-    cues: [[32, 'dust', 1.3, 34], [32, 'ring', 1.3, 0.05, '#bff7c8', 2.8], [32, 'shake', 0.18], [32, 'sound', 'big']] },
-  curtain(42, 'dream', 'idle', [0, 42], { face: { smile: 1 }, at: [-0.15, -0.25, 0.5] }),
-];
-
-const secondStar: Shot[] = [
-  opening('stars', '#4fe06a', { len: 52, a: p([0, 0, 0], 'superIntro', [62, 76], { yaw: -0.5, face: { smile: 1 } }), cuts: [{ kind: 'star', at: [0.5, 1.9, -0.4], to: [1.3, 2.3, -0.4], size: [0.05, 0.45], rot: [0, 4] }] }),
-  ...flurry(60, ['6S', '5H', '2H'], 11, 'heavens'),
-  // grab him by the collar and go
-  { len: 58, sky: 'heavens', rise: [0, 0.55], speed: 0.8, ease: 'in', cuts: clouds(0.9, 2.2, 7.5, 9), eye: [2.6, 0.4, 4.6], eye2: [2.2, 3.0, 5.0], look: [0.9, 1.0, 0], look2: [0.9, 6.0, 0], roll: [0, 0.2],
-    a: p([0.55, 0, 0], 'throw', [0, 20], { to: [0.55, 6.0, 0] }), v: p([0.95, 0, 0], 'airHit', [4, 16], { to: [0.95, 5.6, 0], face: { wide: 1, open: 1 } }),
-    cues: [[0, 'dust', 0.9, 30], [0, 'sound', 'big'], [6, 'word', 'UP WE GO!', 0.9, 2.6, '#4fe06a']] },
-  { len: 84, sky: 'heavens', rise: [0.62, 0.86], ease: 'io', eye: [-1.0, 1.6, 8.2], eye2: [2.6, 1.4, 7.6], look: [0.8, 1.9, 0], look2: [1.2, 2.2, 0], roll: [0.1, -0.1],
-    a: p([-2.2, 0.2, -0.3], 'run', [0, 84], { to: [3.0, 1.4, -0.3], arc: 1.0, spin: [-0.3, -0.7] }), v: p([-1.7, -0.2, -0.3], 'airHit', 20, { to: [3.5, 1.0, -0.3], arc: 1.0, spin: [-0.4, 0.3], face: OUCH }),
-    cuts: [...circle('star', 10, [0.8, 2.0, -0.8], 2.6, 0.22), ...clouds(0.4, -0.4, 0.6, 6, 2)], cues: [[4, 'card', 'SECOND STAR...', '#2740a0'], [44, 'card', 'TO THE RIGHT!', '#1f9d42']] },
-  { len: 60, sky: 'stars', speed: 0.3, eye: [1.0, 1.1, 4.0], eye2: [1.1, 1.2, 3.2], look: [1.0, 1.5, 0], roll: [-0.05, 0.05],
-    a: p([0.4, 0.55, 0.1], 'taunt', [0, 60], { yaw: -0.5, face: { smile: 1, blink: 0.6 } }), v: p([1.55, 0.3, -0.2], 'airHit', 12, { spin: [0.3, 1.6], face: { wide: 1, open: 1 } }),
-    cues: [[20, 'word', 'BYE!', 0.6, 2.4, '#4fe06a'], [40, 'sound', 'swing']] },
-  // and let go
-  { len: 70, sky: 'heavens', rise: [0.9, 0], speed: 1, ease: 'in', cuts: clouds(1.2, 0.8, 5.4, 8, 3), eye: [1.2, 6.0, 5.4], eye2: [1.2, 1.4, 6.0], look: [1.2, 5.2, 0], look2: [1.2, 0.8, 0], fov: [34, 30],
-    a: p([-0.2, 4.6, -0.6], 'idle', [0, 60], { face: SMUG }), v: p([1.2, 4.4, 0], 'airHit', [20, 52], { to: [1.2, 0, 0], spin: [1.6, 11.02], face: { wide: 1, open: 1 } }),
-    cues: [[68, 'flash', '#ffffff', 1], [68, 'shake', 0.2], [68, 'sound', 'big'], [68, 'dust', 1.2, 40]] },
-  { len: 40, sky: 'white', eye: [1.4, 0.4, 4.0], look: [1.2, 0.9, 0], roll: 0.16,
-    a: p([0.9, 2.8, 0.1], 'jH', [6, 18], { to: [1.15, 0.45, 0.1], paint: '#14070b' }), v: p([1.2, 0, 0], 'down', [0, 12], { paint: '#1f9d42' }),
-    cues: [[22, 'hit', 1.2, 0.5, true], [22, 'ring', 1.2, 0.2, '#4fe06a', 3.4], [22, 'burst', 1.2, 0.5, '#bff7c8', 60], [22, 'shake', 0.24], [22, 'sound', 'big']] },
-  curtain(56, 'heavens', 'idle', [0, 56], { face: { smile: 1 }, at: [-0.15, -0.25, 0.5] }),
-];
+// ====================================================================== Peter Pan: SECOND STAR TO THE RIGHT
+// He takes you on the flight you were promised: dust, hand in hand over the rooftops, the star itself, and then he kicks you
+// through it, because somebody has to come back down. Exit: they come down like a meteor; he lands first.
+const secondStar: Take[] = reel([
+  // the dust falls on them, and their feet leave the floor
+  { len: 122, sky: 'night', cam: [[0.8, 1.25, 4.0], [0.6, 1.2, 0], 32, -0.07],
+    a: { clip: 'taunt~being-cocky', f: [6, 70], to: [0, 0.25, 0], yaw: [0, -0.3], face: SURE }, v: { clip: 'airHit', f: [2, 20], to: [1.25, -0.15, 0], ease: 'io', face: WIDE },
+    cameos: [{ kind: 'pixie', at: [-0.8, 2.2, 0.4], to: [2.4, 2.0, 0.2], arc: 0.35, clip: 'mage_soell_cast', rate: 1 }],
+    cuts: Array.from({ length: 12 }, (_, i): Cut => ({ kind: 'star', tint: '#fff6a0', at: [-0.5 + i * 0.24, 2.3, i % 2 ? 0.5 : -0.3], to: [-0.6 + i * 0.25, 0.1, i % 2 ? 0.5 : -0.3], size: 0.1 + (i % 3) * 0.04, rot: [0, 4], from: 16 + i * 7, soft: true })),
+    cues: [...named('#4fe06a'), [52, 'card', 'THINK HAPPY THOUGHTS', '#2740a0'], [100, 'sound', 'swing']] },
+  // got you
+  { len: 40, quick: true, sky: 'night', speed: 0.6, stop: 6, ease: 'out', cam: [[0.9, 1.2, 4.8], [0.9, 1.3, 0], 34, 0.1],
+    a: { clip: 'throw~grab-and-slam', f: [3, 16], ease: 'lin', to: [0.55, 0.1, 0], face: SMUG }, v: { clip: 'airHit', f: [20, 12], to: [1.15, -0.1, 0], face: WIDE },
+    hits: [[8, 1.0, 1.3, false]], on: [[2, 'word', 'UP WE GO!', 0.9, 2.5, '#4fe06a'], [14, 'dust', 0.8, 30]] },
+  // flat out for the sky, towing them by the collar, the town dropping away underneath
+  { len: 130, sky: 'heavens', rise: [0, 0.62], speed: 1, ease: 'in', cam: [[1.4, 5.0, 6.4], [1.1, 5.1, 0], 36, -0.12],
+    a: { clip: '6S', f: [10, 12], to: [1.3, 4.3, 0], spin: [0, -0.5], face: MAD }, v: { clip: 'airHit', f: [12, 44], to: [0.45, 3.2, 0], spin: [0, -1.1], face: WIDE },
+    cuts: clouds(1, 1.8, 7.6, 14, 3), cues: [[2, 'sound', 'super'], [40, 'sound', 'swing'], [84, 'sound', 'swing'], [84, 'word', 'DON\'T LOOK DOWN', 1.2, 5.8, '#bfe4ff']] },
+  // the star. It is enormous. The camera goes round the three of them
+  { len: 128, sky: 'stars', swing: { c: [1.1, 4.8, 0], a: -0.55, r: 5.6, y: 5.1 }, cam: [[0, 0, 0], [1.2, 5.0, 0], 34, 0.06],
+    a: { clip: 'walkB~floating', f: [0, 100], to: [0.4, 4.1, 0.2], yaw: [0, 0.3], face: SMUG }, v: { clip: 'airHit', f: [44, 30], to: [1.7, 3.9, 0], spin: [-1.1, 0.4], face: WIDE },
+    cuts: [{ kind: 'star', at: [2.6, 5.3, -2.2], size: [0.3, 4.6], rot: [0, 0.6], soft: true }, ...set('star', '#ffffff', [[-0.6, 6.2, -1.5, 0.3], [0.4, 6.7, -1.8, 0.22, 1], [-1.2, 4.6, -1.4, 0.26, 2]], { rot: [0, -1.2] })],
+    cues: [[14, 'card', 'SECOND STAR...', '#2740a0'], [72, 'card', '...TO THE RIGHT!', '#1f9d42'], [112, 'sound', 'swing']] },
+  // a somersault, and his heel sends them into it
+  { len: 38, quick: true, sky: 'stars', speed: 0.8, stop: 8, ease: 'out', cam: [[1.8, 5.0, 6.6], [1.8, 4.95, 0], 36, -0.09],
+    a: { clip: '2S~spin-flip-kick', f: [18, 34], ease: 'lin', to: [1.1, 4.2, 0.1], face: MAD }, v: { clip: 'airHit', f: [4, 22], to: [2.6, 4.3, -0.2], spin: [0.4, 4.4], face: OUCH },
+    cuts: [{ kind: 'star', at: [2.6, 5.3, -2.2], size: 4.6, rot: [0.6, 0.9], soft: true }], hits: [[24, 1.6, 4.9]] },
+  // it goes off like a firework, and he is all over them in the light of it: left, right, over the top
+  { len: 124, sky: 'gold', speed: 0.5, stop: 5, cam: [[2.1, 4.9, 5.4], [2.1, 4.95, 0], 35, 0.1],
+    a: { clip: '236S', f: [3, 30], to: [2.0, 4.1, 0.1], arc: 0.35, face: MAD }, v: { clip: 'airHit', f: [10, 48], to: [2.8, 4.0, 0], spin: [4.4, 16.96], face: OUCH },
+    cuts: [...debris('star', '#ffffff', [2.6, 5.3, -0.6], 20, 3.0, 0.55, 1)], hits: [[10, 2.1, 5.1], [17, 2.2, 5.2, false], [24, 2.4, 5.1]],
+    on: [[0, 'flash', '#fff6c0', 0.7], [0, 'card', 'AND STRAIGHT ON...', '#e8a00c']], cues: [[0, 'burst', 2.6, 5.3, '#fff6a0', 90], [0, 'sound', 'big']] },
+  // he climbs a little, turns over, and the light goes behind him
+  { len: 122, sky: 'ink', ease: 'io', cam: [[1.9, 4.7, 3.9], [1.9, 5.1, 0], 34, -0.14],
+    a: { clip: 'superIntro', f: [8, 46], to: [1.6, 4.35, 0.3], yaw: [0, -0.4], face: SMUG }, v: { clip: 'airHit', f: [48, 54], to: [2.9, 3.6, -0.2], spin: [16.96, 18.4], face: WIDE },
+    cuts: [{ kind: 'star', at: [1.7, 5.6, -1.6], size: [0.2, 2.6], rot: [0, 1.2], soft: true, from: 20 }],
+    cues: [[20, 'sound', 'super'], [56, 'card', '...TILL MORNING.', '#1f9d42'], [84, 'shake', 0.05], [108, 'sound', 'swing']] },
+  // the last kick, cut out of paper
+  { len: 32, quick: true, sky: 'white', stop: 12, ease: 'out', cam: [[2.4, 4.8, 5.8], [2.4, 4.75, 0], 36, 0.12],
+    a: { clip: 'jH', f: [3, 15], ease: 'lin', to: [2.2, 4.0, 0.1], paint: '#14070b' }, v: { clip: 'airHit', f: [2, 16], to: [3.1, 3.4, 0], spin: [18.4, 18.85], paint: '#1f9d42' },
+    hits: [[8, 2.7, 4.6]], on: [[0, 'ring', 2.7, 4.6, '#14070b', 4], [0, 'shake', 0.26]] },
+  // a falling star with somebody in it. He races them down and wins
+  { len: 136, sky: 'heavens', rise: [0.62, 0], speed: 1, ease: 'io', cam: HOME,
+    a: { clip: 'jump~stylish-flip', f: [2, 14], to: [0, 0, 0], arc: 0.5, face: SURE }, v: { clip: 'airHit', f: [16, 40], from: 0, to: HANDBACK, arc: -0.35, spin: [18.85, 37.7], face: WIDE },
+    cuts: [...clouds(1.2, 1.4, 6.0, 12, 5), ...debris('star', '#fff6a0', [0.9, 0.7, 0.2], 12, 1.8, 0.28, 112)],
+    cues: [[30, 'sound', 'swing'], [70, 'sound', 'swing'], [110, 'hit', 0.9, 1.1, true], [110, 'shake', 0.24], [110, 'sound', 'big'], [110, 'ring', 0.9, 0.05, '#fff6a0', 4], [110, 'dust', 0.9, 40], [114, 'card', 'GOOD MORNING!', '#1f9d42'], [126, 'flash', '#ffffff', 0.7]] },
+]);
 
 // ====================================================================== Red Riding Hood
-const theHunter: Shot[] = [
-  // Three beats, few cuts. She calls him (a held close-up). Then ONE wide shot, panning steadily with him from
-  // left to right: he rides in at full gallop behind her, time slows as the scythe goes up, it comes down once,
-  // and he rides out at speed. (The shot is split where the blow lands only so the victim can change pose; the
-  // camera carries straight on, so it reads as one take.) Last, her face: "GOOD BOY." The hooves follow the
-  // ground he covers, so slowing him down never makes him slide.
-  opening('blood', '#6e1420', {
-    len: 90, speed: 0, eye2: [0.66, 1.5, 1.9], fov: [32, 29], roll: [-0.1, -0.05],
-    a: p([0, 0, 0], 'superIntro', [10, 58], { yaw: -0.85, face: { angry: 0.6, smirk: 1 } }),
-    cues: [[0, 'sound', 'super'], [4, 'flash', '#6e1420', 0.4], [8, 'title'], [62, 'sound', 'big'], [62, 'shake', 0.04], [78, 'shake', 0.05]],
-  }),
-  { len: 92, sky: 'blood', speed: 0.25, ease: 'lin', fov: [34, 34],
-    eye: [-3.2, 1.25, 7.6], eye2: [0.38, 1.25, 7.6], look: [-2.6, 1.4, 0], look2: [0.47, 1.4, 0],
-    a: p([0, 0, 0.6], 'idle', [0, 60], { face: { smirk: 1 } }), v: p([1.6, 0, 0], 'block', [0, 30], { face: { wide: 1, open: 1 } }),
-    cameos: [
-      { kind: 'hunter', at: [-5.5, 0, -0.15], to: [-0.3, 0, -0.15], rate: 0.5, from: 0, till: 60 },
-      { kind: 'hunter', at: [-0.3, 0, -0.15], to: [0.43, 0, -0.15], rate: 0.3143, start: 11.14, from: 60, till: 92 },
-    ],
-    cues: [[6, 'shake', 0.05], [22, 'card', 'THE HUNTER', '#6e1420'], [40, 'shake', 0.05]] },
-  { len: 88, sky: 'blood', speed: 0.3, ease: 'lin', fov: [34, 34],
-    eye: [0.38, 1.25, 7.6], eye2: [3.8, 1.25, 7.6], look: [0.47, 1.4, 0], look2: [3.4, 1.4, 0],
-    a: p([0, 0, 0.6], 'idle', [60, 110], { face: { smirk: 1 } }),
-    v: p([1.6, 0, 0], 'airHit', [8, 52], { to: [4.2, 0, 0], arc: 1.4, spin: [0, 6.28], ease: 'out', face: OUCH }),
-    cameos: [
-      { kind: 'hunter', at: [0.43, 0, -0.15], to: [1.3, 0, -0.15], rate: 0.3143, start: 40, from: 0, till: 38 },
-      { kind: 'hunter', at: [1.3, 0, -0.15], to: [6.5, 0, -0.15], rate: 1, start: 14, from: 38, till: 88 },
-    ],
-    cuts: [{ kind: 'slash', at: [1.6, 1.2, 0.6], size: [0.6, 3.2], rot: [0.5, 0.2], from: 0, front: true }],
-    cues: [[0, 'hit', 1.6, 1.3, true], [0, 'shake', 0.18], [0, 'sound', 'big'], [3, 'card', 'REAPED!', '#c8202f'], [80, 'dust', 4.2, 30], [80, 'shake', 0.1]] },
-  { len: 60, sky: 'forest', ease: 'io', eye: [0.5, 1.45, 2.1], eye2: [0.4, 1.5, 1.9], look: [0.02, 1.45, 0], roll: [0.06, 0.02], fov: [30, 28],
-    a: p([0, 0, 0], 'superIntro', [44, 54], { yaw: -0.85, face: { angry: 0.5, smirk: 1 } }), v: p([3, 0, 0], 'idle', 0, { hide: true }),
-    cues: [[12, 'word', 'GOOD BOY.', 0.55, 1.75, '#ff5a4a']] },
-];
 
 const wolfBehind = (from: V3, to: V3, size: [number, number], extra: Partial<Cut> = {}): Cut => ({ kind: 'wolf', at: from, to, size, ...extra });
 const jaws = (x: number, y: number, at: number): Cut[] => [
@@ -285,23 +257,6 @@ const bigTeeth: Shot[] = [
 const zs = (x: number, y: number, from = 0): Cut => ({ kind: 'zzz', at: [x, y, 0.5], to: [x + 0.35, y + 0.75, 0.5], size: [0.2, 0.85], from, rot: [-0.2, 0.2] });
 const feathers = (x: number, y: number, n: number, spread: number, from = 0): Cut[] => circle('feather', n, [x, y, 0.55], spread, 0.34, { from, front: true });
 
-const sweetDreams: Shot[] = [
-  opening('dream', '#8f7bff', { a: p([0, 0, 0], 'superIntro', [10, 50], { yaw: -0.85, face: { blink: 1, smile: 1 } }), cuts: [zs(0.35, 1.7)] }),
-  { len: 58, sky: 'dream', speed: 0.4, ease: 'io', eye: [2.4, 0.7, 4.6], eye2: [1.2, 0.8, 4.4], look: [1.0, 1.2, 0], roll: -0.08,
-    a: p([-0.3, 0, 0], 'super', [0, 56]), v: p([1.25, 0, 0], 'hit', [0, 20], { face: OUCH }),
-    cameos: [0, 1, 2, 3, 4].map((i) => ({ kind: 'pillow' as const, key: `pillow${i}`, at: [1.0 + (i % 3) * 0.25, 4.2, (i % 2 ? 0.3 : -0.2)] as V3, to: [1.1 + (i % 3 - 1) * 0.6, 0.15, i % 2 ? 0.4 : -0.3] as V3, size: 1.8, spin: [0, 5] as [number, number], from: i * 8, till: i * 8 + 18 })),
-    cues: [[18, 'hit', 1.1, 1.6, true], [26, 'hit', 1.3, 1.2, true], [34, 'hit', 1.0, 1.5, true], [42, 'hit', 1.4, 1.0, true], [50, 'hit', 1.2, 1.4, true]] },
-  ...flurry(66, ['5H', '6S', '236S'], 12, 'dream'),
-  { len: 44, sky: 'thorn', ease: 'io', eye: [1.5, 1.3, 3.2], eye2: [1.6, 1.0, 3.8], look: [1.2, 1.1, 0], look2: [1.2, 0.8, 0], roll: [0, -0.18],
-    a: p([-0.2, 0, -0.2], 'taunt', [0, 40], { face: { blink: 1 } }), v: p([1.25, 0, 0], 'ko', [0, 22], { face: OUT, yaw: -0.5 }),
-    cuts: [zs(1.25, 1.8, 8)], cues: [[6, 'word', 'so sleepy...', 1.3, 2.3, '#c9b8ff']] },
-  { len: 34, sky: 'white', eye: [1.2, 1.4, 4.6], look: [1.25, 1.1, 0], roll: 0.14,
-    a: p([0.6, 3.0, 0.1], 'jH', [6, 18], { to: [1.0, 0.8, 0.1], paint: '#14070b' }), v: p([1.3, 0, 0], 'down', [0, 10], { paint: '#5a3fd0' }),
-    cameos: [{ kind: 'pillow', key: 'giant', at: [1.25, 5.0, 0], to: [1.25, 0.35, 0], size: 4.5, till: 20 }, { kind: 'pillow', key: 'giant', at: [1.25, 0.35, 0], size: 4.5, from: 21 }],
-    cuts: feathers(1.25, 0.6, 14, 2.3, 20),
-    cues: [[20, 'shake', 0.2], [20, 'sound', 'big'], [20, 'burst', 1.25, 0.7, '#ffffff', 60], [21, 'card', 'NIGHT NIGHT!', '#5a3fd0']] },
-  curtain(28, 'dream', 'idle', [0, 28], { face: { blink: 1, smile: 1 }, yaw: -0.6 }),
-];
 
 const thornsRound = (x: number, from: number): Cut[] => [-1.0, -0.55, 0.55, 1.0, -0.8, 0.8].map((dx, i): Cut =>
   ({ kind: 'thorn', at: [x + dx, -1.0, i > 3 ? -0.5 : 0.55], to: [x + dx * 0.9, 0.75 + (i % 3) * 0.22, i > 3 ? -0.5 : 0.55], size: [1.1, i > 3 ? 2.4 : 1.6], rot: [dx * 0.1, -dx * 0.25], from: from + i * 3, front: i < 4 }));
@@ -332,10 +287,73 @@ const hundredYears: Shot[] = [
   curtain(60, 'dream', 'idle', [0, 60], { face: { blink: 1, smile: 1 }, yaw: -0.6 }),
 ];
 
-export const SCRIPTS: Record<CharId, { super: Shot[]; ultra: Shot[] }> = {
-  goldilocks: { super: porridgeStorm, ultra: justRight },
-  snowwhite: { super: poisonedApple, ultra: glassCoffin },
-  pan: { super: neverGrowUp, ultra: secondStar },
-  redhood: { super: theHunter, ultra: bigTeeth },
-  star: { super: sweetDreams, ultra: hundredYears },
+
+// ====================================================================== the second cast
+/** What one of them needs for a super and an ultra: told with the same shots as the first five, from their own clips. */
+interface Tale {
+  colour: string; sky: Shot['sky']; sky2?: Shot['sky']; face: Actor['face']; cut: Cut['kind'];
+  /** The one-bar scene: a flurry (clips and the word that goes with each blow), the launch card and the landing card. */
+  flurry: string[]; words: string[]; launch: string; land: string;
+  /** The three-bar scene: three rounds of a card, a clip and the clip the victim takes it in, then a longer flurry and the last blow. */
+  rounds: [card: string, clip: string][]; flurry2: string[]; last: string; finishCard: string;
+}
+const castUltra = (t: Tale): Shot[] => [
+  opening(t.sky, t.colour, { len: 48, a: p([0, 0, 0], 'superIntro', [18, 62], { yaw: -0.85, face: t.face }), cuts: circle(t.cut, 7, [0, 1.45, -0.5], 1.0, 0.36) }),
+  ...t.rounds.map(([card, clip], k): Shot => ({
+    len: 66, sky: t.sky, speed: 0.3 + k * 0.1, ease: 'io', eye: [0.4 + k * 0.6, 1.2 + k * 0.1, 5.8 - k * 0.8], eye2: [1.2 + k * 0.4, 1.1, 5.2 - k * 0.6], look: [0.6, 1.1, 0], look2: [1.2 + k * 0.4, 1.1, 0], roll: [0.06 - k * 0.04, -0.04],
+    a: p([-0.3, 0, 0.3], clip, [0, 44], { face: t.face }), v: p([1.0, 0, 0], 'airHit', [6, 44], { arc: 0.8 + k * 0.4, to: [1.2 + k * 0.5, 0, 0], spin: [0, 3.14 * (k + 1)], face: OUCH }),
+    cuts: circle(t.cut, 4 + k * 2, [1.1, 1.2, 0.2], 0.9 + k * 0.3, 0.3),
+    cues: [[2, 'card', card, t.colour], [30, 'hit', 1.0, 1.1, true], [30, 'shake', 0.12 + k * 0.04], [30, 'sound', 'big'], [32, 'burst', 1.0, 1.1, t.colour, 30 + k * 12], [60, 'dust', 1.2 + k * 0.5, 20]],
+  })),
+  ...flurry(90, t.flurry2, 11, t.sky2 ?? t.sky),
+  { len: 40, sky: 'white', ease: 'in', eye: [0.6, 1.0, 4.6], look: [0.9, 1.4, 0], roll: [-0.1, -0.3], fov: [34, 26],
+    a: p([0.0, 0, 0], t.last, [0, 14], { size: [1, 1.7], paint: '#14070b' }), v: p([1.35, 0, 0], 'hit', 10, { paint: '#c8202f' }),
+    cues: [[26, 'hit', 1.3, 1.2, true], [26, 'shake', 0.2], [26, 'sound', 'big'], [28, 'flash', '#ffffff', 1]] },
+  { len: 56, sky: t.sky2 ?? t.sky, speed: 0.6, eye: [1.2, 1.4, 6.0], eye2: [2.6, 1.3, 6.4], look: [1.4, 1.3, 0], look2: [3.0, 1.0, 0], roll: 0.08,
+    a: p([0.1, 0, 0], t.last, 20, { size: [1.7, 1] }), v: p([1.3, 0.5, 0], 'airHit', [8, 50], { to: [3.6, 0, 0], arc: 2.2, spin: [0, 12.56], face: OUCH }),
+    cues: [[0, 'card', t.finishCard, t.colour], [0, 'burst', 1.3, 1.2, '#fff0b0', 60], [0, 'ring', 1.3, 1.2, '#ffffff', 4], [50, 'dust', 3.6, 36], [50, 'shake', 0.14]] },
+  curtain(60, t.sky2 ?? t.sky, 'win', [0, 60], { face: t.face, yaw: -0.5 }),
+];
+
+const wolfTale: Tale = {
+  colour: '#e8a24a', sky: 'forest', sky2: 'blood', face: MAD, cut: 'wolf',
+  flurry: ['5L', '5H', '2L', '5S', '6S', '5H'], words: ['HUFF!', '', 'PUFF!', '', '', ''], launch: 'AND BLOW...', land: 'YOUR HOUSE DOWN!',
+  rounds: [['STRAW!', '5H'], ['STICKS!', '6S'], ['BRICKS!', '2H']], flurry2: ['5H', '5S', '5L', '6S', '5H'], last: '5H', finishCard: 'ALL THREE PIGS!!',
+};
+const pinocchioTale: Tale = {
+  colour: '#e0b070', sky: 'dream', sky2: 'gold', face: SMUG, cut: 'shard',
+  flurry: ['5L', '5S', '5L', '6S', '2H', '5H'], words: ['I NEVER LIE!', '', 'NOT ONCE!', '', '', ''], launch: 'IT GROWS...', land: 'REAL BOY!',
+  rounds: [['I DID NOT!', '5S'], ['I NEVER!', '6S'], ['IT WAS NOT ME!', '5H']], flurry2: ['5L', '5S', '2H', '6S', '5H'], last: '6S', finishCard: 'WISHES COME TRUE!!',
+};
+const santaTale: Tale = {
+  colour: '#ff4a3d', sky: 'night', sky2: 'blood', face: MAD, cut: 'star',
+  flurry: ['5L', '5H', '2L', '5S', '6S', '5H'], words: ['NAUGHTY!', '', 'NICE!', '', 'NAUGHTY!', ''], launch: 'UP THE CHIMNEY!', land: 'COAL FOR YOU!',
+  rounds: [['NAUGHTY!', '5H'], ['VERY NAUGHTY!', '6S'], ['SO NAUGHTY!', '2H']], flurry2: ['5H', '5S', '5L', '6S', '5H'], last: '5H', finishCard: 'MERRY CHRISTMAS!!',
+};
+const jackTale: Tale = {
+  colour: '#7ed957', sky: 'forest', sky2: 'heavens', face: MAD, cut: 'thorn',
+  flurry: ['5L', '5H', '2L', '6S', '5S', '5H'], words: ['CHOP!', '', 'CHOP!', '', '', 'TIMBER!'], launch: 'UP THE STALK!', land: 'BEANSTALK!',
+  rounds: [['FEE!', '5H'], ['FI!', '6S'], ['FO!', '2H']], flurry2: ['5H', '5S', '5L', '6S', '5H'], last: '5H', finishCard: 'FUM!!',
+};
+const ducklingTale: Tale = {
+  colour: '#fff2a8', sky: 'cold', sky2: 'gold', face: MAD, cut: 'feather',
+  flurry: ['5L', '5H', '2L', '5S', '6S', '5H'], words: ['QUACK!', '', 'QUACK!', '', '', 'QUACK!'], launch: 'HONK?!', land: 'QUAAACK!',
+  rounds: [['QUACK!', '5H'], ['QUAAACK!', '6S'], ['HOOONK!', '2H']], flurry2: ['5H', '5S', '5L', '6S', '5H'], last: '5H', finishCard: 'QUAAAACK!!',
+};
+
+export const CAST_SCRIPTS: Record<'wolf' | 'pinocchio' | 'santa' | 'jack' | 'duckling', { super: Shot[]; ultra: Shot[] }> = {
+  wolf: { super: SUPERS.wolf, ultra: castUltra(wolfTale) },
+  pinocchio: { super: SUPERS.pinocchio, ultra: castUltra(pinocchioTale) },
+  santa: { super: SUPERS.santa, ultra: castUltra(santaTale) },
+  jack: { super: SUPERS.jack, ultra: castUltra(jackTale) },
+  duckling: { super: SUPERS.duckling, ultra: castUltra(ducklingTale) },
+};
+
+export const SCRIPTS: Record<CharId, { super: Take[]; ultra: Take[] }> = {
+  goldilocks: { super: SUPERS.goldilocks, ultra: justRight },
+  snowwhite: { super: SUPERS.snowwhite, ultra: glassCoffin },
+  pan: { super: SUPERS.pan, ultra: secondStar },
+  redhood: { super: SUPERS.redhood, ultra: bigTeeth },
+  star: { super: SUPERS.star, ultra: hundredYears },
+  ...CAST_SCRIPTS,
 };

@@ -468,15 +468,6 @@ function coat(g: G, shape: Path2D, base: number[], r: R, o: { line?: number; sha
 const path = (draw: (p: Path2D) => void) => { const p = new Path2D(); draw(p); return p; };
 
 const CUT: Record<string, { w?: number; h?: number; draw: (g: G, r: R, w: number, h: number) => void }> = {
-  apple: {
-    draw: (g, r) => {
-      coat(g, path((p) => { p.moveTo(256, 140); p.bezierCurveTo(330, 90, 440, 120, 440, 250); p.bezierCurveTo(440, 380, 350, 450, 300, 440); p.bezierCurveTo(280, 436, 270, 430, 256, 436); p.bezierCurveTo(242, 430, 232, 436, 212, 440); p.bezierCurveTo(162, 450, 72, 380, 72, 250); p.bezierCurveTo(72, 120, 182, 90, 256, 140); }), [200, 22, 30], r, { drip: [140, 380, 420] });
-      coat(g, path((p) => { p.moveTo(250, 150); p.quadraticCurveTo(240, 100, 270, 60); p.lineTo(282, 68); p.quadraticCurveTo(258, 104, 266, 150); p.closePath(); }), [86, 54, 30], r, { line: 10, hatch: false });
-      coat(g, path((p) => { p.moveTo(276, 90); p.quadraticCurveTo(330, 50, 380, 76); p.quadraticCurveTo(330, 120, 276, 90); }), [70, 150, 46], r, { line: 10, hatch: false });
-      // poison running over the top
-      coat(g, path((p) => { p.moveTo(120, 190); p.bezierCurveTo(180, 130, 330, 130, 392, 190); for (let x = 392; x >= 120; x -= 34) { p.lineTo(x, 214 + r(0, 60)); p.lineTo(x - 17, 205); } p.closePath(); }), [140, 230, 60], r, { line: 8, hatch: false, drip: [140, 380, 250] });
-    },
-  },
   bowl: {
     draw: (g, r) => {
       coat(g, path((p) => { p.ellipse(256, 280, 176, 44, 0, 0, TAU); }), [226, 196, 140], r, { line: 12, hatch: false, shade: [256, 300], shine: [220, 270] });

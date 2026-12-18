@@ -49,8 +49,8 @@ export const FACES: Face[] = [
 
 /** [role, what it letters, the face it wears] */
 export const ROLES = [
-  ['once', 'Cover: "Once Upon"', 'wonderland'],
-  ['brawl', 'Cover: "a BRAWL"', 'against'],
+  ['once', 'Cover: "Once Upon a"', 'wonderland'],
+  ['brawl', 'Cover: "BRAWL"', 'against'],
   ['book', 'Book story and chapters', 'wonderland'],
   ['dropcap', 'Book drop capitals', 'oldenglish'],
   ['numeral', 'Chapter numerals', 'caliburn'],
@@ -77,6 +77,11 @@ export const ROLES = [
   ['move-snowwhite', "Snow White's moves", 'oldenglish'],
   ['move-pan', "Peter Pan's moves", 'scratchy'],
   ['move-star', "Sleeping Beauty's moves", 'schlemihl'],
+  ['move-wolf', "The Wolf's moves", 'cyanide'],
+  ['move-pinocchio', "Pinocchio's moves", 'insertname'],
+  ['move-santa', "Santa's moves", 'alfa'],
+  ['move-jack', "Jack's moves", 'zona'],
+  ['move-duckling', "The Duckling's moves", 'helpme'],
 ] as const;
 export type Role = (typeof ROLES)[number][0];
 

@@ -38,6 +38,12 @@ function shade(hex: string, k: number) {
 }
 
 const bands = new Map<string, string>();
+const bandCanvases = new Map<string, HTMLCanvasElement>();
+/** The same dry-brush swipe as a canvas, to draw into other pictures. */
+export function gritCanvas(colour: string, seed = 1) {
+  gritBand(colour, seed);
+  return bandCanvases.get(colour + seed)!;
+}
 /**
  * A dry-brush swipe of paint, as a CSS url(): dozens of bristle lines dragged left to right, fat and wet where the
  * brush landed, splitting into separate hairs and running dry at the tail, flecks thrown off the end, and worn
@@ -83,6 +89,7 @@ export function gritBand(colour: string, seed = 1) {
     g.fill();
   }
   distress(g, r, 0.8);
+  bandCanvases.set(key, c);
   bands.set(key, (made = c.toDataURL()));
   return `url(${made})`;
 }
@@ -222,4 +229,91 @@ export function seamBurst(host: HTMLElement, colours: string[]) {
   sparks(host, [0.5, 0.5], colours, 110);
   sparks(host, [0.555, 0.12], colours, 40, Math.PI, 0.3);
   sparks(host, [0.445, 0.88], colours, 40, Math.PI, Math.PI + 0.3);
+}
+
+/**
+ * Paper torn by hand: each scrap gets its own ragged outline (small bites out of the long edges, a wobble on the short
+ * ones), a slightly different tone, a tilt, and a width of its own, so a menu of them never looks like a row of ribbons.
+ */
+export function tear(root: HTMLElement, selector: string, seed = 1, stagger = true) {
+  const tones = ['#f6ecd2', '#efe1bd', '#f3e7cc', '#ead9b2'];
+  root.querySelectorAll<HTMLElement>(selector).forEach((el, i) => {
+    const r = seeded(seed * 7907 + i * 131 + 7), w = el.offsetWidth, h = el.offsetHeight;
+    if (stagger) {
+      const width = 68 + r() * 26;
+      el.style.width = `${width}%`;
+      el.style.marginLeft = `${r() * (100 - width) * 0.9}%`;
+      el.style.marginRight = 'auto';
+    }
+    const pts: string[] = [];
+    const bite = () => (r() < 0.08 ? 1.5 + r() * 0.9 : 0.15 + r() * r() * 1.2);
+    const edge = (x0: number, y0: number, x1: number, y1: number, nx: number, ny: number, amp: number) => {
+      const n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0) / (amp * 2.6)));
+      for (let k = 0; k < n; k++) {
+        const t = k / n, d = bite() * amp;
+        pts.push(`${(x0 + (x1 - x0) * t + nx * d).toFixed(1)}px ${(y0 + (y1 - y0) * t + ny * d).toFixed(1)}px`);
+      }
+    };
+    const a = Math.max(2, Math.min(h * 0.06, 4.5));
+    edge(0, 0, w, 0, 0, 1, a);
+    edge(w, 0, w, h, -1, 0, a * 0.8);
+    edge(w, h, 0, h, 0, -1, a);
+    edge(0, h, 0, 0, 1, 0, a * 0.8);
+    el.style.clipPath = `polygon(${pts.join(',')})`;
+    el.style.setProperty('--tone', tones[Math.floor(r() * tones.length)]);
+    el.style.setProperty('--tilt', `${((r() - 0.5) * 2.6).toFixed(2)}deg`);
+  });
+}
+
+/** The picture as a flat black cut-out: its own outline, filled solid. A `rim` puts a thin light edge round it, so
+ *  cut-outs standing in front of each other still read as separate shapes. */
+export function silhouette(source: HTMLCanvasElement, fill = '#0a070d', rim = '') {
+  const w = source.width, h = source.height;
+  const [flat, f] = canvas(w, h);
+  f.drawImage(source, 0, 0);
+  f.globalCompositeOperation = 'source-in';
+  f.fillStyle = fill;
+  f.fillRect(0, 0, w, h);
+  if (!rim) return flat;
+  const [c, g] = canvas(w, h), edge = Math.max(2, Math.round(w / 90));
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    g.drawImage(flat, Math.cos(a) * edge, Math.sin(a) * edge);
+  }
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = rim;
+  g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'source-over';
+  g.drawImage(flat, 0, 0);
+  return c;
+}
+
+/** A strip of black grass blades with a ragged top, as a CSS url(), to stand a row of figures on. */
+export function grass(seed = 5) {
+  const r = seeded(seed * 313 + 1), [c, g] = canvas(1600, 200);
+  g.fillStyle = '#0a070d';
+  g.beginPath();
+  g.moveTo(0, 200);
+  for (let x = 0; x <= 1600; x += 6) {
+    const blade = r() < 0.3 ? 40 + r() * 90 : 14 + r() * 26;
+    g.lineTo(x, 200 - 50 - blade);
+    g.lineTo(x + 3, 200 - 50 - blade * 0.2);
+  }
+  g.lineTo(1600, 200);
+  g.closePath();
+  g.fill();
+  return `url(${c.toDataURL()})`;
+}
+
+/**
+ * A thick, rough line of paint laid across a screen, behind everything: four drawings of the same stroke that swap a
+ * few times a second, so it boils like a hand-drawn line. Fills `host`'s background variables; the CSS does the rest.
+ */
+export function paintLine(host: HTMLElement, seed = 31) {
+  for (let k = 0; k < 4; k++) host.style.setProperty(`--l${k + 1}`, gritBand('#f4ead2', seed + k * 3));
+  host.style.setProperty('--l5', gritBand('#c22a35', seed + 17));
+  // laid along the seam of the two panels, from 57% across at the top to 43% at the bottom
+  const w = innerWidth, h = innerHeight;
+  host.style.setProperty('--ang', `${Math.atan2(h, -0.14 * w)}rad`);
+  host.style.setProperty('--len', `${Math.hypot(0.14 * w, h) * 1.2}px`);
 }

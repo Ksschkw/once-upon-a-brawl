@@ -88,7 +88,7 @@ export function textureOf(image: HTMLImageElement) {
 }
 
 const SKIES = ['porridge', 'cold', 'gold', 'poison', 'frost', 'night', 'blood', 'forest', 'dream', 'thorn', 'white', 'ink', 'heavens', 'stars'] as const;
-const CUTS = ['bowl', 'spoon', 'apple', 'coffin', 'star', 'zzz', 'thorn', 'wolf', 'jaw_top', 'jaw_bottom', 'slash', 'blob', 'feather', 'cloud', 'heart', 'shard', 'crown', 'splat_burst', 'splat_throw', 'splat_mist', 'splat_swipe'] as const;
+const CUTS = ['bowl', 'spoon', 'coffin', 'star', 'zzz', 'thorn', 'wolf', 'jaw_top', 'jaw_bottom', 'slash', 'blob', 'feather', 'cloud', 'heart', 'shard', 'crown', 'splat_burst', 'splat_throw', 'splat_mist', 'splat_swipe'] as const;
 export type Sky = (typeof SKIES)[number];
 export type CutKind = (typeof CUTS)[number];
 export const sky = (kind: Sky) => art(`sky/${kind}`);
@@ -114,7 +114,21 @@ const mineReady = () => Promise.all(MINE.map(async (name) => {
 }));
 
 /** Only what the opening book is drawn with: the author's own pictures and the book's two ornaments. */
-export const bookReady = () => Promise.all([mineReady(), ...['cut/initial', 'cut/fleuron'].map((n) => art(n).decode().catch(() => {}))]);
+/** The cast collage on the chapters page, with whoever is still locked blacked out (rendered from the cover studio). */
+export const chapterArt = Object.assign(new Image(), { src: asset('art/chapters.webp') });
+export const bookReady = () => Promise.all([mineReady(), chapterArt.decode().catch(() => {}), ...['cut/initial', 'cut/fleuron'].map((n) => art(n).decode().catch(() => {}))]);
+
+/** The stained-glass figures the book's pages are drawn with (tools/pipeline/portraits.py): one picture per fighter and pose. */
+export const PLATES = ['stand', 'fight', 'walk', 'power'] as const;
+const plates = new Map<string, HTMLImageElement>();
+export const plateOf = (id: string, kind: (typeof PLATES)[number]) => {
+  const key = `${id}_${kind}`;
+  let image = plates.get(key);
+  if (!image) plates.set(key, (image = Object.assign(new Image(), { src: asset(`art/book/${key}.webp`) })));
+  return image;
+};
+/** Asks for every plate of these fighters; resolves when they have all arrived (or failed, which leaves a page without its picture). */
+export const platesReady = (ids: readonly string[]) => Promise.all(ids.flatMap((id) => PLATES.map((k) => plateOf(id, k).decode().catch(() => {}))));
 
 let asked: Promise<void> | null = null;
 /** Ask for everything the screens and scenes draw with; resolves once it has arrived. Asked once, however often called. */

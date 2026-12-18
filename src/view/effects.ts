@@ -5,6 +5,7 @@ import { playSfx } from './audio';
 import { face } from './fonts';
 import { INK, PAINTS } from './ink';
 import { look } from './looks';
+import { freeStroke, paintStroke, stepStroke, type Stroke } from './stroke';
 import { art, cut, ready, textureOf, type CutKind } from './paint';
 
 function canvas(size: number, draw: (g: CanvasRenderingContext2D) => void, w = size, h = size) {
@@ -306,6 +307,7 @@ interface Particle extends Look { sprite: THREE.Sprite; age: number }
 export class Effects {
   shake = 0;
   private particles: Particle[] = [];
+  private strokes: Stroke[] = [];
   private hitStars = [painted('spark_hit', () => spikes(22, '#ff7b1c', '#d91e2a')), painted('spark_hit', () => spikes(26, '#ffaa28', '#e62e1c'))];
   private sweetStar = painted('spark_sweet', () => spikes(30, '#ffe042', '#ff5a14'));
   private coldStar = painted('spark_cold', () => spikes(16, '#58b4ff', '#1a5cff'));
@@ -415,10 +417,8 @@ export class Effects {
     const star = sweet ? this.sweetStar : this.hitStars[(Math.random() * this.hitStars.length) | 0];
     this.add(star, x, y, { w: size * 0.82, h: size * 0.82, life: heavy ? 13 : 8, angle: Math.random() * 6, spin: 0.03, grow: 0.4, flicker: heavy, add: true, order: 11 });
     if (heavy || sweet) {
-      const splat = sweet ? this.sweetSplatter : this.hitSplatters[(Math.random() * this.hitSplatters.length) | 0];
       const bolt = this.electricBolts[(Math.random() * this.electricBolts.length) | 0];
       const crack = this.inkCracks[(Math.random() * this.inkCracks.length) | 0];
-      this.add(splat, x, y, { w: size * 0.95, h: size * 0.95, life: 14, angle: Math.random() * 6, grow: 0.3, order: 10 });
       this.add(crack, x, y, { w: size * 1.0, h: size * 1.0, life: 12, angle: Math.random() * 6, grow: 0.25, order: 11 });
       this.add(bolt, x, y, { w: size * 1.0, h: size * 1.0, life: 10, angle: Math.random() * 6, grow: 0.3, flicker: true, add: true, order: 12 });
       this.add(this.cut, x, y, { w: size * 1.6, h: size * 0.6, life: 11, angle: dir * (-0.35 - Math.random() * 0.5) + (Math.random() - 0.5) * 0.3, grow: 0.35, add: true, order: 12 });
@@ -449,22 +449,41 @@ export class Effects {
     this.add(pick(INK.glow()), x, y, { w: size * 1.2, h: size * 1.2, life: Math.round((8 + level * 2) * quick), grow: 0.35, add: true, angle: tilt, flip: left, order: 12 }, style === 'light' ? 0xffc66b : tint(0));
     this.add(pick(INK.streaks()), x, y, { w: size * 1.2, h: size * 1.2, life: Math.round((7 + level * 2) * quick), grow: 0.25, add: true, angle: tilt, flip: left, flicker: level > 0, order: 14 });
     this.add(INK.glint()[0], x, y, { w: size * 0.75, h: size * 0.75, life: 5 + level, grow: 0.6, add: true, angle: Math.random() * 0.8, order: 15 });
-    // the blow itself from the impact flipbooks (public/vfx): a burst on every hit, a ring from a heavy up, smoke
-    // on a super or a knockout; no slash sheets, which read as a blade
+    // the blow itself from the impact flipbooks (public/vfx). A jab is the glow, the streak, the glint and one burst.
+    // A heavy adds a ring, a crack of lightning, an ink crack and a slash cut; a super or a knockout adds the slash
+    // flipbook, smoke and a swipe of the striker's paint. Never a splatter: paint stays in strokes.
     const warm = style === 'light' || level === 0 ? 0xffd08a : tint(0);
     this.playSheet(pick(this.vfxImpacts), x, y, { w: size, h: size, life: Math.round((12 + level * 2) * quick), angle: Math.random() * 6, grow: 0.3, flicker: level >= 2, order: 12 }, warm);
-    if (level >= 1) this.playSheet(pick(this.vfxRings), x, y, { w: size * 0.95, h: size * 0.95, life: 14 + level * 2, grow: 0.5, order: 11 }, warm);
-    if (level >= 2) this.playSheet(pick(this.vfxSmoke), x, y, { w: size * 0.85, h: size * 0.85, life: 18, angle: Math.random() * 6, grow: 0.45, rise: 0.006, order: 9 }, 0xe8d8c8);
-    // and one round splash of the striker's paint a blow, thrown the way the striking hand, foot or weapon was
-    // travelling (straight through when that isn't known): blunt, never a tapered stroke, never a stack of them
-    if (style !== 'light' && level >= 1) {
-      const [hx, hy] = heading ?? [dir, 0];
-      const back = hx < 0, angle = back ? Math.atan2(-hy, -hx) : Math.atan2(hy, hx);
-      const reach = (0.22 + 0.06 * level) * size;
-      this.add(pick(INK.flick()), x + hx * reach, y + hy * reach, { add: false, order: 10, hold: 0.62, flip: back, angle, vy: 0, w: size * (0.9 + 0.05 * level), h: size * (0.9 + 0.05 * level), life: 26 + level * 4, grow: 0.06, gravity: 0.0005 }, tint(0));
+    if (level >= 1) {
+      this.playSheet(pick(this.vfxRings), x, y, { w: size * 0.95, h: size * 0.95, life: 14 + level * 2, grow: 0.5, order: 11 }, warm);
+      this.add(pick(this.electricBolts), x, y, { w: size * 0.95, h: size * 0.95, life: 10, angle: Math.random() * 6, grow: 0.3, flicker: true, add: true, order: 13 });
+      this.add(pick(this.inkCracks), x, y, { w: size * 0.9, h: size * 0.9, life: 12, angle: Math.random() * 6, grow: 0.25, order: 11 });
+      this.add(this.cut, x, y, { w: size * 1.5, h: size * 0.55, life: 11, angle: dir * (-0.35 - Math.random() * 0.5) + (Math.random() - 0.5) * 0.3, grow: 0.35, add: true, order: 13 }, warm);
+    }
+    if (level >= 2) {
+      this.playSheet(pick(this.vfxSlashes), x, y, { w: size * 1.35, h: size * 0.95, life: 14, angle: dir * (-0.3 - Math.random() * 0.45), grow: 0.25, order: 13 }, warm);
+      this.playSheet(pick(this.vfxSmoke), x, y, { w: size * 0.85, h: size * 0.85, life: 18, angle: Math.random() * 6, grow: 0.45, rise: 0.006, order: 9 }, 0xe8d8c8);
+    }
+    // a long swipe of the striker's paint through it, only for the big ones: a super is one, a knockout a crossing pair.
+    // Jabs, heavies and ordinary specials keep the plain sparks and splash.
+    if (style !== 'light' && level >= 2) {
+      const [hx, hy] = heading ?? [dir, 0.12];
+      const reach = (1.1 + level * 0.25) * size * 1.5, thick = 0.42 + level * 0.06;
+      this.swipe(x, y, [hx, hy], reach, thick, tint(0), tint(1), 1);
+      if (level >= 3) this.swipe(x, y, [hx * 0.6 - hy * 0.8, hy * 0.6 + hx * 0.8 + 0.3], reach * 0.9, thick * 0.8, tint(1), tint(0), -1);
     }
     this.shards(x, y, dir, style === 'light' ? 0xffe2a8 : tint(0), [3, 10, 14, 18][level], [0.035, 0.085, 0.1, 0.12][level], level >= 2);
     this.shake = Math.max(this.shake, [0.02, 0.095, 0.12, 0.14][level]);
+  }
+
+  /** A swipe of the striker's paint through the point of a blow, along the way the hand or foot was travelling. */
+  swipe(x: number, y: number, heading: [number, number], length: number, width: number, colour: number, edge: number, bend = 1) {
+    const len = Math.hypot(heading[0], heading[1]) || 1, hx = heading[0] / len, hy = heading[1] / len;
+    const px = -hy * bend, py = hx * bend;                                // to the side: the arc bows this way
+    const at = (along: number, side: number) => new THREE.Vector3(x + hx * along * length + px * side * length, y + hy * along * length + py * side * length, 0.45);
+    const stroke = paintStroke([at(-0.75, 0.32), at(-0.25, 0.17), at(0.25, 0.06), at(0.8, -0.1)], width, colour, edge);
+    this.scene.add(stroke.mesh);
+    this.strokes.push(stroke);
   }
 
   /** Big radial shockwave + impact burst for supers, counters, armor, and K.O.s. */
@@ -509,6 +528,13 @@ export class Effects {
 
   update() {
     this.shake *= 0.82;
+    for (let i = this.strokes.length - 1; i >= 0; i--) {
+      if (stepStroke(this.strokes[i])) {
+        this.scene.remove(this.strokes[i].mesh);
+        freeStroke(this.strokes[i]);
+        this.strokes.splice(i, 1);
+      }
+    }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.age++;
@@ -540,8 +566,8 @@ let audio: AudioContext | undefined;
 window.addEventListener('keydown', () => (audio ??= new AudioContext()), { once: true });
 
 /** A wooden thock: a falling tone plus a burst of noise. */
-export function sound(kind: 'swing' | 'hit' | 'block' | 'big' | 'heavy' | 'super') {
-  if (playSfx(kind)) return;
+export function sound(kind: 'swing' | 'hit' | 'block' | 'big' | 'heavy' | 'super', char?: string) {
+  if (playSfx(kind, char)) return;
   if (!audio) return;
   if (kind === 'heavy' || kind === 'super') {          // a chest thump under the crack, or a rising charge
     const osc = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;

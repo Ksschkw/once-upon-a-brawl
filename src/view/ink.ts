@@ -204,18 +204,31 @@ function specks(rand: Rand, count: number, cone: number, near: number, far: numb
   });
 }
 
-/** Light hit: a flick of paint off the contact point, thrown forward. */
+/** A splash: a spiky crown of paint with long flung drops, thrown forward, and a fine spray of specks round it. */
 function flick(rand: Rand) {
   return texture(512, 512, (g) => {
-    const shapes: Shape[] = [blob(rand, -60, 0, 58 + rand() * 14, 0.28)];
-    const heads = 5 + Math.floor(rand() * 3);
+    // spikes of every length round the body, longest ahead of it; worked out here once, so both passes draw the same shape
+    const n = 26 + Math.floor(rand() * 8), radii = Array.from({ length: n * 2 }, (_, i) => {
+      const a = (i / (n * 2)) * Math.PI * 2, ahead = 0.5 + 0.5 * Math.cos(a);
+      return i % 2 ? 22 + rand() * 14 : 42 + rand() * 38 + ahead * ahead * rand() * 120;
+    });
+    const crown: Shape = (gg) => {
+      radii.forEach((r, i) => {
+        const a = (i / radii.length) * Math.PI * 2, x = -50 + Math.cos(a) * r, y = Math.sin(a) * r * 0.86;
+        if (i) gg.lineTo(x, y);
+        else gg.moveTo(x, y);
+      });
+      gg.closePath();
+    };
+    const shapes: Shape[] = [crown, blob(rand, -50, 0, 34 + rand() * 10, 0.3)];
+    const heads = 9 + Math.floor(rand() * 5);
     for (let i = 0; i < heads; i++) {
-      const a = (rand() - 0.5) * 1.3, d = 80 + rand() * 120;
-      shapes.push(drop(Math.cos(a) * d - 20, Math.sin(a) * d, 10 + rand() * 12, 40 + rand() * 50));
+      const a = (rand() - 0.5) * 1.9, d = 110 + rand() * 120;
+      shapes.push(drop(Math.cos(a) * d - 30, Math.sin(a) * d, 5 + rand() * rand() * 15, 30 + rand() * 80));
     }
-    shapes.push(...specks(rand, 22, 1.7, 70, 230, 7));
-    inked(g, shapes, 5);
-    distress(g, rand, 0.9);
+    shapes.push(...specks(rand, 70, 2.6, 60, 245, 6));
+    inked(g, shapes, 4);
+    distress(g, rand, 1.15);
   });
 }
 
@@ -318,4 +331,9 @@ export const PAINTS: Record<string, string[]> = {
   pan: ['#4fe06a', '#ffd23a', '#e9fff0'],
   redhood: ['#e8323c', '#2a1218', '#ffd9c9'],
   star: ['#8f7bff', '#ff8ad8', '#fff3b0'],
+  wolf: ['#e8a24a', '#3a2418', '#fff0d0'],
+  pinocchio: ['#e0b070', '#7a3d18', '#fff1d8'],
+  santa: ['#ff3b30', '#ffffff', '#1d1d1d'],
+  jack: ['#7ed957', '#3a7a22', '#f3ffd8'],
+  duckling: ['#ffe96a', '#ffffff', '#ff9a2a'],
 };

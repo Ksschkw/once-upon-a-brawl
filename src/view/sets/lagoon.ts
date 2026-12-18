@@ -3,7 +3,7 @@
 // keep still. The jetty, where they fight, is wide and flat.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Motes, canvas, dice, glow, inked, noise2, outline, scatter, toon, type Scenery } from './kit';
+import { Motes, canvas, dice, glow, inked, noise2, outline, prop, scatter, toon, type Scenery } from './kit';
 
 const DECK = 0xffffff, POST = 0x5c3a26, ROCK = 0x56627a, FOG = 0x0f2240;
 
@@ -306,22 +306,12 @@ function pirateShip() {
   return g;
 }
 
-/** A palm on a little island: a curved trunk and a crown of drooping fronds. */
+/** A palm on a little island: a real palm model, leaning a little. */
 function palm(h: number, lean: number) {
-  const parts: THREE.BufferGeometry[] = [], segs = 7;
-  for (let i = 0; i < segs; i++) {
-    const t = i / segs;
-    parts.push(new THREE.CylinderGeometry(0.11 - t * 0.04, 0.13 - t * 0.04, h / segs + 0.02, 6).translate(lean * t * t * h * 0.4, (t + 0.5 / segs) * h, 0));
-  }
-  const trunk = new THREE.Mesh(mergeGeometries(parts)!, toon(0x6a4a32));
-  const top = new THREE.Vector3(lean * h * 0.4, h, 0), fronds: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * Math.PI * 2;
-    fronds.push(new THREE.ConeGeometry(0.22, 1.9, 3).rotateX(Math.PI / 2).translate(0, -0.25, 0.95).rotateX(0.55).rotateY(a).translate(top.x, top.y, top.z));
-  }
-  const crown = new THREE.Mesh(mergeGeometries(fronds)!, toon(0x2f6a42));
   const g = new THREE.Group();
-  g.add(trunk, crown, outline(crown, 0.02));
+  const tree = prop('palm2', { height: h * 1.25, origin: 'base' });
+  tree.rotation.z = -lean * 0.3;
+  g.add(tree);
   return g;
 }
 

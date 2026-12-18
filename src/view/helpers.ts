@@ -6,9 +6,9 @@ import type { AssistKind } from '../sim/moves';
 import { Fighter, FighterAsset, loadGltf } from './fighter';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-type Kind = AssistKind | 'papa' | 'horse' | 'rider';
+type Kind = AssistKind | 'papa' | 'horse' | 'rider' | 'apple';
 type Model = Exclude<Kind, 'hunter'>;
-const HEIGHT: Record<Model, number> = { papa: 2.25, mama: 1.95, baby: 1.0, miner: 1.2, pixie: 0.6, horse: 1.8, rider: 1.9, pillow: 0.4 };
+const HEIGHT: Record<Model, number> = { papa: 2.25, mama: 1.95, baby: 1.0, miner: 1.2, pixie: 0.6, horse: 1.8, rider: 1.9, pillow: 0.4, apple: 0.34 };
 export const HELPER_HEIGHT = HEIGHT;
 const SIDE = THREE.MathUtils.degToRad(90);           // models face +Z; turned to face along the stage
 
@@ -52,6 +52,21 @@ function floorOf(map: THREE.Texture, floor: string): THREE.Texture {
 export function buildActor(asset: FighterAsset, height: number, kind?: Model): Actor {
   const lift = kind ? LIFT[kind] : undefined;
   const view = new Fighter(asset, 0xffffff, lift ? { inked: true } : {});
+  // Static props with no armature (such as the poisoned apple) still get toon shading and an ink outline.
+  const toOutline: THREE.Mesh[] = [];
+  view.root.traverse((o) => {
+    if (o instanceof THREE.Mesh && !(o instanceof THREE.SkinnedMesh)) {
+      const source = o.material as THREE.MeshStandardMaterial;
+      if (source && !(source instanceof THREE.MeshToonMaterial)) {
+        o.material = new THREE.MeshToonMaterial({ map: source.map, color: 0xffffff, side: THREE.DoubleSide });
+      }
+      toOutline.push(o);
+    }
+  });
+  for (const m of toOutline) {
+    if (kind === 'apple') continue; // apple texture already has crisp comic ink lines; backface hull spikes on thin curly stem
+    m.parent?.add(inked(m, 0.004));
+  }
   if (lift) view.root.traverse((o) => {
     const m = (o as THREE.Mesh).material;
     if (!(m instanceof THREE.MeshToonMaterial)) return;
@@ -137,7 +152,7 @@ function inked(mesh: THREE.Mesh, width: number): THREE.Group {
   const p = hull.attributes.position, n = hull.attributes.normal;
   for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) + n.getX(k) * width, p.getY(k) + n.getY(k) * width, p.getZ(k) + n.getZ(k) * width);
   const line = new THREE.Mesh(hull, new THREE.MeshBasicMaterial({ color: 0x0b0608, side: THREE.BackSide }));
-  line.position.copy(mesh.position); line.rotation.copy(mesh.rotation);
+  line.position.copy(mesh.position); line.rotation.copy(mesh.rotation); line.scale.copy(mesh.scale);
   g.add(mesh, line);
   return g;
 }

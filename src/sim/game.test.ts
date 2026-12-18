@@ -301,9 +301,10 @@ describe('cinematic supers', () => {
     const g = rich();
     step(g, [S | H, 0]);
     for (let i = 0; i < 200 && !g.cinema; i++) step(g, [0, 0]);
-    expect(g.cinema?.length).toBe(330);
+    const length = ROSTER.goldilocks.moves.super.cinema!;
+    expect(g.cinema?.length).toBe(length);
     expect(g.f[1].hp).toBe(MAX_HP);
-    run(g, 340);
+    run(g, length + 10);
     expect(g.cinema).toBeNull();
     expect(g.f[1].hp).toBeLessThan(MAX_HP - 200);
     expect(g.f[1].state === 'airHit' || g.f[1].state === 'down').toBe(true);
@@ -316,7 +317,8 @@ describe('cinematic supers', () => {
     expect(g.f[0].move).toBe('ultra');
     expect(g.f[0].meter).toBe(0);
     for (let i = 0; i < 200 && !g.cinema; i++) step(g, [0, 0]);
-    expect(g.cinema?.length).toBe(570);
+    expect(g.cinema?.length).toBe(ROSTER.goldilocks.moves.ultra.cinema);
+    expect(g.cinema!.length).toBeGreaterThan(ROSTER.goldilocks.moves.super.cinema!);
   });
 
   it('with less than three bars it is the ordinary super', () => {
@@ -358,7 +360,7 @@ const landed = (g: Game) => {
   }
   return blows;
 };
-const chars = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star'] as const;
+const chars = ['goldilocks', 'snowwhite', 'pan', 'redhood', 'star', 'wolf', 'pinocchio', 'santa', 'jack', 'duckling'] as const;
 
 describe('combo finishers', () => {
   it('every fighter has a chain of their own', () => {
@@ -506,8 +508,8 @@ describe('MAX mode', () => {
 });
 
 describe('short ultimates', () => {
-  const WAY: Record<string, number[]> = { fb: [RIGHT, 0, LEFT], bf: [LEFT, 0, RIGHT], ff: [RIGHT, 0, RIGHT] };
-  const own = { goldilocks: 'fb', pan: 'bf', redhood: 'ff' } as const;
+  const WAY: Record<string, number[]> = { fb: [RIGHT, 0, LEFT], bf: [LEFT, 0, RIGHT], ff: [RIGHT, 0, RIGHT], bb: [LEFT, 0, LEFT], db: [DOWN, LEFT], df: [DOWN, RIGHT] };
+  const own = { goldilocks: 'fb', pan: 'bf', redhood: 'ff', wolf: 'bb', pinocchio: 'db', jack: 'df', duckling: 'charge' } as const;
   /** The motion, then L + K on its last direction, from player one on the left facing right. */
   const press = (g: Game, way: number[]) => {
     for (const d of way.slice(0, -1)) { step(g, [d, 0]); step(g, [d, 0]); }
@@ -520,7 +522,7 @@ describe('short ultimates', () => {
     expect(have.length).toBeLessThan(chars.length);
     expect(new Set(have.map((c) => own[c as keyof typeof own])).size).toBe(have.length);
   });
-  for (const who of ['goldilocks', 'pan', 'redhood'] as const) {
+  for (const who of ['goldilocks', 'pan', 'redhood', 'wolf', 'pinocchio', 'jack'] as const) {
     it(`${who}: the trigger lands and every blow follows, for one bar`, () => {
       const g = createGame(false, who, 'goldilocks');
       g.f[0].x = -300; g.f[1].x = 300; g.f[0].meter = 1000;
@@ -556,5 +558,28 @@ describe('short ultimates', () => {
     press(s, WAY.fb);
     for (let i = 0; i < 4 && s.f[0].move !== 'super'; i++) step(s, [0, 0]);
     expect(s.f[0].move).toBe('super');
+  });
+});
+
+describe('strings are easier to land', () => {
+  it('says which button carries a chain on, and which ends it', async () => {
+    const { nextBlows } = await import('./moves');
+    expect(nextBlows('goldilocks', 'j')).toEqual(['K', 'J']);                    // her combo goes J, K, L; her second string J, J, K
+    expect(nextBlows('snowwhite', 'd')).toEqual(['J']);                          // her other string starts low: down + J, then J
+    expect(nextBlows('goldilocks', 'jk')).toEqual(['L']);
+    expect(nextBlows('snowwhite', 'j')).toEqual(['J']);                          // her march goes J, J, K
+    expect(nextBlows('goldilocks', '')).toEqual([]);
+  });
+
+  it('keeps a link open for 12 idle frames after a blow recovers', () => {
+    const g = close();
+    g.f[0].x = -250; g.f[1].x = 250;
+    step(g, [L, 0]);
+    for (let i = 0; i < 60 && !(g.f[0].moveHit); i++) step(g, [0, 0]);
+    expect(g.f[0].moveHit).toBe(true);
+    while (g.f[0].state === 'attack') step(g, [0, 0]);
+    run(g, 12);
+    step(g, [H, 0]);
+    expect(g.f[0].prev).toBe('5L');                                              // still counted as the previous link
   });
 });
