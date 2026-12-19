@@ -166,15 +166,14 @@ const whatBigTeeth: Beat[] = [
     cam: [[32, 0.9, 0.4, 4.2, -0.3, 36, 0.1, 1.5], [74, 0.8, -0.3, 5.4, -0.3, 39, -0.08, 1.7], [112, 0.8, 0.2, 4.6, 0, 36, 0.06, 1.2]],
     a: { m: [[0, 'taunt~taunt-3', 10], [50, 'taunt~taunt-3', 60], [56, 'run', 0], [80, '6S', 0], [98, '6S', 14], [120, '6S', 34]], p: [[94, 2.0, 0, 0, 36]], face: MAD },
     v: { m: [[0, 'airHit', 24], [14, 'down', 4], [44, 'getup', 0], [70, 'getup', 22], [76, 'hitHeavy', 8], [98, 'airHit', 2]], p: [[129, 4.6, 0.9, 0, 31]], face: WIDE },
-    props: [{ k: 'wolfhead', tint: 'shadow', at: [6.4, 1.6, -3.2], to: [5.0, 2.3, -2.2], size: 1.6, size2: 4.6, rot: [0, 2.6, 0], from: 6, till: 131, ease: 'io' }], hits: [[98, 1.1, true, 'GO AND SEE.']],
+    hits: [[98, 1.1, true, 'GO AND SEE.']],
     cues: [[10, 'sound', 'heavy'], [10, 'shake', 0.08], [26, 'card', 'WHAT BIG EARS...', '#b0101f'], [60, 'shake', 0.1], [60, 'sound', 'heavy']] },
   // caught between the two halves of its mouth, and it is not a quick eater
   { len: 136, sky: 'blood', speed: 0.5,
     cam: [[24, 1, -0.5, 5.2, 0, 38, -0.12, 1.0], [52, 1, 0.2, 4.4, 0.1, 36, 0.1, 1.0], [86, 0.9, -0.3, 5, -0.2, 37, -0.1, 1.1], [135, 0.8, 0.3, 4.6, 0, 36, 0.06, 1]],
     a: { m: [[0, 'taunt~insult', 10], [80, 'taunt~insult', 90], [90, 'taunt~mutant-flexing-muscles', 20]], p: [[60, 2.8, 0, 0.5, 50]], face: SMUG },
     v: { m: [[0, 'airHit', 24], [46, 'airHit', 2], [78, 'airHit', 4], [108, 'airHit', 4]], p: [[30, 4.8, 0.9, 0, 30], [64, 4.7, 1.1, 0, 14], [94, 4.9, 0.9, 0, 14]], spin: [[90, TAU, 40]], face: WIDE },
-    // the wolf's own head lunging in from the trees, three bites
-    props: [[22, 52], [60, 78], [90, 108]].map(([from, till], i): Prop => ({ k: 'wolfhead', tint: 'shadow', at: [9.4, 2.9 + i * 0.3, -1.4], to: [6.1, 1.75, -0.75], size: 3 + i * 0.5, rot: [0, 2.75, [0.1, -0.14, 0.06][i]!], from, till: till! + (i === 2 ? 27 : 6), ease: 'in' })).concat(debris('shard', '#fbf4e2', [4.8, 1.2, 0], 10, 3, 0.2, 108)),
+    props: debris('shard', '#fbf4e2', [4.8, 1.2, 0], 10, 3, 0.2, 108),
     cues: [[4, 'card', 'WHAT BIG TEETH...', '#14070b'], ...[52, 78, 108].flatMap((t, i): Beat['cues'] & object => [[t, 'hit', 4.8, 1.3, i === 2], [t, 'sound', i === 2 ? 'big' : 'heavy'], [t, 'shake', 0.14 + i * 0.05], [t + 1, 'word', ['CHOMP', 'CHOMP', 'GULP!'][i]!, 4.9, 3.2, '#ff5a3c']]), [112, 'card', 'ALL THE BETTER.', '#c8202f']] },
   { len: 32, quick: true, sky: 'white', cam: [[8, 0.6, 0.1, 5, -0.2, 38, -0.1], [31, 0.7, -0.15, 5.2, 0.1, 37, 0.03]],
     a: { m: [[0, '236S~back-flip-to-uppercut', 9], [5, '236S~back-flip-to-uppercut', 13], [31, '236S~back-flip-to-uppercut', 26]], p: [[5, 3.8, 0.3, 0, 5], [31, 4.1, 1.4, 0, 20]], paint: '#14070b' }, v: { p: [[31, 5.1, 2.4, 0, 26]], paint: '#c8202f' },
@@ -191,7 +190,7 @@ const whatBigTeeth: Beat[] = [
   { len: 136, sky: 'forest', speed: 0.2, cut: 'a shock: from the slam straight to the path, as if she had never left it',
     cam: [[0, 0.3, 0.5, 3.2, 0.2, 32, 0.08, 1.2], [44, 0.2, -0.4, 2.6, 0, 30, -0.08, 1.3], [96, 0.5, 0.2, 4.4, 0.1, 34, 0.06, 0.9]],
     a: { m: [[0, 'taunt~taunt-2', 20], [58, 'taunt~taunt-2', 78], [66, '2H', 0], [108, '2H', 6], [118, '2H', 10]], p: [[0, 0, 0, 0]], face: SMUG }, v: { m: [[0, 'down', 20], [20, 'getup', 0], [60, 'getup', 22], [68, 'hitHeavy', 8], [118, 'airHit', 2]], p: [[0, 1.5, 0, 0], [70, 0.95, 0, 0, 40], handback(135, 15)], spin: [[0, 0, 1]], face: OUT },
-    props: [{ k: 'wolfhead', tint: 'shadow', at: [2.6, 0.7, -1.8], size: 2.6, rot: [0, 2.8, 1.1] }, ...fall('leaf', '#8a3a2c', 0.6, 3, 16, 0.26, 1, 135), { k: 'moon', at: [1, 6.2, -9], size: 3 }], hits: [[118, 0.9, true, 'NO.']],
+    props: [...fall('leaf', '#8a3a2c', 0.6, 3, 16, 0.26, 1, 135), { k: 'moon', at: [1, 6.2, -9], size: 3 }], hits: [[118, 0.9, true, 'NO.']],
     cues: [[0, 'flash', '#14070b', 0.6], [22, 'card', 'ANY MORE QUESTIONS?', '#b0101f'], [80, 'sound', 'swing'], [118, 'burst', 1, 1, '#ff8a70', 60]] },
 ];
 
