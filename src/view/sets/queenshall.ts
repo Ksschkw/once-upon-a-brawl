@@ -213,26 +213,36 @@ const beamTex = canvas(64, 256, (g) => {
   g.fillRect(0, 0, 64, 256);
 });
 
-/** The face that wakes in the glass: a pale mask, eyes and mouth hollow. */
-const faceTex = canvas(256, 256, (g) => {
-  const soft = g.createRadialGradient(128, 120, 10, 128, 120, 120);
-  soft.addColorStop(0, 'rgba(220,255,235,0.9)');
-  soft.addColorStop(0.7, 'rgba(160,230,210,0.35)');
-  soft.addColorStop(1, 'rgba(160,230,210,0)');
-  g.fillStyle = soft;
-  g.beginPath(); g.ellipse(128, 128, 78, 104, 0, 0, Math.PI * 2); g.fill();
-  g.globalCompositeOperation = 'destination-out';
-  g.fillStyle = 'rgba(0,0,0,0.95)';
-  for (const x of [96, 160]) { g.beginPath(); g.ellipse(x, 108, 20, 10, x < 128 ? 0.2 : -0.2, 0, Math.PI * 2); g.fill(); }
-  g.beginPath(); g.ellipse(128, 182, 22, 9, 0, 0, Math.PI * 2); g.fill();
-  g.fillRect(124, 120, 8, 34);
+/** The face that wakes in the glass: a plain green theatre mask, the smiling one. Its eyes and mouth are left out: the
+ *  glass cuts those itself, so that it can blink and speak. */
+const faceTex = canvas(512, 768, (g) => {
+  const INKY = '#0d2620', SHADE = '#3fa577';
+  const both = (draw: () => void) => { for (const s of [1, -1]) { g.save(); g.translate(256, 384); g.scale(s, 1); draw(); g.restore(); } };
+  const half = () => { g.beginPath(); g.moveTo(-1, -196); g.bezierCurveTo(60, -196, 120, -214, 172, -236); g.bezierCurveTo(184, -130, 184, -10, 150, 88); g.bezierCurveTo(124, 162, 70, 222, -1, 226); g.closePath(); };
+  both(() => { half(); g.lineJoin = 'round'; g.lineWidth = 22; g.strokeStyle = INKY; g.stroke(); });
+  const skin = g.createLinearGradient(100, 150, 420, 620);
+  skin.addColorStop(0, '#c9f7d2'); skin.addColorStop(0.55, '#8fe3ab'); skin.addColorStop(1, '#5cc48e');
+  both(() => { half(); g.fillStyle = skin; g.fill(); });
+  // one side in shade, as if lit from the window
+  g.save(); g.translate(256, 384); half(); g.clip(); g.fillStyle = SHADE;
+  g.beginPath(); g.moveTo(190, -250); g.bezierCurveTo(140, -120, 168, 20, 96, 130); g.quadraticCurveTo(56, 196, -10, 214); g.lineTo(60, 260); g.lineTo(220, 120); g.closePath(); g.fill(); g.restore();
+  both(() => {
+    g.lineCap = 'round'; g.strokeStyle = SHADE; g.lineWidth = 13;                                          // arched brows
+    g.beginPath(); g.moveTo(34, -128); g.quadraticCurveTo(80, -176, 136, -132); g.stroke();
+  });
+  // a plain wedge of a nose
+  g.save(); g.translate(256, 384);
+  g.fillStyle = SHADE; g.beginPath(); g.moveTo(6, -92); g.lineTo(30, 34); g.quadraticCurveTo(14, 48, 0, 46); g.closePath(); g.fill();
+  g.fillStyle = '#d9fbe0'; g.beginPath(); g.moveTo(-8, -92); g.lineTo(7, -92); g.lineTo(8, 38); g.lineTo(-10, 40); g.closePath(); g.fill();
+  g.strokeStyle = INKY; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(-22, 38); g.quadraticCurveTo(0, 56, 30, 36); g.stroke();
+  g.restore();
 });
 
 /** The Magic Mirror's glass: the room reflected, misted violet and teal, with a face that comes and goes. */
 function mirrorGlass(rx: number, ry: number) {
   const shader = {
     name: 'MagicMirror',
-    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, time: { value: 0 }, face: { value: 0 }, tFace: { value: faceTex } },
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, time: { value: 0 }, face: { value: 0 }, talk: { value: 0 }, blink: { value: 0 }, tFace: { value: faceTex } },
     vertexShader: /* glsl */`
       uniform mat4 textureMatrix;
       varying vec4 vMirror;
@@ -247,6 +257,8 @@ function mirrorGlass(rx: number, ry: number) {
       uniform sampler2D tFace;
       uniform float time;
       uniform float face;
+      uniform float talk;
+      uniform float blink;
       varying vec4 vMirror;
       varying vec2 vUv;
       void main() {
@@ -260,8 +272,30 @@ function mirrorGlass(rx: number, ry: number) {
         vec3 tint = mix(vec3(0.42, 0.62, 0.85), vec3(0.55, 0.38, 0.85), mist);
         vec3 col = seen * tint * 1.15 + tint * 0.10 * mist + vec3(0.04, 0.06, 0.09);
         col = mix(vec3(0.08, 0.05, 0.14), col, 0.35 + 0.65 * edge);
-        vec4 f = texture2D(tFace, vec2(0.5 + c.x * 1.1, 0.48 + c.y * 1.1));
-        col = mix(col, f.rgb * 1.2, f.a * face);
+        if (face > 0.001) {
+          // the mask's own measure: pixels of its painting, from its middle, up is up
+          vec2 p = vec2(c.x * 560.0, c.y * 790.0) + vec2(sin(vUv.y * 9.0 + time * 1.1), cos(vUv.x * 8.0 + time * 0.9)) * (3.0 + 26.0 * (1.0 - face));
+          vec4 f = texture2D(tFace, vec2(p.x / 512.0 + 0.5, p.y / 768.0 + 0.5));
+          vec3 skin = f.rgb, ink = vec3(0.05, 0.15, 0.13), hollow = mix(vec3(0.04, 0.11, 0.12), vec3(0.10, 0.30, 0.28), 0.5 + 0.5 * sin(time * 1.7 + p.y * 0.03));
+          // eyes: half moons, creased up in a smile
+          vec2 e = vec2(abs(p.x) - 80.0, p.y - 62.0);
+          float bow = 1.0 - pow(abs(e.x) / 46.0, 2.0);
+          float eye = max(e.y - 44.0 * (1.0 - blink * 0.75) * bow, 12.0 * bow - e.y);
+          skin = mix(skin, ink, 1.0 - smoothstep(5.0, 8.0, eye));
+          skin = mix(skin, hollow, 1.0 - smoothstep(-2.0, 1.0, eye));
+          // mouth: a broad crescent, corners up, that opens on the words
+          vec2 q = vec2(p.x / 98.0, p.y + 130.0);
+          float span = 1.0 - q.x * q.x, top = 50.0 * q.x * q.x;
+          float mouth = max(q.y - top, top - (26.0 + talk * 46.0) * span - q.y);
+          mouth = max(mouth, (abs(q.x) - 1.0) * 98.0);
+          skin = mix(skin, ink, 1.0 - smoothstep(6.0, 9.0, mouth));
+          skin = mix(skin, hollow, 1.0 - smoothstep(-2.0, 1.0, mouth));
+          // it swims up out of the mist in patches, and never quite stops drifting
+          float patchy = 0.5 + 0.25 * sin(p.x * 0.021 + time * 0.6) + 0.25 * sin(p.y * 0.017 - time * 0.8 + p.x * 0.01);
+          float here = smoothstep(patchy * 0.75, patchy * 0.75 + 0.25, face * 1.1);
+          col += vec3(0.12, 0.36, 0.22) * face * exp(-dot(p, p) / 60000.0);                                // its own light on the glass
+          col = mix(col, skin, f.a * here * 0.96);
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -603,6 +637,10 @@ export class QueensHall implements Scenery {
     const idle = cycle < 3 ? THREE.MathUtils.smoothstep(cycle, 0, 1) * (1 - THREE.MathUtils.smoothstep(cycle, 2, 3)) * 0.85 : 0;
     const left = this.speakUntil - t, talking = left > 0 ? Math.min(1, left * 2, (t - this.spoke) * 3) * 0.95 : 0;   // the face holds while a line is spoken
     m.uniforms.face.value = Math.max(idle, talking);
+    const said = talking > 0.3 && left > 0.5 ? 1 : 0;                                   // syllables, with breaths between them
+    m.uniforms.talk.value = said * Math.max(0, Math.sin(t * 15) * 0.6 + Math.sin(t * 9.3 + 1) * 0.5) * (Math.sin(t * 2.7) > -0.75 ? 1 : 0.1);
+    const wink = t % 2.9;
+    m.uniforms.blink.value = wink < 0.16 ? Math.sin((wink / 0.16) * Math.PI) : 0;
   }
 
   private speakUntil = 0;

@@ -159,11 +159,11 @@ html:not(.lettered) .loading.paint h1, html:not(.lettered) .loading.paint .what 
 .fx.tagged > canvas { --lean: rotateX(12deg); transform: perspective(700px) var(--lean); }
 
 /* what carries a landing string on: NEXT, then the button (or the choice of two) */
-.hud .cue { position: absolute; top: calc(var(--s) * 22); font-size: calc(var(--s) * 1.5); color: var(--paper); display: flex; align-items: center; gap: .35em; text-shadow: 1px 1px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); pointer-events: none; }
+.hud .cue { position: absolute; top: calc(27% + var(--s) * 13); font: 800 calc(var(--s) * 2)/1.25 'Segoe UI', Arial, sans-serif; color: var(--paper); display: flex; align-items: center; gap: .35em; text-shadow: 1px 1px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); pointer-events: none; }
 .hud .cue:empty { display: none; }
 .hud .cue.p1 { left: 2%; }
-.hud .cue.p2 { right: 2%; flex-direction: row-reverse; }
+.hud .cue.p2 { right: 2%; transform: none; }
 .hud .cue span { font-size: .6em; letter-spacing: .12em; color: var(--gold); }
-.hud .cue b { background: var(--gold); color: var(--ink); padding: 0 .45em; transform: skewX(-8deg); box-shadow: 2px 2px 0 var(--ink); animation: cue-pop .18s ease-out; }
+.hud .cue b { background: var(--paper); color: #14101c; text-shadow: none; letter-spacing: .04em; padding: .08em .5em; border-bottom: .14em solid var(--gold); transform: skewX(-8deg); box-shadow: 2px 2px 0 var(--ink); animation: cue-pop .18s ease-out; }
 .hud .cue i { font-style: normal; opacity: .7; }
 @keyframes cue-pop { from { transform: skewX(-8deg) scale(1.5); } to { transform: skewX(-8deg) scale(1); } }

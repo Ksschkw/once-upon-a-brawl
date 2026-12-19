@@ -311,6 +311,30 @@ describe('cinematic supers', () => {
     expect(g.f[1].state === 'airHit' || g.f[1].state === 'down').toBe(true);
   });
 
+  it('the gauge fills slower once a super has landed, and only then', () => {
+    const far = rich();
+    far.f[0].meter = 2000;
+    step(far, [S | H, RIGHT]);                                   // they hold away: it is blocked
+    run(far, 200, 0, RIGHT);
+    expect(far.f[0].meter).toBeLessThan(2000);
+    expect(far.f[0].told).toBe(false);
+    const g = rich();
+    g.f[0].meter = 2000;
+    step(g, [S | H, 0]);
+    run(g, ROSTER.goldilocks.moves.super.cinema! + 200);
+    expect(g.f[0].told).toBe(true);
+    expect(g.f[1].told).toBe(false);
+    const earned = (told: boolean) => {
+      const s = close();
+      s.f[0].told = told;
+      step(s, [L, 0]);
+      run(s, 20);
+      return s.f[0].meter;
+    };
+    expect(earned(true)).toBeGreaterThan(0);
+    expect(earned(true)).toBeLessThan(earned(false) * 0.7);
+  });
+
   it('the same L + K with all three bars is the second, longer super', () => {
     const g = rich();
     step(g, [S | H, 0]);

@@ -110,7 +110,7 @@ let stage: StageId = 'cottage';
 let layer: HTMLElement | null = null;
 let paused: HTMLElement | null = null;
 let wins: [number, number] = [0, 0];
-let round = 1, clock = ROUND_FRAMES, ended = 0, meter: [number, number] = [0, 0];
+let round = 1, clock = ROUND_FRAMES, ended = 0, meter: [number, number] = [0, 0], told: [boolean, boolean] = [false, false];
 
 // ---------- pictures ----------
 const cache = new Map<string, HTMLCanvasElement>();
@@ -695,11 +695,12 @@ function startMatch() {
   wins = [0, 0];
   round = 1;
   meter = [0, 0];
+  told = [false, false];
   close();
   arena.setStage(stage);                       // the ballroom strikes up its own band
   hud.show(true);
   resetMatchVoices(picks);
-  if (stage !== 'ball') onFightStart(stage);
+  if (stage !== 'ball') onFightStart(stage, storyMode && picks[1] === FINAL);
   arena.openers = banter.begin(picks[0], picks[1]);
   startRound();
 }
@@ -708,7 +709,7 @@ function startRound() {
   screen = 'fight';
   arena.setup([picks[0], picks[1]], false, INTRO, round === 1 && wins[0] + wins[1] === 0);
   arena.encore = round > 1;
-  arena.game.f.forEach((p, i) => (p.meter = meter[i]));
+  arena.game.f.forEach((p, i) => { p.meter = meter[i]; p.told = told[i]; });
   hud.setup(arena.picks, faces);
   hud.wins(wins, true);
   cpu.reset();
@@ -748,6 +749,7 @@ function fightFrame() {
     if (winner >= 0) wins[winner]++;
     if (g.over === 0) g.over = 1;                   // time: the clock decides it
     meter = [a.meter, b.meter];
+    told = [a.told, b.told];
     hud.wins(wins, true);
   }
   if (ended > 0) {

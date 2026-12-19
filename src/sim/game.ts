@@ -12,6 +12,7 @@ export interface Fighter {
   x: number; y: number; vx: number; vy: number;
   facing: 1 | -1;
   hp: number; meter: number; maxTimer: number;
+  told: boolean;               // a super or ultra of theirs has landed this match: the gauge fills slower from then on
   state: State; frame: number;
   move: string; moveHit: boolean;
   /** The move this one was cancelled out of, if that one hit; and how many blows this move has landed. */
@@ -63,6 +64,11 @@ export const MAX_METER = 3000;
 export const MAX_HP = 1000;
 export const MAX_TIME = 300;
 
+/** Fills the gauge: at three fifths the pace once one of their supers has landed. One that was blocked or missed costs nothing more. */
+function gain(p: Fighter, amount: number) {
+  p.meter = Math.min(MAX_METER, p.meter + (p.told ? Math.trunc((amount * 3) / 5) : amount));
+}
+
 // Gravity pulls harder on the way down than on the way up, so a jump snaps to the floor instead of drifting.
 // Jumps rise on RISE, so their launch speed is scaled by sqrt(RISE / 11) to keep the old heights.
 const RISE = 13, FALL = 18, HIT_RISE = 11, HIT_FALL = 14, PREJUMP = 3, JUMP_SCALE = 1150;
@@ -76,7 +82,7 @@ const PUSH_WIDTH = 460;
 function fighter(x: number, facing: 1 | -1, char: CharId): Fighter {
   return {
     char, armorUsed: false, bounced: false,
-    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0, guardedAt: 0, linked: '', linkAge: 99,
+    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, told: false, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0, guardedAt: 0, linked: '', linkAge: 99,
     stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, chord: 0, chordAge: 99, floated: 0, charge: 0, holdS: 0, lights: 0, route: '', queued: [], queuedAge: [],
   };
 }
@@ -422,8 +428,8 @@ function apply(g: Game, i: number, move: Move, at?: number) {
     d.stun = move.blockstun;
     d.vx = a.facing * move.push;
     d.hp = Math.max(1, d.hp - (move.chip ?? 0));
-    d.meter = Math.min(MAX_METER, d.meter + move.damage);
-    a.meter = Math.min(MAX_METER, a.meter + move.damage);
+    gain(d, move.damage);
+    gain(a, move.damage);
     g.hitstop = Math.max(g.hitstop, Math.max(6, move.hitstop - 3));
     g.events.push({ type: 'block', who: 1 - i, x: contactX, y: contactY, heavy, damage: move.chip ?? 0 });
     return;
@@ -450,7 +456,8 @@ function apply(g: Game, i: number, move: Move, at?: number) {
   const scaling = Math.max(20, 100 - Math.max(0, counted - 2) * 10);   // no one-combo kills
   const damage = Math.max(1, Math.trunc(((move.damage + (sweet?.bonus ?? 0)) * scaling * (a.maxTimer > 0 ? 85 : 100) * (bonus ? 115 : 100)) / 1000000));
   if (move.cinema) {                                   // it connected: the rest is told as a scene
-    d.meter = Math.min(MAX_METER, d.meter + damage);
+    gain(d, damage);
+    a.told = true;
     g.cinema = { who: i, move: move.id, char: a.char, frame: 0, length: move.cinema, damage, launch: move.launch ?? { vx: 40, vy: 140 } };
     g.assists = [];
     g.apples = [];
@@ -460,8 +467,8 @@ function apply(g: Game, i: number, move: Move, at?: number) {
   }
   d.hp = Math.max(g.training ? 1 : 0, d.hp - damage);       // nobody loses in training
   d.comboDamage += damage;
-  d.meter = Math.min(MAX_METER, d.meter + damage);
-  if (!move.isSuper && a.maxTimer === 0) a.meter = Math.min(MAX_METER, a.meter + damage * 3);
+  gain(d, damage);
+  if (!move.isSuper && a.maxTimer === 0) gain(a, damage * 3);
 
   const launch = sweet?.launch ?? move.launch;
   d.heavy = heavy;
@@ -656,7 +663,7 @@ export function step(g: Game, inputs: [number, number]): Game {
     if (g.training) {
       // training: health returns once the combo is over
       if (free(p) && p.frame > 45 && p.hp < MAX_HP) { p.hp = MAX_HP; p.combo = 0; p.comboDamage = 0; }
-      if (p.meter < MAX_METER && p.maxTimer === 0 && g.frame % 2 === 0) p.meter += 6;
+      if (p.meter < MAX_METER && p.maxTimer === 0 && g.frame % 2 === 0) gain(p, 6);
       p.meter = Math.min(MAX_METER, p.meter);
     } else if (p.hp <= 0 && g.over === 0) g.over = 1;
   }

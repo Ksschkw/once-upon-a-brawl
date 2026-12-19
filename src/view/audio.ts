@@ -47,7 +47,7 @@ export const VOICE_CLIPS: VoiceEntry[] = (Object.keys(LINES) as CharId[]).flatMa
   LINES[char].flatMap((line) => { const path = clipOf(char, line); return path ? [{ char, slot: line.when, path }] : []; }));
 
 const LOOP_PACK_2_NAMES = [
-  '0_to_100', 'absurd_machine', 'ai_contact_v2', 'back_to_zero', 'cruiser',
+  '0_to_100', 'absurd_machine', 'back_to_zero', 'cruiser',
   'dark_ritual', 'ezdnb2', 'ezdnb3', 'frankenstein', 'gentle_one',
   'make_it_fit', 'no_time', 'noizy_v2', 'withstand', 'wraghstep_v2',
 ] as const;
@@ -60,15 +60,35 @@ const SHELVED = new Set<string>(['no_time']);
 const pretty = (slug: string) =>
   slug.replace(/^\d+_/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
+/** The tune the book opens to, also the boss's, and the second its whole band comes in. */
+const OPENING = 'storybook_riot', BAND_IN = 40.9;
 export const MUSIC_TRACKS: MusicTrack[] = [
+  {
+    id: OPENING,
+    title: 'Storybook Riot',
+    role: 'opening',
+    group: 'opening',
+    path: 'audio/music/opening/storybook_riot.ogg',
+    loop: false,
+    credit: 'made with ElevenLabs Music',
+  },
   {
     id: 'fairy_on_fire',
     title: 'Fairy on Fire',
-    role: 'opening',
-    group: 'opening',
-    path: 'audio/music/opening/fairy_on_fire.ogg',
+    role: 'fight',
+    group: 'fight',
+    path: 'audio/music/fight/fairy_on_fire.ogg',
     loop: false,
     credit: 'TUD & HitCTRL',
+  },
+  {
+    id: 'music_box_mayhem',
+    title: 'Music Box Mayhem',
+    role: 'fight',
+    group: 'fight',
+    path: 'audio/music/fight/music_box_mayhem.ogg',
+    loop: false,
+    credit: 'made with ElevenLabs Music',
   },
   {
     id: 'trouble',
@@ -80,10 +100,10 @@ export const MUSIC_TRACKS: MusicTrack[] = [
   },
   {
     id: 'time_flies',
-    title: 'Time Flies (Boss)',
-    role: 'boss',
-    group: 'boss',
-    path: 'audio/music/boss/time_flies.ogg',
+    title: 'Time Flies',
+    role: 'fight',
+    group: 'fight',
+    path: 'audio/music/fight/time_flies.ogg',
     loop: true,
     credit: 'Of Far Different Nature (CC-BY)',
   },
@@ -620,19 +640,21 @@ export function stopMusic(fadeSec = 1.0) {
 
 export function playTrack(
   track: MusicTrack,
-  opts: { fadeInSec?: number; fadeOutPrevSec?: number; loopOverride?: boolean } = {},
+  opts: { fadeInSec?: number; fadeOutPrevSec?: number; loopOverride?: boolean; from?: number } = {},
 ) {
   const audioCtx = ensureCtx();
   if (!audioCtx || !musicBus) return;
   const fadeInSec = opts.fadeInSec ?? 1.2;
   const fadeOutPrevSec = opts.fadeOutPrevSec ?? 1.0;
-  const looping = opts.loopOverride ?? track.loop;
+  const rounds = opts.loopOverride ? Infinity : pick([...ROUNDS]);          // asked for by hand, it goes on until stopped
+  const looping = opts.loopOverride ?? (track.loop && rounds > 1);
 
   stopActive(fadeOutPrevSec);
 
   const el = new Audio(asset(track.path));
   el.loop = looping;
   el.preload = 'auto';
+  if (opts.from) el.currentTime = opts.from;
 
   const src = audioCtx.createMediaElementSource(el);
   const gain = audioCtx.createGain();
@@ -656,11 +678,11 @@ export function playTrack(
   };
 
   el.addEventListener('loadedmetadata', scheduleTailFade, { once: true });
-  // a looping fight track goes round a few times, then is let run out (with its tail faded) instead of forever
-  if (looping && track.role === 'fight') {
-    let last = 0, rounds = 0;
+  // a looping track goes round once, twice or three times, then is let run out (with its tail faded) instead of forever
+  if (looping) {
+    let last = 0, played = 1;
     el.addEventListener('timeupdate', () => {
-      if (el.currentTime + 1 < last && ++rounds >= FIGHT_LOOPS - 1 && entry.looping) {
+      if (el.currentTime + 1 < last && ++played >= rounds && entry.looping) {
         el.loop = entry.looping = false;
         scheduleTailFade();
       }
@@ -671,9 +693,9 @@ export function playTrack(
     if (current !== entry) return;
     current = null;
     notify();
+    if (wantMode === 'boss') { window.setTimeout(() => { if (wantMode === 'boss' && !current) playBossMusic(); }, QUIET_MS[0]); return; }
     if (wantMode !== 'fight') return;
-    // after a fight track, a breath of quiet before the next; out of the opening tune, straight in
-    if (track.role !== 'fight') return playRandomFight(track.id);
+    // a breath of quiet before the next
     const wait = QUIET_MS[0] + Math.random() * (QUIET_MS[1] - QUIET_MS[0]);
     window.setTimeout(() => { if (wantMode === 'fight' && !current) playRandomFight(track.id); }, wait);
   });
@@ -687,29 +709,27 @@ export function playTrack(
     scheduleTailFade();
     notify();
   }).catch(() => {
-    if (track.id === 'fairy_on_fire' && wantMode === 'opening') pendingOpening = true;
+    if (track.id === OPENING && wantMode === 'opening') pendingOpening = true;
   });
 
   notify();
 }
 
-/** A boss walks in: Time Flies swells up out of silence and keeps looping under the fight. */
+/** The last page: a boss is fought to the book's own opening tune, from where the whole band crashes in. */
 export function playBossMusic() {
   wantMode = 'boss';
-  const boss = MUSIC_TRACKS.find((t) => t.id === 'time_flies')!;
-  if (current?.track === boss && !current.el.paused && !current.fadingOut) return;
-  playTrack(boss, { fadeInSec: 4, fadeOutPrevSec: 0.6 });
+  playTrack(MUSIC_TRACKS.find((t) => t.id === OPENING)!, { fadeInSec: 0.3, fadeOutPrevSec: 0.6, from: BAND_IN });
 }
 
 export function playOpeningMusic() {
   wantMode = 'opening';
-  if (current?.track.id === 'fairy_on_fire' && !current.el.paused && !current.fadingOut) return;
-  const opening = MUSIC_TRACKS.find((t) => t.id === 'fairy_on_fire')!;
+  if (current?.track.id === OPENING && !current.el.paused && !current.fadingOut) return;
+  const opening = MUSIC_TRACKS.find((t) => t.id === OPENING)!;
   playTrack(opening, { fadeInSec: 0.25, fadeOutPrevSec: 0.8 });
 }
 
-/** How many times a looping fight track goes round before it ends, and the quiet after a fight track, in ms. */
-const FIGHT_LOOPS = 3, QUIET_MS = [5000, 9000] as const;
+/** How many times a looping track is played before it ends, one drawn at random (mostly twice), and the quiet after it, in ms. */
+const ROUNDS = [1, 2, 2, 2, 3] as const, QUIET_MS = [5000, 9000] as const;
 let fightStage: string | undefined;
 /** The fight tracks that may play on a stage. */
 export function fightPool(stage = fightStage) {
@@ -724,16 +744,12 @@ export function playRandomFight(excludeId?: string) {
   playTrack(chosen, { fadeInSec: 1.0, fadeOutPrevSec: 1.0 });
 }
 
-/** Called when a match begins: lets Fairy on Fire keep playing until it ends, then switches to fight music. */
-export function onFightStart(stage?: string) {
-  wantMode = 'fight';
-  fightStage = stage;
+/** Called when a match begins. The opening tune belongs to the book and to the boss, so any other fight fades it for one of its own. */
+export function onFightStart(stage?: string, boss = false) {
   pendingOpening = false;
-  if (current?.track.id === 'fairy_on_fire' && !current.el.paused && !current.fadingOut) {
-    // Let Fairy on Fire finish naturally; its 'ended' handler will call playRandomFight() because wantMode === 'fight'.
-    notify();
-    return;
-  }
+  fightStage = stage;
+  if (boss) return playBossMusic();
+  wantMode = 'fight';
   if (current?.track.role === 'fight' && !current.el.paused && !current.fadingOut && fightPool().includes(current.track)) return;
   playRandomFight();
 }

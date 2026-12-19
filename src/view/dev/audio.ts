@@ -31,9 +31,9 @@ import {
 import { sound } from '../effects';
 
 const GROUPS: { key: string; title: string; note: string }[] = [
-  { key: 'opening', title: 'Opening (music/opening)', note: 'Plays through opening & into fight until it ends, with fade-in and fade-out. Credit: TUD & HitCTRL.' },
-  { key: 'boss', title: 'Boss (music/boss)', note: 'Boss music (Trouble, and Time Flies as the boss entrance) — kept out of standard fights, ready for story-mode bosses.' },
-  { key: 'fight', title: 'Fight — Non-Looping (music/fight)', note: 'Plays through and picks another random fight track on end.' },
+  { key: 'opening', title: 'Opening (music/opening)', note: 'Plays under the book and menus, and again as the boss\'s tune from where the band comes in (Boss Entrance). Never in an ordinary fight. Storybook Riot, made with ElevenLabs Music.' },
+  { key: 'boss', title: 'Boss (music/boss)', note: 'Trouble, kept out of ordinary fights. The boss himself is fought to the opening tune.' },
+  { key: 'fight', title: 'Fight (music/fight)', note: 'Plays through, then another random fight track after a pause. A looping one plays 1 to 3 times, mostly 2.' },
   { key: 'loop_pack_2', title: 'Fight — Loop Pack #2 (music/fight/loop_pack_2)', note: 'Seamless looping fight tracks (Of Far Different Nature, CC-BY).' },
 ];
 
@@ -46,7 +46,7 @@ document.body.append(root);
 root.innerHTML = `
   <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
     <h1 style="font:400 42px var(--f-book);margin:0;color:var(--paper);text-shadow:3px 3px 0 var(--ink)">Music &amp; sound</h1>
-    <div style="color:var(--paper);font-size:15px;opacity:.9">Credits: <b>Fairy on Fire</b> by TUD &amp; HitCTRL · <b>Loop Pack #2 / Whrghahstep</b> by Of Far Different Nature (CC-BY)</div>
+    <div style="color:var(--paper);font-size:15px;opacity:.9">Credits: <b>Fairy on Fire</b> by TUD &amp; HitCTRL · <b>Storybook Riot / Music Box Mayhem</b> made with ElevenLabs Music · <b>Loop Pack #2 / Whrghahstep</b> by Of Far Different Nature (CC-BY)</div>
   </div>
   <section class="sheet" style="padding:14px 18px;margin-bottom:18px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
