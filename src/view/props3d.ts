@@ -2,6 +2,7 @@
 // Each is about one unit tall and stands on its middle unless it says otherwise. To put a real model in, name its file in
 // MODELS and it takes the stand-in's place everywhere.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dice, inked, prop as stock, toon } from './sets/kit';
 import type { Sky } from './paint';
 
@@ -174,10 +175,29 @@ const BUILD: Record<PropKind, (tint: string) => THREE.Object3D> = {
   },
   zzz: (t) => slab((p) => { const k: [number, number][] = [[-0.4, 0.5], [0.4, 0.5], [0.4, 0.3], [-0.08, -0.28], [0.4, -0.28], [0.4, -0.5], [-0.4, -0.5], [-0.4, -0.3], [0.08, 0.28], [-0.4, 0.28]]; k.forEach(([x, y], i) => p[i ? 'lineTo' : 'moveTo'](x, y)); }, 0.16, t || '#c9b8ff'),
   heart: (t) => slab((p) => { p.moveTo(0, -0.45); p.bezierCurveTo(-0.7, 0.05, -0.45, 0.55, 0, 0.22); p.bezierCurveTo(0.45, 0.55, 0.7, 0.05, 0, -0.45); }, 0.2, t || '#e8323c'),
-  // a briar: grows from its foot
+  // a briar: two stems wound together from one foot, hooked thorns all the way up, a few leaves and one rose that never opened
   thorn: (t) => {
-    const c = t || '#4a3a2c', g = group(stem([[0, 0, 0], [0.14, 0.25, 0.05], [-0.08, 0.5, -0.04], [0.1, 0.78, 0.04], [0.34, 1, 0], [0.5, 0.98, 0.02], [0.52, 0.84, 0.04], [0.42, 0.83, 0.04]], 0.06, c, 0.35));
-    for (const [x, y, s] of [[0.14, 0.2, 1], [0.0, 0.4, -1], [-0.04, 0.58, -1], [0.1, 0.72, 1], [0.24, 0.92, -1]] as const) g.add(piece(new THREE.ConeGeometry(0.035, 0.18, 6), '#e8d8b8', [x + s * 0.09, y, 0], [0, 0, -s * 1.2]));
+    const c = t || '#4a3a2c', main: V[] = [[0, 0, 0], [0.14, 0.25, 0.05], [-0.08, 0.5, -0.04], [0.1, 0.78, 0.04], [0.34, 1, 0], [0.5, 0.98, 0.02], [0.52, 0.84, 0.04], [0.42, 0.83, 0.04]];
+    const second: V[] = [[0.06, 0, 0.04], [-0.07, 0.2, -0.05], [0.1, 0.44, 0.06], [-0.05, 0.66, -0.04], [-0.02, 0.84, 0.03], [-0.16, 0.95, 0.02], [-0.25, 0.88, 0.02]];
+    const bark = new THREE.Color(c), pale = bark.clone().lerp(new THREE.Color('#c0708c'), 0.55), g = group(stem(main, 0.06, c, 0.35), stem(second, 0.036, bark.clone().lerp(new THREE.Color('#5a8a5a'), 0.3), 0.4));
+    // a rose's thorn: broad where it grows from the bark, hooked down to a needle
+    const hook = (w: number) => {
+      const p = new THREE.Shape();
+      p.moveTo(0, 0.07 * w); p.quadraticCurveTo(0.07 * w, 0.045 * w, 0.17 * w, -0.06 * w); p.quadraticCurveTo(0.07 * w, -0.03 * w, 0, -0.08 * w); p.closePath();
+      return new THREE.ExtrudeGeometry(p, { depth: 0.02 * w, bevelEnabled: true, bevelSize: 0.008 * w, bevelThickness: 0.018 * w, bevelSegments: 2, curveSegments: 5 }).translate(0, 0, -0.01 * w);
+    };
+    const hooks: THREE.BufferGeometry[] = [];
+    for (const [pts, r, n, w] of [[main, 0.05, 12, 1], [second, 0.03, 8, 0.7]] as const) {
+      const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)));
+      for (let k = 0; k < n; k++) {
+        const u = 0.06 + (k / n) * 0.84, at = curve.getPointAt(u), a = k * 2.4, off = r * (1 - u * 0.6);
+        hooks.push(hook(w * (0.56 - u * 0.2)).rotateY(-a).translate(at.x + Math.cos(a) * off, at.y, at.z + Math.sin(a) * off));
+      }
+    }
+    g.add(piece(mergeGeometries(hooks), pale, undefined, undefined, 1, 0.004));
+    const leafy = bark.clone().lerp(new THREE.Color('#3f7a4c'), 0.6).getStyle();
+    for (const [x, y, z, turn, k] of [[0.12, 0.3, 0.06, -1, 0.17], [-0.1, 0.56, -0.02, 1.1, 0.15], [0.2, 0.9, 0.04, 0.7, 0.16], [-0.12, 0.2, 0, 1.3, 0.12]] as const) g.add(put(BUILD.leaf(leafy), [x, y, z], [0.35, turn * 0.5, turn], k));
+    for (let k = 0; k < 4; k++) g.add(piece(new THREE.SphereGeometry(0.06, 12, 8, 0, 3.8), k % 2 ? '#8a2450' : '#b8386a', [-0.25, 0.86 - k * 0.006, 0.02], [0.2, k * 1.7, 0.15], [1 - k * 0.16, 1.15 + k * 0.1, 1 - k * 0.16], 0.005));
     return g;
   },
   // the thing in the wood, its nose toward the foe (+x)
@@ -251,7 +271,26 @@ const BUILD: Record<PropKind, (tint: string) => THREE.Object3D> = {
   cross: () => group(box(1, 0.08, 0.12, '#8a5a32'), box(0.12, 0.08, 0.7, '#a87444', [0, 0.05, 0])),
   // his nose, growing the way he faces from where it is stuck on
   nose: () => group(rod(0.05, 0.075, 1, '#d8985c', [0.5, 0, 0], [0, 0, -Math.PI / 2], 12), tube([[0.75, 0.05, 0], [0.8, 0.2, 0.03]], 0.018, '#8a5a32'), ball(0.05, '#6fbf4a', [0.82, 0.24, 0.03], [1.5, 0.6, 1])),
-  spindle: () => group(rod(0.02, 0.02, 1, '#8a5a32', [0, 0, 0]), piece(new THREE.ConeGeometry(0.035, 0.3, 10), '#e8e4f0', [0, 0.62, 0]), piece(new THREE.SphereGeometry(0.16, 14, 10), '#b48cff', [0, 0.1, 0], [0, 0, 0], [1, 1.5, 1]), piece(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 16), '#a87444', [0, -0.2, 0])),
+  // a spindle: turned wood, a fat cop of violet thread, a brass collar, and the steel point that did for her
+  spindle: () => {
+    const turned = (pts: [number, number][], c: string, seg = 20) => piece(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg), c, undefined, undefined, 1, 0.01);
+    const thread: [number, number][] = [[0.001, -0.17]];
+    for (let k = 0; k <= 60; k++) { const u = k / 60, y = -0.17 + u * 0.5; thread.push([0.03 + Math.sin(Math.min(1, u * 1.35) * Math.PI * 0.5) * (1 - u ** 2.2) * 0.15 + (k % 4 < 2 ? 0.007 : 0), y]); }
+    const g = group(
+      turned([[0.001, -0.56], [0.03, -0.55], [0.045, -0.5], [0.03, -0.45], [0.018, -0.42], [0.034, -0.38], [0.034, -0.34], [0.02, -0.31], [0.02, 0.42], [0.032, 0.44], [0.032, 0.47], [0.02, 0.5], [0.001, 0.5]], '#8a5230'),
+      turned([[0.001, -0.29], [0.15, -0.285], [0.185, -0.26], [0.19, -0.235], [0.17, -0.21], [0.11, -0.2], [0.09, -0.18], [0.001, -0.175]], '#b87a40', 28),
+      turned([[0.13, -0.288], [0.15, -0.292], [0.155, -0.28], [0.13, -0.275]], '#f0c04a', 28),
+      turned(thread, '#9a6cf0', 24),
+      turned([[0.001, 0.48], [0.036, 0.485], [0.042, 0.505], [0.034, 0.525], [0.022, 0.535], [0.001, 0.535]], '#f0c04a'),
+      turned([[0.02, 0.53], [0.017, 0.62], [0.01, 0.72], [0.001, 0.84]], '#eef2fb', 12));
+    // thread wound slantwise over the cop, and the loose end of it, floating off
+    const wound = (phase: number) => Array.from({ length: 26 }, (_, i): V => { const u = i / 25, y = -0.13 + u * 0.36, w = (y + 0.17) / 0.5, r = 0.046 + Math.sin(Math.min(1, w * 1.35) * Math.PI * 0.5) * (1 - w ** 2.2) * 0.15, a = phase + u * 9; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+    for (const phase of [0, 3.14]) g.add(piece(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wound(phase).map((q) => new THREE.Vector3(...q))), 90, 0.008, 5), '#d0b4ff', undefined, undefined, 1, 0.003));
+    g.add(piece(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(([[0.12, 0.12, 0.08], [0.26, 0.06, 0.12], [0.3, -0.14, 0.06], [0.18, -0.34, 0.1], [0.3, -0.52, 0.04], [0.5, -0.5, 0.08]] as V[]).map((q) => new THREE.Vector3(...q))), 50, 0.009, 5), '#c9a8ff', undefined, undefined, 1, 0.003));
+    const gleam = new THREE.Mesh(new THREE.SphereGeometry(0.5, 4, 2), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    g.add(put(gleam, [0, 0.83, 0], undefined, [0.05, 0.05, 0.05]), put(gleam.clone(), [0, 0.83, 0], undefined, [0.16, 0.014, 0.014]), put(gleam.clone(), [0, 0.83, 0], undefined, [0.014, 0.2, 0.014]));
+    return g;
+  },
   clock: (t) => {
     const g = group(piece(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 36), t || '#e0b040', undefined, [Math.PI / 2, 0, 0]), piece(new THREE.CylinderGeometry(0.43, 0.43, 0.14, 36), '#fbf4e2', undefined, [Math.PI / 2, 0, 0], 1, 0.004));
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.add(box(0.02, 0.08, 0.02, '#1d0f14', [Math.sin(a) * 0.36, Math.cos(a) * 0.36, 0.08], [0, 0, -a])); }
@@ -299,7 +338,31 @@ const BUILD: Record<PropKind, (tint: string) => THREE.Object3D> = {
   },
   grave: () => group(slab((p) => { p.moveTo(-0.3, 0); p.lineTo(-0.3, 0.6); p.absarc(0, 0.6, 0.3, Math.PI, 0, true); p.lineTo(0.3, 0); }, 0.14, '#9aa8b8'), box(0.8, 0.1, 0.4, '#7a8898', [0, 0.02, 0])),
   chair: (t) => { const c = t || '#a8642e', g = group(box(0.5, 0.06, 0.5, c, [0, 0.45, 0]), box(0.5, 0.12, 0.06, c, [0, 0.92, -0.22]), box(0.5, 0.1, 0.05, c, [0, 0.7, -0.22])); for (const [x, z] of [[-0.21, -0.21], [0.21, -0.21], [-0.21, 0.21], [0.21, 0.21]]) g.add(box(0.06, z! < 0 ? 1 : 0.45, 0.06, c, [x!, z! < 0 ? 0.5 : 0.22, z!])); return g; },
-  bean: (t) => ball(0.5, t || '#b46cf0', undefined, [1, 0.62, 0.62]),
+  // a magic bean: a fat kidney with a pale eye in its hollow, painted flecks, and a shoot already curling out of it
+  bean: (t) => {
+    const coat = new THREE.Color(t || '#b46cf0'), lit = coat.clone().lerp(new THREE.Color('#ffffff'), 0.6);
+    // the bend: both ends hang down, the hollow is pressed in underneath, and one end is fatter than the other
+    const bend = (geo: THREE.BufferGeometry) => {
+      const q = geo.getAttribute('position');
+      for (let i = 0; i < q.count; i++) {
+        const x = q.getX(i), fat = 1 + x * 0.28, hollow = Math.exp(-x * x * 14) * (q.getY(i) < 0 ? 0.3 : 0);
+        q.setY(i, q.getY(i) * (1 - hollow) * fat - x * x * 0.75 + 0.07);
+        q.setZ(i, q.getZ(i) * fat);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
+    const g = group(piece(bend(new THREE.SphereGeometry(0.5, 32, 22).scale(1, 0.62, 0.6)), coat, undefined, undefined, 1, 0.022)), r = dice(17), flecks: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 26; i++) {
+      const u = r(-0.85, 0.85), a = r(0, 6.28), w = Math.sqrt(1 - u * u), n = new THREE.Vector3(u, Math.cos(a) * w, Math.sin(a) * w), k = r(0.018, 0.05);
+      flecks.push(new THREE.SphereGeometry(1, 8, 6).scale(k * r(1, 2.2), k, 0.012).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)).translate(n.x * 0.5, n.y * 0.31, n.z * 0.3));
+    }
+    g.add(new THREE.Mesh(bend(mergeGeometries(flecks)), toon(lit)));
+    g.add(ball(0.1, '#fff0d0', [0.02, -0.17, 0.1], [1.25, 0.45, 0.8], 0.01), ball(0.045, '#4a2a5a', [0.02, -0.185, 0.16], [1.5, 0.5, 0.7], 0.004));
+    g.add(stem([[0.34, 0.12, 0], [0.46, 0.24, 0.02], [0.44, 0.42, 0.03], [0.56, 0.52, 0.02], [0.66, 0.44, 0.02], [0.6, 0.37, 0.02]], 0.04, '#7cc850', 0.4));
+    g.add(put(BUILD.leaf('#6fcf4a'), [0.36, 0.46, 0.03], [0.2, 0, 1.0], 0.24), put(BUILD.leaf('#8fdc5c'), [0.54, 0.33, 0.06], [0.2, 0, -1.1], 0.18));
+    return g;
+  },
   leaf: (t) => { const g = slab((p) => { p.moveTo(0, -0.5); p.bezierCurveTo(0.45, -0.2, 0.36, 0.25, 0, 0.5); p.bezierCurveTo(-0.36, 0.25, -0.45, -0.2, 0, -0.5); }, 0.04, t || '#6fcf4a'); return group(g, rod(0.015, 0.01, 1.1, '#3f8a2c', [0, -0.03, 0.03])); },
   sleigh: () => group(
     slab((p) => { p.moveTo(-0.6, 0.1); p.lineTo(0.5, 0.1); p.quadraticCurveTo(0.75, 0.2, 0.7, 0.5); p.quadraticCurveTo(0.6, 0.3, 0.35, 0.36); p.lineTo(-0.2, 0.36); p.lineTo(-0.3, 0.72); p.lineTo(-0.66, 0.72); }, 0.6, '#b8202c'),

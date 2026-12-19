@@ -647,7 +647,7 @@ function toggleLesson() {
   tutorial?.toggle(picks[0]);
   drawRoomKeys();
 }
-/** The move list, opened large over the room, which waits while it is read. */
+/** The move list, pinned up at the side of the room; the practice goes on beside it. */
 function toggleMoves() {
   if (movesPanel) { movesPanel.remove(); movesPanel = null; return; }
   drawMovesPanel();
@@ -941,7 +941,7 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat && YES.includes(k)) startMatch();
   } else if (screen === 'fight') {
     if (lessons && !paused && !e.repeat && k === 'KeyH') return toggleMoves();
-    if (movesPanel) { if (k === 'Escape') toggleMoves(); return; }
+    if (movesPanel && !paused && k === 'Escape') return toggleMoves();
     if (lessons && !paused && !e.repeat && k === 'KeyT') return toggleLesson();
     if (k === 'Escape' || k === 'KeyP') return paused ? unpause() : pause();
     if (lessons && !paused && k === 'KeyN' && !e.repeat) return tutorial?.skip(picks[0]);
@@ -1027,7 +1027,7 @@ renderer.setAnimationLoop((now) => {
   if (screen === 'book') book.draw(dt);
   else if (screen === 'select' || screen === 'versus') showcase?.frame(dt);
   else if (screen === 'fight') {
-    owed += paused || held || movesPanel ? 0 : dt * 60 * arena.pace;
+    owed += paused || held ? 0 : dt * 60 * arena.pace;
     for (let n = 0; owed >= 1 && n < 5; n++, owed--) {
       fightFrame();
       endFrame();
