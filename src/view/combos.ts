@@ -64,10 +64,10 @@ const PIECES: Record<CharId, Piece[]> = {
   santa: strikes('santa', [['5L', 6], ['5H', 18], ['2H', 34]]),
   jack: strikes('jack', [['2L', 6], ['5S', 18], ['5H', 34]]),
   duckling: strikes('duckling', [['5L', 6], ['5S', 18], ['2H', 34]]),
-  goldilocks: [
-    piece('5S~standing-torch-melee-attack-stab', 0, 7, 3, 10), piece('5S~standing-torch-melee-attack-stab', 7, 12, 10, 14),   // too hot: a tap
-    piece('5H~great-sword-slash', 12, 22, 8, 27), piece('5H~great-sword-slash', 22, 27, 27, 32),                            // too cold: a swing
-    piece('jH~mutant-jump-attack', 27, 41, 0, 10), piece('jH~mutant-jump-attack', 41, 62, 10, 24),                          // just right: a leaping smash
+  goldilocks: [                                                     // her own swings
+    piece('5S', 0, 7, 2, 9), piece('5S', 7, 11, 9, 13),             // too hot: a poke
+    piece('5H', 11, 22, 0, 11), piece('5H', 22, 29, 11, 18),        // too cold: a swing
+    piece('2H', 29, 41, 0, 9), piece('2H', 41, 62, 9, 30),          // just right: up and away
   ],
   snowwhite: [
     piece('5L~punching', 0, 4, 0, 3),
@@ -111,7 +111,7 @@ const NAMED: Record<CharId, Record<string, Piece[]>> = {
   duckling: { LLLH: strikes('duckling', [['2L', 6], ['5S', 12]]) },
   goldilocks: {
     '22L': [piece('taunt~stomping', 0, 15, 16, 38), piece('taunt~stomping', 15, 38, 38, 80)],                       // the foot comes down on 15
-    LLLH: [piece('5H~baseball-hit', 0, 13, 0, 4), piece('5H~baseball-hit', 13, 39, 4, 28)],                        // the spoon flat out at them on 13
+    LLLH: [piece('5H', 0, 13, 0, 11), piece('5H', 13, 39, 11, 32)],                                                // the spoon flat out at them on 13
   },
   snowwhite: {
     '22L': [piece('throw~headbutt', 0, 15, 0, 17), piece('throw~headbutt', 15, 40, 17, 28)],
@@ -144,11 +144,11 @@ const SHORT: Partial<Record<CharId, Piece[]>> = {
   jack: strikes('jack', [['5L', 6], ['5S', 12], ['5H', 20], ['2H', 34]]),
   duckling: strikes('duckling', [['5L', 6], ['5S', 12], ['5L', 18], ['5H', 22], ['2H', 34]]),
   goldilocks: [
-    piece('5S~standing-torch-melee-attack-stab', 0, 8, 3, 10), piece('5S~standing-torch-melee-attack-stab', 8, 10, 10, 13),   // the trigger: a stab
-    piece('5H~great-sword-slash', 10, 16, 19, 27), piece('5H~great-sword-slash', 16, 18, 27, 30),
-    piece('5S~standing-torch-melee-attack-stab', 18, 24, 5, 10),
-    piece('5H~baseball-hit', 24, 32, 0, 4),
-    piece('jH~mutant-jump-attack', 32, 46, 0, 10), piece('jH~mutant-jump-attack', 46, 66, 10, 24),                        // the leaping smash
+    piece('5S', 0, 8, 1, 9), piece('5S', 8, 10, 9, 12),             // the trigger: a poke
+    piece('5H', 10, 16, 4, 11), piece('5H', 16, 18, 11, 15),
+    piece('5S', 18, 24, 2, 9), piece('5S', 24, 25, 9, 11),
+    piece('5H', 25, 32, 3, 11), piece('5H', 32, 36, 11, 17),
+    piece('2H', 36, 46, 0, 9), piece('2H', 46, 66, 9, 30),          // up and away
   ],
   pan: [
     piece('5S~stabbing', 0, 8, 3, 10),                                                                                  // the trigger: a thrust

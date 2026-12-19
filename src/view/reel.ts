@@ -33,7 +33,7 @@ export interface Prop {
   /** Thrown, and left to fall: metres a second. `to` is then ignored. */
   v?: V3; g?: number;
   /** Carried by a fighter: `at` is then counted from them (their feet, or the named bone). */
-  on?: 'a' | 'v' | 'aHand' | 'aLeft' | 'aHead' | 'vHead';
+  on?: 'a' | 'v' | 'aHand' | 'aLeft' | 'aHead' | 'vHead' | 'aKneeR' | 'aKneeL';
 }
 export type CameoKind = 'mama' | 'baby' | 'papa' | 'miner' | 'pixie' | 'pillow' | 'hunter' | 'apple';
 export interface Cameo { kind: CameoKind; at: V3; to?: V3; key?: string; clip?: string; rate?: number; start?: number; size?: number | [number, number]; rot?: [number, number]; face?: 1 | -1; spin?: [number, number]; from?: number; till?: number; arc?: number; ease?: 'in' | 'out' | 'io' | 'lin' }

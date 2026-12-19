@@ -39,6 +39,14 @@ const swell = (u: number, from: number, till: number, end: number) => {
   return pop * (1 - (1 - leave) ** 3);
 };
 
+/** A cloud that came with its beat: how far in it is. They gather a few at a time, and thin out again as the next beat starts. */
+const gather = (u: number, len: number, at: V3) => {
+  const late = Math.abs(Math.sin(at[0] * 12.9 + at[1] * 78.2)) * 18, rise = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+  return rise((u - late) / 34) * (1 - rise((u - len) / WISP));
+};
+const WISP = 18;                                           // frames a cloud takes to thin out once its beat is over
+const still = (p: Prop) => p.k === 'cloud' && p.from === undefined && p.till === undefined;
+
 const WALL = 22, LOW = -6.5, HIGH = 49.5, ROUND = 5;       // the painted wall behind: how far off, its foot, its top, pictures round it
 const TALL = new Set<Sky>(['heavens']);
 const BARE = new Set<Sky>(['white', 'ink']);               // the moment of impact: nothing but the two of them
@@ -63,7 +71,8 @@ const veilMaterial = () => new THREE.ShaderMaterial({
 interface Change { from: Sky; way: THREE.Vector2 }
 
 /** The bone each of a prop's holds means. */
-export const GRIP: Partial<Record<NonNullable<Prop['on']>, string>> = { aHand: 'RightHand', aLeft: 'LeftHand', aHead: 'Head', vHead: 'Head' };
+export const GRIP: Partial<Record<NonNullable<Prop['on']>, string>> = { aHand: 'RightHand', aLeft: 'LeftHand', aHead: 'Head', vHead: 'Head', aKneeR: 'RightLeg', aKneeL: 'LeftLeg' };
+const WHIP = 12;                                           // frames a cut string takes to fly up out of the way
 
 /** Puts `o` where its prop is at frame `u` of `len`, counted from `x0` and the way `facing` looks. */
 export function placeProp(o: THREE.Object3D, p: Prop, u: number, len: number, hold: V3, x0: number, facing: number) {
@@ -79,11 +88,13 @@ export function placeProp(o: THREE.Object3D, p: Prop, u: number, len: number, ho
     x += p.v[0] * (s + skid); z += p.v[2] * (s + skid);
     y = p.at[1] + p.v[1] * s - (g * s * s) / 2;
   }
-  const size = range(p.size2 === undefined ? p.size : [p.size, p.size2], k, 1) * (p.solid === true ? 1 : swell(u, p.solid ? Math.min(0, from) : from, till, len));
+  const drift = still(p) ? gather(u, len, p.at) : 1;
+  const size = range(p.size2 === undefined ? p.size : [p.size, p.size2], k, 1) * (still(p) ? drift : p.solid === true ? 1 : swell(u, p.solid ? Math.min(0, from) : from, till, len));
   o.visible = size > 0.004;
   const r = p.rot ?? [0, 0, 0], turn = p.turn ?? [0, 0, 0], spun = p.v ? t * settled : t;
+  x += Math.sign(x - 1) * (1 - drift) * 1.6;                // it blows in from its own side as it gathers
   o.position.set(x0 + facing * (x + hold[0]), y + hold[1], z + hold[2]);
-  o.scale.set(facing * size, size, size);
+  if (p.k === 'string') o.scale.set(1, size, 1); else o.scale.set(facing * size, size, size);      // a string gets longer, never fatter
   o.rotation.set(r[0] + turn[0] * spun, facing * (r[1] + turn[1] * spun), facing * (r[2] + turn[2] * spun));
   if (p.k === 'clock') {
     o.getObjectByName('minute')?.rotation.set(0, 0, -u * 0.5);
@@ -239,8 +250,30 @@ export class Director {
     stand.view.nose(size, 1 + size * 0.35);
   }
 
+  /** A puppet's string: tied to a joint at one end and to the cross above (`to`, counted from their feet) at the other, so it
+   *  stays taut whatever they do. Cut, its loose end whips up and away. */
+  private strung(p: Prop, key: string, u: number, len: number, tie: V3, feet: V3) {
+    const till = p.till ?? len;
+    if (u < (p.from ?? 0) || u > till + WHIP) return;
+    const id = `tied:${key}`;
+    let o = this.props.get(id);
+    if (!o) {
+      this.props.set(id, (o = new THREE.Group()));
+      o.add(buildProp('string', p.tint));
+      this.group.add(o);
+    }
+    const gone = Math.max(0, (u - till) / WHIP) ** 2, world = (v: V3) => new THREE.Vector3(this.x + this.facing * v[0], v[1], v[2]);
+    const top = world([feet[0] + p.to![0], feet[1] + p.to![1], feet[2] + p.to![2]]), end = world(tie).lerp(top, gone);
+    if (gone) end.x += Math.sin(gone * 9) * 0.35;
+    const along = top.sub(end), long = along.length();
+    o.visible = long > 0.01;
+    o.position.copy(end);
+    o.scale.set(1, long, 1);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.divideScalar(long || 1));
+  }
+
   private prop(p: Prop, key: string, u: number, len: number, hold: V3) {
-    const from = p.from ?? 0, till = p.till ?? len;
+    const from = p.from ?? 0, till = p.till ?? (still(p) ? len + WISP : len);
     if (u < from || u > till) return;
     const id = `${p.k}:${p.tint ?? ''}:${key}`;
     let o = this.props.get(id);
@@ -360,7 +393,7 @@ export class Director {
     reel.beats.forEach((b, i) => {
       const u = frame - reel.starts[i]!;
       if (u < 0) return;
-      if (u < b.len || b.props?.some((p) => (p.till ?? 0) > b.len)) b.props?.forEach((p, n) => (p.k === 'nose' ? this.nose(p, u, b.len, stands[c.who]!) : this.prop(p, `${i}.${n}`, u, b.len, this.anchor(p, stands, c.who, s))));
+      if (u < b.len || b.props?.some((p) => (p.till ?? 0) > b.len || (p.k === 'string' && p.on && u < b.len + WHIP) || (still(p) && u < b.len + WISP))) b.props?.forEach((p, n) => (p.k === 'nose' ? this.nose(p, u, b.len, stands[c.who]!) : p.k === 'string' && p.on ? this.strung(p, `${i}.${n}`, u, b.len, this.anchor(p, stands, c.who, s), s.a.pos) : this.prop(p, `${i}.${n}`, u, b.len, this.anchor(p, stands, c.who, s))));
     });
     beat.cameos?.forEach((k) => this.cameo(k, s.u, beat.len));
     while (this.cue < reel.cues.length && reel.cues[this.cue]![0] <= frame) this.play(reel.cues[this.cue++]!);

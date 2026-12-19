@@ -196,5 +196,5 @@
 /* the bar of paint that fills as the two fighters arrive */
 .versus.split .loadbar { position: absolute; left: 50%; bottom: 9vh; width: 38vw; height: 4.2vh; z-index: 6; transform: translateX(-50%) rotate(-.8deg); animation: drop-in .4s 1s both; }
 .versus.split .loadbar i { position: absolute; inset: 0; background: rgba(13, 7, 16, .72); }
-.versus.split .loadbar i::after { content: ''; position: absolute; inset: 0; background: var(--wet) center / 100% 100% no-repeat; clip-path: inset(0 calc(100% - var(--p, 4%)) 0 0); transition: clip-path .3s; }
+.versus.split .loadbar i::after { content: ''; position: absolute; inset: 0; background: var(--wet) center / 100% 100% no-repeat; clip-path: inset(0 calc(100% - var(--p, 4%)) 0 0); transition: clip-path var(--fill, .3s) cubic-bezier(.45, .05, .55, .95); }
 .versus.split .loadbar span { position: absolute; inset: 0; display: grid; place-items: center; font: 2.6vh var(--f-hud); letter-spacing: .12em; color: #fff; text-shadow: .25vh .25vh 0 #0d0710; text-transform: uppercase; }

@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import type { HeadOnScreen } from './game/place';
 import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, hurtbox, MAX_HP, moveOf, STAGE_HALF, step, SUPER_FREEZE, world } from '../sim/game';
 import { Box, CharId, ROSTER } from '../sim/moves';
-import { hushVoices, playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
+import { hushVoices, playAnnouncer, playDeathAudio, playVoice, sayLine, speaking } from './audio';
+import { LINES, type Line } from './lines';
 import { Director } from './cinema';
 import { Flourishes } from './flourish';
 import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedLunge, namedPose, namedSpin, shortBlow, shortPose, type ComboView } from './combos';
@@ -27,9 +28,8 @@ import { builtSet } from './sets';
 import { QueensHall } from './sets/queenshall';
 import type { Scenery } from './sets/kit';
 
-/** Specials whose spoken line names one move: said only on that move. Goldilocks' line is "Papa! Mush!", for the Papa Ride. */
-const CALLOUT: Partial<Record<CharId, string[]>> = { goldilocks: ['63214S'] };
-
+/** Nearly beaten, out of 1000. */
+const LOW_HP = 300;
 /** Frames of the finale: when the face shot starts, and when the walk starts. */
 export const FINALE_FACE = 45, FINALE_WALK = 90;
 /** A lost match opens before all that on the one who lost, lying there, while DEFEAT is called (frames before 0). */
@@ -153,14 +153,9 @@ const NOSE: Record<string, number> = { 'pinocchio:5S': 0.62, 'pinocchio:236S': 1
 const KO: Record<CharId, [number, number]> = { goldilocks: [32, 40], snowwhite: [32, 42], pan: [40, 50], redhood: [34, 42], star: [34, 37], wolf: [30, 42], pinocchio: [30, 42], santa: [30, 42], jack: [30, 42], duckling: [30, 42] };
 /** Knockouts whose own clip sits back into a chair that is not there: they tumble as usual and, once down, play
  *  their knockdown fall from where it tips over and stay lying on the floor. [frame to take it up at, frame to rest on] */
-const KO_DOWN: Partial<Record<CharId, [number, number]>> = { star: [24, 44] };
+const KO_DOWN: Partial<Record<CharId, [number, number]>> = { star: [24, 44], goldilocks: [8, 34] };
 /** Who nods off where they lie: a knockout, and her winning nap. */
 const DREAMER = new Set<CharId>(['star']);
-/** Knockouts that play a plain fall instead of their keyed tumble: [clip, last frame in the air, frame to rest on],
- *  then, a while after landing, [clip, frame] to come up into. Goldilocks' keyed one cartwheels head over heels and
- *  ends curled in a ball; she reels back, drops flat, then sits up on the floor in a sulk, legs out, spoon down. */
-const KO_FALL: Partial<Record<CharId, [string, number, number, string, number]>> = { goldilocks: ['down~mixamo', 27, 33, 'ko', 60] };
-const SULK_AFTER = 18;
 const STAND_IN: Record<string, string> = { ultra: 'super', jD: 'jH', runH: 'jH', jS: '6S', j236S: '236S', '22H': 'taunt', '22S': 'taunt', '63214S': 'taunt' };
 export const INTRO = 150, INTRO_CLIP = 110;
 
@@ -234,11 +229,6 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
   const keyed = !!clips.airHit && !!clips.superIntro;         // performances made for this fighter (the old rig has none)
   const ko = (isCast(p.char) && CAST_KO[p.char]) || KO[p.char];
   const down = KO_DOWN[p.char];
-  const fall = KO_FALL[p.char];
-  if (keyed && fall && clips[fall[0]]) {
-    if (p.hp <= 0 && p.state === 'airHit') return [fall[0], Math.min(p.frame, fall[1]), 3];
-    if (p.state === 'ko') return p.frame > SULK_AFTER ? [fall[3], fall[4], 26] : [fall[0], Math.min(fall[1] + 1 + p.frame, fall[2]), 5];
-  }
   if (keyed && down && p.state === 'ko') return ['down', Math.min(down[0] + p.frame, down[1]), 5];
   const tipsy = tipsyKo(p, g, clips);
   if (tipsy && p.state === 'airHit') return ['walkF~drunk-walk', p.frame * 1.2, 6];                  // blown back, still trying to walk it off
@@ -316,7 +306,11 @@ export function phase(p: SimFighter): string {
 }
 export const within = (frame: number, w?: [number, number]) => !!w && frame >= w[0] && frame <= w[1];
 
-interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; spin: number; lean: number; still: number; quirks: number; float: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
+interface Side { char: CharId; view: Fighter; holder: THREE.Group; tumble: THREE.Group; ghosts: Ghosts; trail: Trail; flash: number; flashColour: number; tilt: number; spin: number; lean: number; still: number; quirks: number; float: number; sunk: number; from: THREE.Vector3; to: THREE.Vector3; shown: THREE.Vector3 }
+
+/** What can touch the floor first in a fall, and how far the flesh reaches past the joint. */
+const TOUCH: [string, number][] = [['Hips', 0.13], ['Spine2', 0.13], ['Head', 0.14], ['LeftHand', 0.05], ['RightHand', 0.05], ['LeftForeArm', 0.05], ['RightForeArm', 0.05], ['LeftLeg', 0.07], ['RightLeg', 0.07], ['LeftFoot', 0.07], ['RightFoot', 0.07]];
+const touching = new THREE.Vector3();
 
 export class Arena {
   readonly scene = new THREE.Scene();
@@ -333,6 +327,9 @@ export class Arena {
   spoken = 0;
   /** Whether this opening has the two lines, and how long it has waited on them. */
   talk = false;
+  /** What each of them says in it: the same words the balloons show. */
+  openers: [Line, Line] | null = null;
+  private cornered = [false, false];   // has said their nearly-beaten line this round
   /** Set by the game while a speech balloon still has words to show: the count holds before BRAWL for it too. */
   chatting = false;
   held = 0;
@@ -468,12 +465,20 @@ export class Arena {
     tumble.add(view.root);
     const holder = new THREE.Group();                                       // facing left is the mirror image, as in 2D fighters
     holder.add(tumble);
-    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, spin: 0, lean: 0, still: 0, quirks: 0, float: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
+    const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, spin: 0, lean: 0, still: 0, quirks: 0, float: 0, sunk: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
     this.scene.add(holder, side.ghosts.group, side.trail.mesh);
     this.sides[i] = side;
   }
 
   /** A fresh fight. */
+  /** A press while the first is still talking: they are cut off, and the other one answers. */
+  answer() {
+    if (!this.talk || this.spoken !== 1 || this.intro <= 6) return false;
+    hushVoices();
+    this.spoken = 2;
+    this.open(1);
+    return true;
+  }
   /** The player pressed through the opening: the lines stop and the count goes straight to BRAWL. */
   skipIntro() {
     if (this.intro <= 36) return false;
@@ -532,6 +537,7 @@ export class Arena {
     this.talk = talk;
     this.held = 0;
     this.chattedAt = 0;
+    this.cornered = [false, false];
     this.clearLook();
     this.flourishes.hide();
     this.stopScene();
@@ -622,7 +628,7 @@ export class Arena {
         particles.ring(x, y, 0x8ff0ff, 1.5);
         overlay.screenFlash('#bff4ff', 0.7);
         sound('super', game.f[e.who].char);
-        playVoice(game.f[e.who].char, 'comedy', 1200);
+        playVoice(game.f[e.who].char, LINES[game.f[e.who].char].some((l) => l.when === 'mirror') ? 'mirror' : 'comedy', 1200);
         return;
       case 'super': {
         this.superWho = e.who;
@@ -674,7 +680,7 @@ export class Arena {
       case 'combo': {                                   // light, heavy, special: the fighter's own finisher
         const p = game.f[e.who];
         overlay.special(e.who, comboName(p.char), AURA[p.char], p.char);
-        playVoice(p.char, 'special', 1800);
+        playVoice(p.char, 'special', 1800, p.move);
         comboStart(p.char, p.x / 1000, 1.1, this.comboView);
         return;
       }
@@ -706,7 +712,7 @@ export class Arena {
     if (striker.move === 'ex' && flurry) {
       if (striker.struck === 1) {                      // the trigger landed: the name goes up and the rest plays out
         overlay.special(1 - e.who, flurry.name.toUpperCase(), AURA[striker.char], striker.char);
-        playVoice(striker.char, 'special', 900);
+        playVoice(striker.char, 'special', 900, striker.move);
       }
       shortBlow(striker.char, striker.struck - 1, !!flurry.finale && striker.frame >= flurry.finale.at, x, y, dir, this.comboView);
     }
@@ -768,6 +774,9 @@ export class Arena {
     side.view.bulge(big[0], 1 + (Math.min(big[1], p.char === 'snowwhite' && p.move === '5L' ? 1.25 : SWELL_CAP) - 1) * t);
   }
 
+  /** One of them says their opening line. */
+  private open(side: 0 | 1) { if (this.openers) sayLine(this.picks[side], this.openers[side]); }
+
   /** Advance one frame. */
   tick(mine: number, theirs: number) {
     for (const s of this.sides) {                       // undo the in-between drawn last time, and remember where this frame starts
@@ -778,14 +787,14 @@ export class Arena {
     if (this.intro > 0) {
       // the opening lines (first round only), one at a time: the second waits until the first has finished,
       // and the count holds just before BRAWL until both have had their say
-      if (this.talk && this.intro === 120) { playVoice(this.picks[0], 'taunt', 0); this.spoken = 1; }
-      else if (this.talk && this.spoken === 1 && this.intro <= 100 && !speaking(this.picks[0])) {
-        if (this.picks[1] === this.picks[0]) setTimeout(() => playVoice(this.picks[1], 'taunt', 0), 250);   // a mirror match shares one voice
-        else playVoice(this.picks[1], 'taunt', 0);
+      if (this.talk && this.intro === 120) { this.open(0); this.spoken = 1; }
+      else if (this.talk && this.spoken === 1 && this.intro <= 100 && !this.chatting && !speaking(this.picks[0])) {
+        if (this.picks[1] === this.picks[0]) setTimeout(() => this.open(1), 250);   // a mirror match shares one voice
+        else this.open(1);
         this.spoken = 2;
       }
       const talking = this.talk && (this.spoken < 2 || speaking(this.picks[0]) || speaking(this.picks[1]) || this.chatting);
-      if (this.intro === 36 && talking && this.held < 720) this.held++;   // after the entrance, in their stance
+      if (this.intro === 36 && talking && this.held < 1100) this.held++;   // after the entrance, in their stance
       else this.intro--;
       mine = theirs = 0;
     }
@@ -804,9 +813,13 @@ export class Arena {
     const rides: Ride[] = g.f.flatMap((p, owner) => (moveOf(p)?.ride ? [{ owner, frame: p.frame, x: p.x, facing: p.facing }] : []));
     const carried = this.helpers.update(g, rides);
     for (const e of g.events) this.feel(e);
+    // down to the last quarter and still standing: they say so, once a round
+    if (this.intro === 0 && !g.cinema && !g.over && !g.training) g.f.forEach((p, i) => {
+      if (!this.cornered[i] && p.hp > 0 && p.hp < LOW_HP && p.state !== 'attack') this.cornered[i] = playVoice(p.char, 'low', 1500);
+    });
     // the announcer has something to say about every ten seconds of fighting, never over the opening lines or a super
     if (this.intro === 0 && !g.cinema && !g.over && !g.training && g.frame - this.chattedAt >= 600) {
-      const low = Math.min(g.f[0].hp, g.f[1].hp) < 300;
+      const low = Math.min(g.f[0].hp, g.f[1].hp) < LOW_HP;
       if (this.announce(low ? 'low' : undefined, 8000)) this.chattedAt = g.frame;
     }
     if (g.cinema && this.director.running) return this.perform();
@@ -818,9 +831,7 @@ export class Arena {
         const fresh = moveOf(p);
         if (fresh?.special && !fresh.isSuper) {
           this.overlay.special(i, fresh.name, AURA[p.char], p.char);
-          // a callout that names its move is said on that move alone, as it starts
-          const only = CALLOUT[p.char];
-          if (!only || only.includes(p.move)) playVoice(p.char, 'special', 1800);
+          playVoice(p.char, 'special', 1800, p.move);      // a callout that names its move is said on that move alone, as it starts
         } else if (fresh && !fresh.isSuper && (p.move === '5H' || p.move === '2H' || p.move === 'jH' || p.move === 'jD' || p.move === 'runH')) {
           // the effort lines are whole shouts ("Break!"), so they come now and then, not on every heavy
           if (Math.random() < 0.35) playVoice(p.char, 'grunt', 9000);
@@ -940,6 +951,7 @@ export class Arena {
         guard.material.opacity = 0.2 + fresh * 0.35;
       }
       side.holder.updateWorldMatrix(true, true);
+      this.settle(side, p, frozen);
       this.dream(i, DREAMER.has(p.char) && p.hp <= 0 ? p.state === 'ko' && p.frame > 4 : DREAMER.has(p.char) && clip === 'win', side, frozen);
       const stands = side.view.root.getWorldPosition(new THREE.Vector3());       // a victory walk leaves the sim's spot
       this.shadows[i].position.set(travel ? stands.x : x, 0.004 + i * 0.001, travel ? stands.z : 0);
@@ -1024,6 +1036,21 @@ export class Arena {
   private get comboView(): ComboView {
     return { effects: this.effects, particles: this.particles, flash: (c, k) => this.overlay.screenFlash(c, k), punch: (k) => { this.punch = Math.max(this.punch, k); } };
   }
+  /** A tumbling body is curled round its middle, well above the spot the sim counts as its feet. So that the thud, the dust
+   *  and the bounce happen as it really meets the floor, it is let down over the last of the fall until its lowest part touches. */
+  private settle(side: Side, p: SimFighter, frozen: boolean) {
+    const hop = p.char === 'duckling' && p.state === 'down';              // wings: that one really does leave the floor
+    const want = hop ? 0 : p.state === 'down' || p.state === 'ko' ? 1 : p.state === 'airHit' && (p.vy <= 0 || p.bounced) ? THREE.MathUtils.smoothstep(1100 - p.y, 0, 1000) : 0;
+    side.sunk = want >= side.sunk ? want : side.sunk + (want - side.sunk) * (frozen ? 0 : 0.2);
+    if (side.sunk < 0.01) return;
+    let low = Infinity;
+    for (const [name, flesh] of TOUCH) { const b = side.view.bone(name); if (b) low = Math.min(low, b.getWorldPosition(touching).y - flesh); }
+    const gap = low - Math.max(0, p.y) / 1000;
+    if (gap <= 0 || gap > 3) return;
+    side.holder.position.y -= gap * side.sunk;
+    side.holder.updateWorldMatrix(true, true);
+  }
+
   /** Little painted Zs drift up off a sleeper's head, one every second or so. */
   private dream(i: number, asleep: boolean, side: Side, frozen: boolean) {
     const zs = this.dreams[i];

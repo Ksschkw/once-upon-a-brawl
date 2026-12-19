@@ -2,9 +2,8 @@
 // opens on them, picked for the matchup when there is one, and a parting shot written for the one who lost.
 import { CharId } from '../../sim/moves';
 import { AURA } from '../hud';
+import { Line, opening } from '../lines';
 import { HeadOnScreen, placeBalloon } from './place';
-
-type Pair = `${CharId}:${CharId}`;
 
 /** The Duckling has no English: whatever he is given to say comes out as quacks and honks, as long as the line was. */
 const NOISES = ['QUAAACK!', 'HONK?!', 'Quack quack!', 'QUACK. Quack?', 'HONK! HONK!', 'Quaaaack…', 'Quack!', 'HONK.'];
@@ -14,91 +13,13 @@ export function quacks(text: string, seed = 0): string {
   return Array.from({ length: words }, (_, i) => NOISES[Math.abs(n + seed + i * 3) % NOISES.length]).join(' ');
 }
 
-/** Things anyone can hear from them. */
-const OPENERS: Record<CharId, string[]> = {
-  goldilocks: ['Somebody’s been standing in my spot.', 'Let’s see if you’re just right.', 'I’ve broken better chairs than you.'],
-  snowwhite: ['The mirror says I’m the fairest. It never said nicest.', 'Seven taught me to swing. You’ll meet every one.', 'One bite. That’s all you get.'],
-  pan: ['Second star to the right, then straight through you!', 'Catch me if you can. You can’t.', 'I’ll never grow up, and you’ll never land a hit.'],
-  redhood: ['What big hands I have.', 'I’ve walked through worse woods than you.', 'Stay on the path. Mine.'],
-  star: ['Mm… five more minutes. Then you’re done.', 'A hundred years of sleep. I am very well rested.', 'Don’t wake me. Oh. You did.'],
-  wolf: ['I’ll huff, and I’ll puff, and you know the rest.', 'What big fists I have. All the better to flatten you.', 'Three pigs. A girl. Now you. I’m still hungry.'],
-  pinocchio: ['I’m a real boy now, and I’m going to prove it.', 'I never lie. I will hit you. That is the truth.', 'No strings on me. None. Don’t look.'],
-  santa: ['You’re on the list, kid. The bad one.', 'Ho. Ho. Ho. That’s the sound before the pain.', 'I’ve been up all night delivering. Now I deliver you.'],
-  jack: ['Fee fi fo fum. Yeah, I’ve met bigger.', 'Sold a cow for beans. Worth it, if I get to hit you.', 'You’re not the tallest thing I’ve felled.'],
-  duckling: ['They called me ugly. They’re not laughing now.', 'I grew up. You can’t say the same.', 'Quack. That means “run”.'],
-};
-
-/** What one says to the other, when the two of them meet. Each pair answers the other. */
-const TO: Partial<Record<Pair, string>> = {
-  'goldilocks:redhood': 'Nice hood. Red really isn’t your colour.',
-  'redhood:goldilocks': 'You break into houses. I hunt things that do that.',
-  'goldilocks:star': 'You’re in my bed again.',
-  'star:goldilocks': 'It was just right. Go away.',
-  'goldilocks:pan': 'Shouldn’t you be in bed?',
-  'pan:goldilocks': 'Bedtime’s for grown-ups!',
-  'goldilocks:snowwhite': 'Seven little beds? I’ve tried them all.',
-  'snowwhite:goldilocks': 'So you’re the one eating our porridge.',
-  'snowwhite:redhood': 'Apple?',
-  'redhood:snowwhite': 'Not from you.',
-  'snowwhite:pan': 'Come down here and fight.',
-  'pan:snowwhite': 'Make me!',
-  'snowwhite:star': 'Another princess asleep on the job.',
-  'star:snowwhite': 'At least nobody had to poison me.',
-  'pan:redhood': 'A wolf? I beat a crocodile with a clock inside!',
-  'redhood:pan': 'Then you know how this ends. Tick tock.',
-  'pan:star': 'Wake up! It’s adventure time!',
-  'star:pan': 'Shh. Some of us are trying to sleep.',
-  'redhood:star': 'Grandma said never wake a sleeping beauty.',
-  'star:redhood': 'Your grandma was right.',
-  'wolf:redhood': 'There you are. I’ve been looking for you all my life.',
-  'redhood:wolf': 'Funny. I was looking for you with a basket of knives.',
-  'wolf:pinocchio': 'Wood. I’ve always wondered how you taste.',
-  'pinocchio:wolf': 'My nose grows when I lie. Yours grows when you eat.',
-  'pinocchio:duckling': 'We both started off as something else.',
-  'duckling:pinocchio': 'At least yours is nicer to look at.',
-  'jack:wolf': 'Big, bad, hairy. Fits right in with the giants.',
-  'wolf:jack': 'I’ll blow your beanstalk down.',
-  'santa:goldilocks': 'Naughty. Breaking in, eating porridge. Coal.',
-  'goldilocks:santa': 'You’re the one who comes down the chimney, right?',
-  'santa:pan': 'Never grew up, huh? Always on the nice list, kid.',
-  'pan:santa': 'You’re not going to give me a present, are you?',
-  'duckling:snowwhite': 'Two of the fairest. Just one of us is good at it.',
-  'snowwhite:duckling': 'The mirror says you’re beautiful. I checked twice.',
-  'jack:redhood': 'Axe against axe. Bring your best.',
-  'redhood:jack': 'You trade cows for beans. I’m not impressed.',
-};
-
-/** What the winner says over the one who lost, when it's personal. */
-const OVER: Partial<Record<Pair, string>> = {
-  'goldilocks:redhood': '“Too slow, too loud. Next time, try just right.”',
-  'goldilocks:snowwhite': '“Tell the seven I said thanks for the beds.”',
-  'snowwhite:goldilocks': '“That was our porridge.”',
-  'snowwhite:star': '“Sleep it off. The mirror will tell you who won.”',
-  'pan:star': '“Sleep tight! I won’t.”',
-  'pan:redhood': '“The wolf never caught you? I did!”',
-  'redhood:pan': '“Go home, Peter. Grow up a little.”',
-  'redhood:goldilocks': '“Stay out of other people’s houses.”',
-  'star:pan': '“Lights out, little boy.”',
-  'star:snowwhite': '“Kiss your mirror goodnight.”',
-  'wolf:redhood': '“Grandmother’s waiting. Say hello.”',
-  'redhood:wolf': '“Your skin looks lovely on the wall.”',
-  'pinocchio:wolf': '“I told you. Real boy.”',
-  'jack:wolf': '“Down you go. Like the giant.”',
-  'santa:goldilocks': '“Coal. Lots of coal.”',
-  'duckling:pinocchio': '“Let that be a lesson in beauty.”',
-};
-
-const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-
-/** The parting line for the result screen: written for this loser if there is one, otherwise the winner's own. */
-export function parting(winner: CharId, loser: CharId, own: string) {
-  const line = (winner !== loser && OVER[`${winner}:${loser}`]) || own;
-  return winner === 'duckling' ? `“${quacks(line)}”` : line;
-}
+/** A line as it is written on the page: the Duckling's come out as quacks. */
+export const written = (char: CharId, line: Line, seed = 0) => char === 'duckling' ? quacks(line.text, seed) : line.text;
 
 const SVG = 'http://www.w3.org/2000/svg';
 const CPS = 42;                                                     // letters a second as a line is lettered in
 const PAGE = 40;                                                    // the most letters one balloon holds
+const HOLD = (text: string) => Math.max(1100, text.length * 48);     // and the last page, before the talk moves on
 const READ = (text: string) => Math.max(1300, text.length * 55);    // how long a finished balloon stays before the next page
 
 /** A line cut into balloon-sized pages: at sentence ends first, then at commas, then at the space nearest the middle,
@@ -136,14 +57,14 @@ export class Banter {
   private who: [CharId, CharId] = ['goldilocks', 'goldilocks'];
   private told = [false, false];
 
-  /** Picks the lines for this matchup: a pair that knows each other trade barbs, strangers say their own piece. */
-  begin(a: CharId, b: CharId) {
+  /** Picks the lines for this matchup and hands them back, so the voices say just what the balloons show. */
+  begin(a: CharId, b: CharId): [Line, Line] {
     this.end();
-    const known = a !== b && TO[`${a}:${b}`] && TO[`${b}:${a}`];
-    const said: [string, string] = known ? [TO[`${a}:${b}`]!, TO[`${b}:${a}`]!] : [pick(OPENERS[a]), pick(OPENERS[b])];
-    this.lines = [a === 'duckling' ? quacks(said[0]) : said[0], b === 'duckling' ? quacks(said[1], 1) : said[1]];
+    const said = opening(a, b);
+    this.lines = [written(a, said[0]), written(b, said[1], 1)];
     this.who = [a, b];
     this.told = [false, false];
+    return said;
   }
 
   /** Whether this side has had their balloon this opening. */
@@ -182,8 +103,8 @@ export class Banter {
     b.node.style.animation = '';
   }
 
-  /** Whether someone still has words to come: a line being lettered, or more pages of it. */
-  get busy() { return this.bubbles.some((b) => b && !b.node.classList.contains('gone') && (b.more.length > 0 || b.shown.textContent!.length < b.text.length)); }
+  /** Whether someone still has words to come or to be read: a line being lettered, more pages of it, or the last page only just finished. */
+  get busy() { return this.bubbles.some((b) => b && !b.node.classList.contains('gone') && (b.more.length > 0 || b.shown.textContent!.length < b.text.length || !b.done || performance.now() - b.done < HOLD(b.text))); }
 
   /** A press: finishes the page being lettered, or turns to the next one. False when there was nothing left to show. */
   advance() {

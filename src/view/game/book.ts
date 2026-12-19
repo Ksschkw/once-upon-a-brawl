@@ -210,6 +210,10 @@ export const CHOICES: Choice[] = [
 ];
 /** The developer rooms: only on the author's own machine (`npm run dev`) with ?desk in the address, never on the menu a player sees. */
 if (import.meta.env?.DEV && new URLSearchParams(location.search).has('desk')) CHOICES.push({ id: 'desk', numeral: 'VI', label: "The Writer's Desk", sub: 'developer rooms' });
+const LESSONS = CHOICES.findIndex((c) => c.id === 'lessons'), BEGUN = 'brawl.begun';
+/** Nobody has played here yet: the menu opens on the lessons, with a tag on them. */
+export const newcomer = () => { try { return !localStorage.getItem(BEGUN); } catch { return false; } };
+export const begin = () => { try { localStorage.setItem(BEGUN, '1'); } catch { /* not kept */ } };
 const MENU_TOP = 392, MENU_STEP = 156;
 
 /** The menu's paper and border never change, and painting them is the slow part: done once, then copied under every redraw (each time the choice moves). */
@@ -251,9 +255,20 @@ function menuPage(g: G, at: number, on: Device = 'keys') {
     fit(g, c.label, 88, PW - 420);
     g.fillStyle = chosen ? '#fffaf0' : INK;
     g.fillText(c.label, PW / 2 + 44, y + 4);
-    fit(g, c.sub, 54, PW - 420);
-    g.fillStyle = chosen ? '#ffe9b8' : '#6d4a32';
-    g.fillText(c.sub, PW / 2 + 44, y + 62);
+    const tagged = i === LESSONS && newcomer();       // first visit: a solid gold strip takes the place of this row's own small print, so it covers nobody else's
+    if (tagged) {
+      g.save();
+      g.translate(PW / 2 + 44, y + 47);
+      g.rotate(-0.012);
+      g.fillStyle = '#2a130c';
+      g.fillRect(-322, -31, 652, 68);
+      g.fillStyle = '#f7bd3c';
+      g.fillRect(-326, -35, 652, 68);
+      g.restore();
+    }
+    fit(g, tagged ? '★ New here? Start with this! ★' : c.sub, tagged ? 58 : 54, tagged ? 610 : PW - 420);
+    g.fillStyle = tagged ? '#2a130c' : chosen ? '#ffe9b8' : '#6d4a32';
+    g.fillText(tagged ? '★ New here? Start with this! ★' : c.sub, PW / 2 + 44, y + 64);
     g.font = `58px ${face('numeral')}`;
     g.fillStyle = chosen ? '#ffe9b8' : '#8d2a22';
     g.fillText(c.numeral, 178, y);
@@ -502,7 +517,7 @@ export class Book {
   private way = 1;              // which way that leaf is going: 1 on, -1 back
   private time = 0;
   private dust: THREE.Points;
-  choice = 0;
+  choice = newcomer() ? LESSONS : 0;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     performance.mark('book:start');
@@ -591,6 +606,8 @@ export class Book {
   }
 
   private get leaves() { return this.rightDraws.length + 1; }         // the cover and each story leaf
+  /** Which opening of the book is showing, or being turned to: 0 is the shut cover, 1 the first two pages. */
+  get spread() { return this.direct ? this.leaves : this.at + (this.motion > 0 && this.way > 0 ? 1 : 0); }
   get onMenu() { return this.at >= this.leaves && this.motion === 0; }
   get closed() { return this.at === 0 && this.motion === 0; }
 
@@ -635,6 +652,7 @@ export class Book {
   }
   /** Turn a leaf back over; false if the book is shut already. */
   back() {
+    this.direct = false;
     if (this.motion > 0) { if (this.way < 0) this.motion = Math.min(this.motion, 0.15); else this.way = -1; return true; }
     if (this.at === 0) return false;
     this.at--;
@@ -652,8 +670,17 @@ export class Book {
     return ray.intersectObject(this.stills.left).length > 0;
   }
 
+  private direct = false;                                       // the leaf in the air goes straight to the menu
+  /** On to the menu past whatever is left to read: its leaf turns, so the menu is uncovered and not just there. */
+  hurry() {
+    if (this.onMenu) return;
+    this.direct = true;
+    this.way = 1;
+    this.motion ||= 1e-4;
+  }
   /** Straight to the menu spread. */
   skip() {
+    this.direct = false;
     this.at = this.leaves;
     this.motion = 0;
     this.settle();
@@ -663,16 +690,16 @@ export class Book {
   private settle() {
     const { left, right } = this.stills, n = this.at, turning = this.motion > 0;
     left.visible = n > 0;
-    right.visible = n + (turning ? 1 : 0) < this.leaves || !turning;
+    right.visible = true;                                          // the menu lies ready under the last leaf, and is seen as it lifts
     if (n > 0) left.material.uniforms.front.value = this.leftAt(n - 1);
-    const under = turning ? n : n - 1;                            // the right page revealed, or showing
+    const under = this.direct ? this.leaves - 1 : turning ? n : n - 1;                            // the right page revealed, or showing
     right.material.uniforms.front.value = n === 0 && !turning ? this.cover : this.rightAt(Math.min(under, this.leaves - 1));
     right.material.uniforms.gilt.value = n === 0 && !turning ? 1 : 0;
     this.turning.visible = turning;
     if (turning) {
       const m = this.turning.material.uniforms;
       m.front.value = n === 0 ? this.cover : this.rightAt(n - 1);
-      m.back.value = this.leftAt(n);
+      m.back.value = this.leftAt(this.direct ? this.leaves - 1 : n);
       m.gilt.value = n === 0 ? 1 : 0;
     }
   }
@@ -682,7 +709,8 @@ export class Book {
     if (this.motion > 0) {
       this.motion = Math.min(1, this.motion + (this.way * dt) / (this.at === 0 ? 1.7 : 1.15));
       if (this.motion >= 1 || this.motion <= 0) {
-        if (this.way > 0) this.at++;
+        if (this.way > 0) this.at = this.direct ? this.leaves : this.at + 1;
+        this.direct = false;
         this.motion = 0;
       }
     }                                                             // a page stays open until the reader turns it

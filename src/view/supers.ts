@@ -207,7 +207,7 @@ const liesLiesLies: Beat[] = [
     a: { m: [[0, 'walkB~floating', 20], [28, 'walkB~floating', 60], [32, '5S~punch-to-elbow-combo', 14], [42, '5S~punch-to-elbow-combo', 27], [60, '5S~punch-to-elbow-combo', 55], [78, '5S~punch-to-elbow-combo', 88], [82, '2H~elbow-uppercut-combo', 42], [96, '2H~elbow-uppercut-combo', 67], [108, '6S', 4], [118, '6S', 15], [137, '6S', 24]], p: [[22, 0.8, 0.7, 0, 20], [40, 1.75, 0.05, 0, 12], [92, 2.0, 0, 0, 10], [116, 2.2, 0, 0, 8]], face: SMUG },
     v: { p: [[54, 2.75, 0, 0, 12], [74, 2.85, 0, 0, 12], [108, 3.05, 0, 0, 12], [140, 3.2, 2.6, 0, 22]], spin: [[140, TAU, 22]], face: OUCH },
     hits: [[42, 1.4, false], [60, 1.3, false], [96, 1.3, false], [118, 1.1, true, 'WHO, ME?']],
-    props: [{ k: 'cross', on: 'a', at: [0, 3.6, 0], size: 1.2, turn: [0, 1.4, 0], ease: 'lin' }, ...[-0.3, 0.3].map((x): Prop => ({ k: 'string', on: 'a', at: [x, 1.5, 0], size: 2.2 })), { k: 'string', on: 'aHand', at: [0, 0, 0], size: 2.4 }], cues: [[8, 'card', 'NO STRINGS ON ME.', '#8a5a2c']] },
+    props: [{ k: 'cross', on: 'a', at: [0, 3.6, 0], size: 1.2, turn: [0, 1.4, 0], ease: 'lin' }, ...([['aLeft', -0.45], ['aKneeL', -0.2], ['aKneeR', 0.2], ['aHand', 0.45]] as const).map(([on, x]): Prop => ({ k: 'string', on, at: [0, 0, 0], to: [x, 3.6, 0], size: 1 }))], cues: [[8, 'card', 'NO STRINGS ON ME.', '#8a5a2c']] },
   // the big one
   { len: 128, sky: 'gold', speed: 0.3,
     cam: [[30, 0, 0.5, 3.0, 0.2, 31, 0.1, 1.4], [64, 0.5, -0.2, 4.6, 0.3, 34, -0.06, 1.4], [98, 0.8, 0.5, 5.4, 0.2, 38, 0.1, 1.1], [127, 0.8, 0, 6.4, 0.1, 40, 0, 0.9]],

@@ -1,4 +1,6 @@
 // Music, SFX, and announcer engine: smooth fades, opening-through-fight playback, and WebAudio buffer pools.
+import type { CharId } from '../sim/moves';
+import { LINES, clipOf, fitting, turn, type Line, type When } from './lines';
 import { asset } from './assets';
 
 export type MusicRole = 'opening' | 'boss' | 'fight';
@@ -34,33 +36,15 @@ export interface VolumeState {
   voices: number;
 }
 
-export type VoiceSlot = 'taunt' | 'special' | 'special_2' | 'super' | 'ultra' | 'grunt' | 'grunt_2' | 'hurt' | 'hurt_2' | 'ko' | 'win' | 'comedy' | 'comedy_2';
-
 export interface VoiceEntry {
   char: string;
-  slot: VoiceSlot;
+  slot: When;
   path: string;
 }
 
-const IMPLEMENTED_VOICE_SLOTS: VoiceSlot[] = ['taunt', 'special', 'super', 'ultra', 'grunt', 'grunt_2', 'hurt', 'hurt_2', 'ko', 'win', 'comedy'];
-
-export const VOICE_CLIPS: VoiceEntry[] = [
-  ...['goldilocks', 'snowwhite', 'star', 'pan', 'redhood'].flatMap((char) =>
-    IMPLEMENTED_VOICE_SLOTS.map((slot) => ({ char, slot, path: `audio/voices/${char}/${slot}.ogg` })),
-  ),
-  { char: 'snowwhite', slot: 'special_2', path: 'audio/voices/snowwhite/special_2.ogg' },
-  { char: 'snowwhite', slot: 'comedy_2', path: 'audio/voices/snowwhite/comedy_2.ogg' },
-  { char: 'redhood', slot: 'special_2', path: 'audio/voices/redhood/special_2.ogg' },
-  ...(['taunt', 'special', 'hurt', 'ko', 'win', 'comedy'] as VoiceSlot[]).map((slot) => ({
-    char: 'pinocchio', slot, path: `audio/voices/pinocchio/${slot}.ogg`,
-  })),
-  ...(['taunt', 'special', 'grunt', 'ko', 'win', 'comedy'] as VoiceSlot[]).map((slot) => ({
-    char: 'jack', slot, path: `audio/voices/jack/${slot}.ogg`,
-  })),
-  ...(['taunt', 'special', 'super', 'ko', 'win', 'comedy'] as VoiceSlot[]).map((slot) => ({
-    char: 'wolf', slot, path: `audio/voices/wolf/${slot}.ogg`,
-  })),
-];
+/** Every recording there is, as the sound room lists them. */
+export const VOICE_CLIPS: VoiceEntry[] = (Object.keys(LINES) as CharId[]).flatMap((char) =>
+  LINES[char].flatMap((line) => { const path = clipOf(char, line); return path ? [{ char, slot: line.when, path }] : []; }));
 
 const LOOP_PACK_2_NAMES = [
   '0_to_100', 'absurd_machine', 'ai_contact_v2', 'back_to_zero', 'cruiser',
@@ -228,12 +212,13 @@ const isSpeaking = () => activeVoice.size > 0 || activeAnnouncer !== null;
 function applyVolumes() {
   if (!ctx || !masterGain || !musicBus || !sfxBus || !announcerBus || !voiceBus) return;
   const t = ctx.currentTime;
-  const duck = activeAnnouncer !== null ? 0.42 : isSpeaking() ? 0.58 : 1;
+  const reading = activeVoice.size === 1 && activeVoice.has('narrator');      // a story told over its music, not a shout over a fight
+  const duck = activeAnnouncer !== null ? 0.42 : reading ? 0.85 : isSpeaking() ? 0.58 : 1;
   masterGain.gain.setTargetAtTime(volumes.master, t, 0.02);
   musicBus.gain.setTargetAtTime(volumes.music * duck, t, 0.06);
   sfxBus.gain.setTargetAtTime(volumes.sfx, t, 0.02);
   announcerBus.gain.setTargetAtTime(volumes.announcer * 2.6, t, 0.02);   // over the music and the hits
-  voiceBus.gain.setTargetAtTime(volumes.voices * 2.4, t, 0.02);
+  voiceBus.gain.setTargetAtTime(volumes.voices * 2.1, t, 0.02);
 }
 
 export function getVolumes(): VolumeState {
@@ -453,14 +438,13 @@ const waitingVoice = new Set<string>();   // asked for, still loading
 export const speaking = (char: string) => waitingVoice.has(char) || activeVoice.has(char);
 const lastVoiceAt = new Map<string, number>();
 const lastPitch = new Map<string, number>();
-const lastClip = new Map<string, string>();
 const matchVoiceCounts = new Map<string, number>();
 
 /** Start of a match: the count of spoken lines starts again, and both fighters' lines are fetched now, so a callout
  * plays on its move and not a moment later while it loads. */
-export function resetMatchVoices(chars: string[] = []) {
+export function resetMatchVoices(chars: CharId[] = []) {
   matchVoiceCounts.clear();
-  for (const v of VOICE_CLIPS) if (chars.includes(v.char)) void loadBuffer(v.path);
+  for (const v of VOICE_CLIPS) if (chars.includes(v.char as CharId)) void loadBuffer(v.path);
 }
 
 let hushes = 0;
@@ -472,13 +456,27 @@ export function hushVoices() {
   activeVoice.clear();
 }
 
+/** One voice fades out and whatever it was about to say is dropped, the others carry on. */
+export function fadeVoice(char: string, seconds = 0.18) {
+  faded.set(char, (faded.get(char) ?? 0) + 1);
+  waitingVoice.delete(char);
+  const src = activeVoice.get(char), level = voiceLevel.get(char);
+  if (!src || !ctx) return;
+  activeVoice.delete(char);
+  level?.gain.setTargetAtTime(0, ctx.currentTime, seconds / 3);
+  try { src.stop(ctx.currentTime + seconds); } catch { /* ignore */ }
+  applyVolumes();
+}
+const faded = new Map<string, number>();
+const voiceLevel = new Map<string, GainNode>();
+
 export function playVoiceFile(path: string, charKey = 'preview', playbackRate = 1, gain = 1): boolean {
   const audioCtx = ensureCtx();
   if (!audioCtx || !voiceBus) return false;
-  const asked = hushes;
+  const asked = hushes, mine = faded.get(charKey) ?? 0;
   const playBuf = (buf: AudioBuffer | null) => {
+    if (asked !== hushes || mine !== (faded.get(charKey) ?? 0)) return;
     waitingVoice.delete(charKey);
-    if (asked !== hushes) return;
     if (!buf || !ctx || !voiceBus) return;
     try { activeVoice.get(charKey)?.stop(); } catch { /* ignore */ }
     const src = ctx.createBufferSource();
@@ -492,6 +490,7 @@ export function playVoiceFile(path: string, charKey = 'preview', playbackRate = 
       applyVolumes();
     };
     activeVoice.set(charKey, src);
+    voiceLevel.set(charKey, g);
     applyVolumes();
     src.start();
   };
@@ -510,102 +509,38 @@ function variedPitch(key: string, min: number, max: number): number {
   return rate;
 }
 
-/** One quack: a buzzy reed tone gliding down through two vowel-ish filters, a little sloppy in its pitch. */
-function quack(at: number, pitch: number, length: number, level: number) {
-  const audioCtx = ensureCtx();
-  if (!audioCtx || !voiceBus) return;
-  const osc = audioCtx.createOscillator(), osc2 = audioCtx.createOscillator(), g = audioCtx.createGain();
-  const f1 = audioCtx.createBiquadFilter(), f2 = audioCtx.createBiquadFilter();
-  osc.type = osc2.type = 'sawtooth';
-  const wobble = 1 + (Math.random() - 0.5) * 0.08;
-  osc.frequency.setValueAtTime(pitch * 1.25 * wobble, at);
-  osc.frequency.exponentialRampToValueAtTime(pitch * 0.72 * wobble, at + length);
-  osc2.frequency.setValueAtTime(pitch * 1.27 * wobble, at);                // a hair off: the rasp of a real bill
-  osc2.frequency.exponentialRampToValueAtTime(pitch * 0.7 * wobble, at + length);
-  f1.type = f2.type = 'bandpass';
-  f1.frequency.setValueAtTime(900, at); f1.frequency.linearRampToValueAtTime(600, at + length); f1.Q.value = 4;
-  f2.frequency.setValueAtTime(2100, at); f2.frequency.linearRampToValueAtTime(1500, at + length); f2.Q.value = 3;
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(level, at + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + length);
-  osc.connect(f1); osc2.connect(f1); osc.connect(f2);
-  const sum = audioCtx.createGain();
-  f1.connect(sum); f2.connect(sum);
-  sum.connect(g).connect(voiceBus);
-  osc.start(at); osc2.start(at); osc.stop(at + length + 0.02); osc2.stop(at + length + 0.02);
-}
-
-/** The Ugly Duckling has no English: every line of his is quacks and honks, as many and as loud as the moment is. */
-function duckVoice(slot: VoiceSlot): boolean {
-  const audioCtx = ensureCtx();
-  if (!audioCtx) return false;
-  const t = audioCtx.currentTime + 0.02;
-  const loud = slot === 'super' || slot === 'ultra' || slot === 'win';
-  const hurt = slot === 'hurt' || slot === 'hurt_2' || slot === 'ko';
-  const count = loud ? 3 : slot === 'taunt' || slot.startsWith('comedy') ? 2 : 1;
-  for (let i = 0; i < count; i++) {
-    const honk = !hurt && (slot.startsWith('special') || i === count - 1 && loud);
-    quack(t + i * 0.27, hurt ? 520 : honk ? 330 : 480 + Math.random() * 90, hurt ? 0.3 : honk ? 0.34 : 0.17, loud ? 0.5 : 0.35);
-  }
-  return true;
-}
-
-export function playVoice(char: string, slot: VoiceSlot, cooldownMs = 1400): boolean {
-  const now = performance.now();
-  if (cooldownMs > 0 && now - (lastVoiceAt.get(char) ?? 0) < cooldownMs) return false;
-  if (char === 'duckling') {
-    if (activeAnnouncer !== null && slot !== 'win' && slot !== 'super' && slot !== 'ultra') return false;
-    lastVoiceAt.set(char, now);
-    return duckVoice(slot);
-  }
-  // Don't collide with the announcer during mid-fight chatter
-  if (activeAnnouncer !== null && slot !== 'win' && slot !== 'super' && slot !== 'ultra') return false;
-
-  // Spoken special/comedy lines play a few times per match; subsequent specials fall back to a grunt
-  let effectiveSlot: VoiceSlot = slot;
-  if (slot === 'special' || slot === 'comedy') {
-    const key = `${char}:${slot}`;
-    const used = matchVoiceCounts.get(key) ?? 0;
-    const limit = slot === 'special' ? 3 : 2;
-    if (used >= limit) {
-      if (slot === 'comedy') return false;
-      effectiveSlot = 'grunt';
-    } else {
-      matchVoiceCounts.set(key, used + 1);
-    }
-  }
-
-  const poolSlots: VoiceSlot[] = effectiveSlot === 'grunt'
-    ? ['grunt', 'grunt_2']
-    : effectiveSlot === 'hurt'
-      ? ['hurt', 'hurt_2']
-      : effectiveSlot === 'special'
-        ? ['special', 'special_2']
-        : effectiveSlot === 'comedy'
-          ? ['comedy', 'comedy_2']
-          : [effectiveSlot];
-  const candidates = VOICE_CLIPS.filter((v) => v.char === char && poolSlots.includes(v.slot));
-  if (!candidates.length) return false;
-  const prev = lastClip.get(`${char}:${effectiveSlot}`);
-  const pool = candidates.length > 1 ? candidates.filter((c) => c.path !== prev) : candidates;
-  const entry = pick(pool);
-  lastClip.set(`${char}:${effectiveSlot}`, entry.path);
-  lastVoiceAt.set(char, now);
-  // Only grunts vary in pitch, and subtly
-  const rate = effectiveSlot === 'grunt' ? variedPitch(`${char}:grunt`, 0.94, 1.06) : 1;
-  // Boost finals (super/ultra) and win lines so they stand out
-  const gain = effectiveSlot === 'super' || effectiveSlot === 'ultra' || effectiveSlot === 'win' ? 1.65 : 1;
-  return playVoiceFile(entry.path, char, rate, gain);
-}
-
-/** Short death groan/oof on K.O. (no spoken losing sentence). */
-export function playDeathAudio(char: string): boolean {
-  if (char === 'duckling') return duckVoice('ko');
-  const entry = VOICE_CLIPS.find((v) => v.char === char && v.slot === 'hurt')
-    ?? VOICE_CLIPS.find((v) => v.char === char && v.slot === 'grunt');
-  if (!entry) return false;
+/** Says this very line, whatever else is going on: the openings and the parting words. False when there is no recording. */
+export function sayLine(char: CharId, line: Line, gain = 1): boolean {
+  const path = clipOf(char, line);
+  if (!path) return false;
   lastVoiceAt.set(char, performance.now());
-  return playVoiceFile(entry.path, char);   // at the voice's own pitch: slowed down it sounded like someone else
+  return playVoiceFile(path, char, 1, gain);
+}
+
+/** How many times one spoken line may come back in a match. Shouts and yelps are free. */
+const AGAIN = 2;
+
+/** Something said in the heat of it: a line for this moment (and this move, when there is one), if they have one left. */
+export function playVoice(char: CharId, when: When, cooldownMs = 1400, move?: string): boolean {
+  const now = performance.now(), finale = when === 'super' || when === 'ultra';
+  if (cooldownMs > 0 && now - (lastVoiceAt.get(char) ?? 0) < cooldownMs) return false;
+  // Don't collide with the announcer during mid-fight chatter
+  if (activeAnnouncer !== null && !finale && when !== 'low') return false;
+  const said = (line: Line) => matchVoiceCounts.get(`${char}:${line.id}`) ?? 0;
+  const left = fitting(char, when, move).filter((line) => line.cry || finale || said(line) < AGAIN);
+  const line = turn(char, left);
+  if (!line) return when === 'special' && playVoice(char, 'grunt', cooldownMs);   // out of words for it: an effort instead
+  matchVoiceCounts.set(`${char}:${line.id}`, said(line) + 1);
+  lastVoiceAt.set(char, now);
+  // Only the cries vary in pitch, and subtly; supers stand out
+  const rate = line.cry ? variedPitch(`${char}:cry`, 0.94, 1.06) : 1;
+  return playVoiceFile(clipOf(char, line)!, char, rate, finale ? 1.4 : 1);
+}
+
+/** Knocked out: last words about half the time, otherwise a groan, which leaves room for the announcer. */
+export function playDeathAudio(char: CharId): boolean {
+  const pool = fitting(char, Math.random() < 0.5 ? 'ko' : 'hurt'), line = turn(char, pool) ?? turn(char, fitting(char, 'grunt'));
+  return !!line && sayLine(char, line);
 }
 
 // ---------- Music player with smooth fade-in / fade-out ----------

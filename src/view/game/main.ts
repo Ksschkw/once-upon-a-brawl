@@ -5,7 +5,9 @@ import { CharId, ROSTER, SPECIAL_LIST, commandOf } from '../../sim/moves';
 import { ALL_IDS, Arena, CARD, createRenderer, faceCards, Roster, FINALE_FACE, FINALE_LOSER, FINALE_STILL, INTRO, loadFighters, startRoster } from '../arena';
 import { asset, page } from '../assets';
 import { Cpu } from '../cpu';
-import { getVolumes, onFightStart, playOpeningMusic, playVoice, resetMatchVoices, setVolumes } from '../audio';
+import { getVolumes, onFightStart, playOpeningMusic, resetMatchVoices, sayLine, setVolumes } from '../audio';
+import { Line, winning } from '../lines';
+import { narrator } from './narrator';
 import { DIFFICULTY_NAME, Difficulty, getDifficulty, setDifficulty } from '../cpu';
 import { sound } from '../effects';
 import { fonts } from '../overlay';
@@ -20,11 +22,11 @@ import { Tutorial } from '../tutorial';
 import { L, LEFT, RIGHT } from '../../sim/input';
 import { controls } from './controls';
 import { STAGES, StageId } from '../stages';
-import { Book, CHOICES, pageUrl } from './book';
+import { begin, Book, CHOICES, pageUrl } from './book';
 import { gritBand, gritSplat, grass, paintLine, boilSeam, seamBurst, silhouette, sparks, tear } from './clash';
 import { look, LOOKS, setLook } from '../looks';
 import { band } from '../ball/band';
-import { Banter, parting } from './banter';
+import { Banter, written } from './banter';
 import { Showcase } from './showcase';
 import { Loading } from './loading';
 import { dyed } from '../recolour';
@@ -35,19 +37,6 @@ import { lancet } from './lancet';
 const banter = new Banter();
 
 const ROUND_FRAMES = 99 * 60, TO_WIN = 2;
-const PARTING: Record<CharId, string> = {
-  goldilocks: '“Too easy would have been too cold. Too hard, too hot. That one was just right.”',
-  snowwhite: '“Mirror, you saw that. Now say it.”',
-  pan: '“Is that all a grown-up can do?”',
-  redhood: '“Tell the wolf I am walking home the long way.”',
-  star: '“…did I win? Wake me if it matters.”',
-  wolf: '“Pig, girl, now you. Somebody get me a napkin.”',
-  pinocchio: '“I did not lie. I told you I would win.”',
-  santa: '“Ho. Ho. Ho. Check the list. You’re on it.”',
-  jack: '“Went up a stalk, came down with a giant’s gold. Today, with you.”',
-  duckling: '“I was never ugly. You were just looking wrong.”',
-};
-
 // The loading wall is painted at once: its words wait, hidden, for their own lettering (never a plain face: see fonts.ts).
 // The book opens as soon as the lettering and its own few pictures are in. Nothing else is waited for: the menus are drawn
 // from pictures made ahead of time (public/art), and each fighter is loaded in the background the moment they are chosen.
@@ -146,6 +135,7 @@ function open(cls: string, html = '') {
   return layer;
 }
 function close() {
+  narrator.tell([]);                                   // nobody reads a page that has gone
   showcase?.detach();
   layer?.remove();
   layer = null;
@@ -166,6 +156,7 @@ function toBook(menu = true) {
   arena?.overlay.say('');
   arena?.overlay.cinema(false);
   if (menu) book.skip();
+  renderer.domElement.animate([{ filter: 'brightness(0)' }, { filter: 'none' }], { duration: 450, easing: 'ease-out' });
   book.resize();
   playOpeningMusic();
 }
@@ -176,6 +167,8 @@ function chapter(i: number) {
   if (id === 'desk') location.href = page('dev/');
   else if (id === 'settings') openSettings();
   else {
+    begin();
+    book.refresh();
     lessons = id === 'lessons';
     storyMode = id === 'story';
     tale = null;
@@ -298,7 +291,9 @@ function selectHint() {
 let cursor = [0, 1], locked = [false, false];
 /** Fighters the Storybook has not woken yet: black cut-outs that cannot be taken. `?unlock` lifts it, for trying them out. */
 const sealed = (id: CharId) => !unlocked(id) && !new URLSearchParams(location.search).has('unlock');
+let greeted = false;
 function toSelect() {
+  if (!greeted) setTimeout(() => { if (screen === 'select' && !greeted) { greeted = true; narrator.tell(['n8'], 0.4); } }, 0);      // the Wolf asks once a visit, not every time
   screen = 'select';
   leaveLessons();
   band.end();
@@ -523,6 +518,7 @@ function showCard() {
     <h1>${rival}</h1><p>${chapter.lines.join('<br>')}</p><button class="tab">${next}</button><em>${ROSTER[tale.hero].name} against ${rival}</em>`, () => { if (read) { tale!.at++; showCard(); } else toVersus(); }, () => {
     if (tale!.at > 0) { tale!.at--; showCard(); } else { tale = null; toSelect(); }
   });
+  narrator.tell([`rhyme_${chapter.rival}`], 0.8);      // he reads the page that has just been turned to
 }
 /** The book lying open: somebody in a stained-glass window on the left page, the words on the right. */
 function leaf(id: CharId, seed: number, glass: Parameters<typeof lancet>[3], words: string, next: () => void, back?: () => void) {
@@ -546,7 +542,7 @@ function showEnd() {
   leaf(hero, 90, { pose: 'stand', crowned: true }, `<small>The End</small><h1>${ROSTER[hero].name}</h1><p class="end">${ENDING[hero].map((line) => `<span>${line}</span>`).join('')}</p>
     <button class="tab">Close the book</button>`, () => toBook());
   if (first) announce(FINAL);
-  playVoice(hero, 'win', 0);
+  narrator.tell([`ending_${hero}`]);
 }
 /** What the last page offers, which depends on whether the tale is being read and how the fight went. */
 function resultsFor(winner: number): [string, () => void][] {
@@ -603,8 +599,11 @@ function toVersus() {
   const began = performance.now();
   void ready.then(() => {
     if (screen !== 'versus' || layer !== view) return;
-    bar?.style.setProperty('--p', '100%');
-    versusTimer = window.setTimeout(startMatch, Math.max(0, 2600 - (performance.now() - began)));      // never cut the splash short, never keep them waiting past the fighters
+    // never cut the splash short: fighters already loaded from an earlier match still get their bar filled by hand, not in one jump
+    const gone = performance.now() - began, wait = Math.max(1100 - gone, 0), left = Math.max(3300 - gone, 500);
+    bar?.style.setProperty('--fill', `${Math.max(300, left - wait - 250)}ms`);
+    window.setTimeout(() => bar?.style.setProperty('--p', '100%'), wait);
+    versusTimer = window.setTimeout(startMatch, left);
   });
 }
 
@@ -701,7 +700,7 @@ function startMatch() {
   hud.show(true);
   resetMatchVoices(picks);
   if (stage !== 'ball') onFightStart(stage);
-  banter.begin(picks[0], picks[1]);
+  arena.openers = banter.begin(picks[0], picks[1]);
   startRound();
 }
 
@@ -774,9 +773,11 @@ let resultChoice = 0, winnerSide = 0, menuUp = false;
 let results: [string, () => void][] = [];
 const RESULT: [string, () => void][] = [['Turn back a page (rematch)', () => startMatch()], ['Choose again', () => toSelect()], ['Close the book', () => toBook()]];
 /** The match is won: the arena plays its finale (hero shot, the face in slow motion, the walk away), then the menu slides in over it. */
+let lastWords: Line;                            // what the winner says, aloud and on the page
 function toResult(winner: number) {
   screen = 'result';
   winnerSide = winner;
+  lastWords = winning(picks[winner], picks[1 - winner]);
   joined = null;
   if (tale && winner === 0) { tale.won = Math.max(tale.won, tale.at + 1); if (wake(picks[1])) joined = picks[1]; }
   results = resultsFor(winner);
@@ -784,7 +785,7 @@ function toResult(winner: number) {
   hud.show(false);
   banter.end();
   arena.finale = { who: winner, t: solo && winner === 1 ? -FINALE_LOSER : 0 };      // a loss opens on the one who lost
-  const cheer = () => { if (screen === 'result') playVoice(picks[winner], 'win', 0); };
+  const cheer = () => { if (screen === 'result') sayLine(picks[winner], lastWords, 1.4); };
   if (solo && winner === 1) setTimeout(cheer, 1050);          // the winner speaks when the camera reaches them
   else cheer();
   resultChoice = 0;
@@ -813,7 +814,7 @@ function announce(id: CharId) {
 function resultMenu() {
   menuUp = true;
   const id = picks[winnerSide], lost = solo && winnerSide === 1;
-  const view = open('result finale', `<div class="page"><div class="words"><small>${lost ? 'and so it ends for you' : 'and the winner is'}</small><h1>${ROSTER[id].name}</h1><p>${parting(id, picks[1 - winnerSide], PARTING[id])}</p>
+  const view = open('result finale', `<div class="page"><div class="words"><small>${lost ? 'and so it ends for you' : 'and the winner is'}</small><h1>${ROSTER[id].name}</h1><p>“${written(id, lastWords)}”</p>
     ${results.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div></div>`);
   view.querySelector('h1')!.style.setProperty('--band', gritBand(AURA[id], 40 + winnerSide));
   tear(view, '.tab', 3 + winnerSide);                  // torn scraps of paper, each its own shape, not a stack of ribbons
@@ -912,9 +913,9 @@ window.addEventListener('keydown', (e) => {
   if (settings) return settingKey(k);
   if (screen === 'book') {
     if (!book.onMenu) {
-      if (k === 'Escape') book.skip();
+      if (k === 'Escape') { book.hurry(); sound('swing'); }
       else if (BACK_KEYS.includes(k)) { if (!e.repeat && book.back()) sound('swing'); }
-      else if (!e.repeat) { book.next(); sound('swing'); }
+      else if (!e.repeat) onward();
     } else if (BACK_KEYS.includes(k)) { if (!e.repeat && book.back()) sound('swing'); }
     else if (UP_KEYS.includes(k)) book.select(book.choice - 1);
     else if (DOWN_KEYS.includes(k)) book.select(book.choice + 1);
@@ -963,15 +964,27 @@ window.addEventListener('pointermove', (e) => {
 /** A press during the opening: finishes the balloon being lettered, then turns to its next page, then skips the talk to BRAWL. */
 function skipTalk() {
   if (banter.advance()) return;
+  if (round === 1 && !banter.said(1)) {                // the other one still gets their line
+    if (arena.spoken === 2 || arena.answer()) banter.say(1);
+    return;
+  }
   if (arena.skipIntro()) banter.hush();
 }
 
+/** The next page; twice in quick succession, all the way to the menu. */
+let turnedAt = -1e9;
+function onward() {
+  const now = performance.now(), twice = now - turnedAt < 380;
+  turnedAt = twice ? -1e9 : now;
+  if (twice) book.hurry(); else book.next();
+  sound('swing');
+}
 window.addEventListener('pointerdown', (e) => {
   if (settings) { if (!(e.target as Element).closest('.sheet')) closeSettings(); return; }
   if (screen === 'fight' && !paused && !lessons && arena.intro > 0) return skipTalk();
   if (screen !== 'book') return;
   if (book.onLeft(e.clientX, e.clientY)) { if (book.back()) sound('swing'); return; }
-  if (!book.onMenu) { book.next(); sound('swing'); return; }
+  if (!book.onMenu) return onward();
   const i = book.pick(e.clientX, e.clientY);
   if (i !== null) chapter(i);
 });
@@ -983,6 +996,7 @@ await load.finish();
 performance.mark('boot:open');
 // only now the pages behind the cover: they are inked in again when the story's pictures arrive, and then come the select screen's
 book.warm();
+narrator.load();
 void storyArtReady().then(() => { book.fill(); return castReady(); });
 const showing = new URLSearchParams(location.search).get('show');
 if (showing === 'versus' || showing === 'fight') withCast(() => {
@@ -999,7 +1013,7 @@ else playOpeningMusic();
 // the built game keeps its pictures, fighters and lettering on disk, so a second visit starts from there
 if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('./sw.js').catch(() => {});
 
-const turnHint = Object.assign(document.createElement('div'), { className: 'turnhint', innerHTML: '<span>‹ left page: back</span><span>right page: on ›</span>' });
+const turnHint = Object.assign(document.createElement('div'), { className: 'turnhint', innerHTML: '<span>‹ left page: back</span><span>Space twice: skip</span><span>right page: on ›</span>' });
 document.body.append(turnHint);
 let owed = 0, last = performance.now(), held = false;
 renderer.setAnimationLoop((now) => {
@@ -1007,6 +1021,7 @@ renderer.setAnimationLoop((now) => {
   last = now;
   pollPads(screen === 'fight' && !paused ? (lessons ? 'lessons' : arena.intro > 0 ? 'intro' : 'fight') : 'menu');
   turnHint.classList.toggle('on', screen === 'book' && !settings && book.reading);
+  if (narrator.page(screen === 'book' ? book.spread : null, dt) && book.reading && !settings) { book.next(); sound('swing'); }
   if (screen === 'book') book.draw(dt);
   else if (screen === 'select' || screen === 'versus') showcase?.frame(dt);
   else if (screen === 'fight') {

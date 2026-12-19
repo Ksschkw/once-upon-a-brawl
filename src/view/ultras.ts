@@ -50,7 +50,7 @@ const justRight: Beat[] = [
   // and the dishes: she bats them back out of the house
   { len: 124, sky: 'porridge', speed: 0.4, cut: 'a shock: out of the crater to the kitchen door, the bat already swinging',
     cam: [[0, 0.5, 0.6, 4.4, 0, 35, 0.12, 1.15], [44, 0.5, -0.4, 4.3, 0.1, 34, -0.1, 1.2], [98, 0.5, 0.2, 4.8, 0, 33, 0.04, 0.9]],
-    a: { m: [[0, '2S', 0], [10, '2S', 5], [30, '2S', 24], [34, '5H~baseball-hit', 0], [52, '5H~baseball-hit', 10], [72, '5H~baseball-hit', 30], [78, '2H', 0], [100, '2H', 6], [108, '2H', 10]], p: [[0, 0, 0, 0]], face: SURE },
+    a: { m: [[0, '2S', 0], [10, '2S', 5], [30, '2S', 24], [34, '5H', 0], [52, '5H', 11], [72, '5H', 31], [78, '2H', 0], [100, '2H', 6], [108, '2H', 10]], p: [[0, 0, 0, 0]], face: SURE },
     v: { p: [[0, 1.0, 0.1, 0], [30, 1.1, 0.8, 0, 20], [52, 0.95, 0.3, 0, 20], [72, 1.6, 0.6, 0, 20], [104, 0.95, 0.1, 0, 28], handback(123, 15)], spin: [[0, 0, 1], [52, TAU, 42], [104, TAU * 2, 50]], face: OUCH },
     hits: [[10, 0.7, false], [52, 1.0, true, 'OUT!'], [108, 0.9, true]], cues: [[0, 'flash', '#fff0c0', 0.6], [70, 'card', 'MY HOUSE.', '#c4560f'], [84, 'sound', 'swing']], props: [...debris('drop', '#f3dca4', [1, 1, 0], 12, 3.6, 0.16, 52), ...debris('shard', '#c4713a', [1, 1, 0], 10, 3.6, 0.24, 108)] },
 ];
@@ -121,7 +121,7 @@ const secondStar: Beat[] = [
     cam: [[30, 0.4, -0.7, 4.6, 0.8, 38, -0.16], [70, 0.4, 0.5, 4.2, -0.4, 37, 0.16], [106, 0.5, -0.4, 4.8, 0.5, 38, -0.14], [139, 0.5, 0.2, 4.8, -0.2, 36, 0.04]],
     a: { m: [[0, '6S', 6], [20, '6S', 10], [120, '6S', 14], [130, 'jump~stylish-flip', 4]], p: [[44, 1.5, 3.0, 0.5, 44], [88, 1.2, 5.2, -0.4, 44], [136, 1.0, 7.0, 0, 46]], spin: [[20, -0.6, 18], [80, -0.6 - TAU, 34], [134, -TAU, 24]], face: MAD },
     v: { m: [[0, 'airHit', 12], [139, 'airHit', 50]], p: [[48, 0.9, 2.2, 0.3, 48], [92, 0.6, 4.4, -0.2, 44], [139, 2.0, 7.0, 0, 47]], spin: [[139, TAU, 120]], face: WIDE },
-    props: [...clouds(1, 1.8, 9.5, 18, 3), { k: 'bell', at: [3.4, 3.4, -2.4], size: 1.4, turn: [0, 0, 0.5] }], cues: [[2, 'sound', 'super'], [46, 'sound', 'swing'], [46, 'word', 'LOOK! NO STRINGS!', 1.4, 4.4, '#bfe4ff'], [88, 'sound', 'swing'], [92, 'word', "DON'T LOOK DOWN", 1.4, 6.6, '#bfe4ff']] },
+    props: [...clouds(1, 4.2, 10.5, 16, 3), { k: 'bell', at: [3.4, 3.4, -2.4], size: 1.4, turn: [0, 0, 0.5] }], cues: [[2, 'sound', 'super'], [46, 'sound', 'swing'], [46, 'word', 'LOOK! NO STRINGS!', 1.4, 4.4, '#bfe4ff'], [88, 'sound', 'swing'], [92, 'word', "DON'T LOOK DOWN", 1.4, 6.6, '#bfe4ff']] },
   // the star. It is enormous. A somersault, and his heel sends them into it
   { len: 134, sky: 'stars', speed: 0.2,
     cam: [[40, 0.6, 0.6, 5, 0.3, 35, 0.1, 1.3], [84, 0.7, -0.3, 6, -0.2, 38, -0.08, 1.4], [116, 0.8, 0.1, 5, 0.1, 37, 0.06, 1.1]],
@@ -148,7 +148,7 @@ const secondStar: Beat[] = [
     cam: [[26, 0.7, 0.6, 5, 0.8, 40, 0.16], [64, 0.6, -0.5, 4.6, 0.3, 39, -0.16], [100, 0.5, 0.2, 5.4, 0.4, 38, 0.06]],
     a: { m: [[0, 'fall', 4], [20, '6S', 8], [74, '6S', 12], [84, 'land', 0], [92, '2H~flip-kick-2', 0], [114, '2H~flip-kick-2', 5], [122, '2H~flip-kick-2', 9]], p: [[84, 0, 0, 0, 84]], spin: [[24, 2.4, 20], [80, 0, 18]], face: SURE },
     v: { m: [[0, 'airHit', 16], [96, 'airHit', 46], [122, 'airHit', 2]], p: [[96, 0.95, 0.1, 0, 96], handback(137, 15)], spin: [[96, TAU * 10, 94]], face: WIDE },
-    props: [...clouds(1.6, 0.8, 8.5, 14, 5), ...halo('star', '#ffd84a', 'v', 0.9, 8, 0.7, 0.2, 1, 94), ...debris('star', '#ffd84a', [0.95, 0.3, 0], 18, 4.8, 0.3, 96), ...debris('rock', '#6a8a4a', [0.95, 0.1, 0], 14, 4.4, 0.28, 96)], hits: [[122, 0.9, true]],
+    props: [...clouds(1.6, 3.8, 10, 12, 5), ...halo('star', '#ffd84a', 'v', 0.9, 8, 0.7, 0.2, 1, 94), ...debris('star', '#ffd84a', [0.95, 0.3, 0], 18, 4.8, 0.3, 96), ...debris('rock', '#6a8a4a', [0.95, 0.1, 0], 14, 4.4, 0.28, 96)], hits: [[122, 0.9, true]],
     cues: [[34, 'sound', 'swing'], [66, 'sound', 'swing'], [66, 'word', 'RACE YOU!', 1.4, 5, '#4fe06a'], [96, 'hit', 0.95, 0.4, true], [96, 'shake', 0.3], [96, 'sound', 'big'], [96, 'ring', 0.95, 0.05, '#fff6a0', 5], [96, 'dust', 0.95, 50], [98, 'card', 'GOOD MORNING!', '#1f9d42']] },
 ];
 
@@ -173,8 +173,8 @@ const whatBigTeeth: Beat[] = [
     cam: [[24, 1, -0.5, 5.2, 0, 38, -0.12, 1.0], [52, 1, 0.2, 4.4, 0.1, 36, 0.1, 1.0], [86, 0.9, -0.3, 5, -0.2, 37, -0.1, 1.1], [135, 0.8, 0.3, 4.6, 0, 36, 0.06, 1]],
     a: { m: [[0, 'taunt~insult', 10], [80, 'taunt~insult', 90], [90, 'taunt~mutant-flexing-muscles', 20]], p: [[60, 2.8, 0, 0.5, 50]], face: SMUG },
     v: { m: [[0, 'airHit', 24], [46, 'airHit', 2], [78, 'airHit', 4], [108, 'airHit', 4]], p: [[30, 4.8, 0.9, 0, 30], [64, 4.7, 1.1, 0, 14], [94, 4.9, 0.9, 0, 14]], spin: [[90, TAU, 40]], face: WIDE },
-    props: [[10, 46], [58, 78], [90, 108]].flatMap(([from, till], i): Prop[] => [
-      { k: 'jaw_top', at: [4.8, i ? 3.6 : 6, 0], to: [4.8, 1.9, 0], size: 3.6, from, till: till! + 10, ease: 'in' }, { k: 'jaw_bottom', at: [4.8, i ? -0.9 : -2.4, 0], to: [4.8, 0.5, 0], size: 3.6, from, till: till! + 10, ease: 'in' }]).concat(debris('shard', '#fbf4e2', [4.8, 1.2, 0], 10, 3, 0.2, 108)),
+    // the wolf's own head lunging in from the trees, three bites
+    props: [[22, 52], [60, 78], [90, 108]].map(([from, till], i): Prop => ({ k: 'wolfhead', at: [9.4, 2.9 + i * 0.3, -1.4], to: [6.1, 1.75, -0.75], size: 3 + i * 0.5, rot: [0, 2.75, [0.1, -0.14, 0.06][i]!], from, till: till! + (i === 2 ? 27 : 6), ease: 'in' })).concat(debris('shard', '#fbf4e2', [4.8, 1.2, 0], 10, 3, 0.2, 108)),
     cues: [[4, 'card', 'WHAT BIG TEETH...', '#14070b'], ...[52, 78, 108].flatMap((t, i): Beat['cues'] & object => [[t, 'hit', 4.8, 1.3, i === 2], [t, 'sound', i === 2 ? 'big' : 'heavy'], [t, 'shake', 0.14 + i * 0.05], [t + 1, 'word', ['CHOMP', 'CHOMP', 'GULP!'][i]!, 4.9, 3.2, '#ff5a3c']]), [112, 'card', 'ALL THE BETTER.', '#c8202f']] },
   { len: 32, quick: true, sky: 'white', cam: [[8, 0.6, 0.1, 5, -0.2, 38, -0.1], [31, 0.7, -0.15, 5.2, 0.1, 37, 0.03]],
     a: { m: [[0, '236S~back-flip-to-uppercut', 9], [5, '236S~back-flip-to-uppercut', 13], [31, '236S~back-flip-to-uppercut', 26]], p: [[5, 3.8, 0.3, 0, 5], [31, 4.1, 1.4, 0, 20]], paint: '#14070b' }, v: { p: [[31, 5.1, 2.4, 0, 26]], paint: '#c8202f' },

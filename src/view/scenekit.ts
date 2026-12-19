@@ -38,5 +38,5 @@ export const fall = (k: PropKind, tint: string, x: number, top: number, n: numbe
 /** Cloud to go up or down through, either side of the way. */
 export const clouds = (x: number, low: number, high: number, n: number, seed = 1): Prop[] => many(n, (i) => {
   const [a, b] = scatter(i + seed * 3);
-  return { k: 'cloud', at: [x + (a < 0.5 ? -1 : 1) * (1.5 + b * 3.4), low + ((high - low) * i) / Math.max(1, n - 1), -0.8 - b * 3], size: 1.3 + a * 1.6, rot: [0, a * 3, 0] };
+  return { k: 'cloud', at: [x + (a < 0.5 ? -1 : 1) * (1.5 + b * 3.4), low + ((high - low) * i) / Math.max(1, n - 1), -0.8 - b * 3], size: 1.3 + a * 1.6, rot: [0, (a - 0.5) * 0.9, 0] };
 });

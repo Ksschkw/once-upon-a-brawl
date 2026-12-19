@@ -53,12 +53,12 @@
 .result .tab, .pause .tab { display: block; margin: 1.3vh auto; font-size: 2.8vh; min-width: 60%; }
 /* the finale: the menu comes in over the arena, which plays on behind it */
 .result.finale { background: linear-gradient(90deg, transparent 38%, #0a0612b8 62%, #0a0612ee); justify-content: flex-end; align-items: stretch; }
-.result.finale .page { width: min(46vw, 78vh); height: auto; margin-right: 3vw; display: flex; align-items: center; animation: finale-in .55s cubic-bezier(.2,1.1,.3,1) both; }
+.result.finale .page { width: min(48vw, 88vh); height: auto; margin-right: 3vw; display: flex; align-items: center; animation: finale-in .55s cubic-bezier(.2,1.1,.3,1) both; }
 .result.finale .words { position: relative; inset: auto; width: 100%; }
-.result.finale small { display: block; font: 2.4vh var(--f-flourish); color: var(--paper); opacity: .8; transform: rotate(-2deg); margin-bottom: .6vh; }
+.result.finale small { display: block; font: 3.8vh var(--f-flourish); color: var(--paper); opacity: .8; transform: rotate(-2deg); margin-bottom: .6vh; }
 .result.finale h1 { font: 400 9vh var(--f-name); -webkit-text-stroke: 9px var(--ink); background: var(--band) center / 100% 100% no-repeat; padding: 1.6vh 3vw 2.6vh; margin: 0 -2vw; }
-.result.finale p { font-size: 2.8vh; margin: 3vh 2% 3.4vh; transform: rotate(-1deg); }
-.result.finale .tab { font-size: 2.8vh; min-width: 72%; margin: 1.5vh auto; }
+.result.finale p { font-size: 4.2vh; line-height: 1.3; margin: 3vh 2% 3.4vh; transform: rotate(-1deg); }
+.result.finale .tab { font-size: 3.8vh; min-width: 72%; margin: 1.5vh auto; }
 @keyframes finale-in { from { transform: translateX(60%) rotate(4deg); opacity: 0; } }
 @keyframes slam-in { from { transform: scale(1.3) rotate(2deg); opacity: 0; } }
 
@@ -183,12 +183,12 @@ body.still-frame::before { content: ''; position: fixed; inset: 0; z-index: 2; p
 .story .leaf.words::after { background: linear-gradient(90deg, rgba(40, 14, 6, .5), transparent 16%); }
 .story .glass canvas { position: absolute; left: 50%; top: 50%; height: 84%; width: auto; transform: translate(-50%, -50%); filter: drop-shadow(0 0 2.4vh #ffd98a99); }
 .result.story .words { right: auto; top: auto; width: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; padding: 9% 11%; text-align: center; }
-.result.story small { font: calc(var(--h) * .038) var(--f-quote); color: #8f1d22; }
+.result.story small { font: calc(var(--h) * .044) var(--f-quote); color: #8f1d22; }
 .result.story h1 { align-self: stretch; font: 400 calc(var(--h) * .078) var(--f-name); color: #fffaf0; white-space: nowrap; -webkit-text-stroke: .9vh var(--ink); background: var(--band) center / 100% 100% no-repeat; padding: calc(var(--h) * .02) 0 calc(var(--h) * .03); margin: calc(var(--h) * .02) -4% calc(var(--h) * .045); }
 .result.story p { font: calc(var(--h) * .046) / 1.5 var(--f-quote); color: #2a130c; background: none; transform: none; padding: 0; margin: 0 0 calc(var(--h) * .06); }
-.result.story p.end { font-size: calc(var(--h) * .0295); line-height: 1.32; margin-bottom: calc(var(--h) * .035); }
+.result.story p.end { font-size: calc(var(--h) * .036); line-height: 1.26; margin-bottom: calc(var(--h) * .035); }
 .result.story p.end span { display: block; text-wrap: balance; margin-bottom: calc(var(--h) * .014); }
-.result.story .tab { margin: 0; min-width: 62%; font-size: calc(var(--h) * .038); }
+.result.story .tab { margin: 0; min-width: 62%; font-size: calc(var(--h) * .043); }
 .result.story em { margin-top: calc(var(--h) * .035); font: calc(var(--h) * .027) var(--f-quote); color: #6d4a32; }
 .story.turns .leaf { cursor: pointer; }
 /* a fighter unlocked: a splat of their colour, their black shape on it, then the paint running down into them */
@@ -209,5 +209,5 @@ body.still-frame::before { content: ''; position: fixed; inset: 0; z-index: 2; p
 /* nobody talks over an open menu */
 body:has(.screen.pause) .speech { visibility: hidden; }
 /* how to turn the story's pages */
-.turnhint { position: fixed; left: 0; right: 0; bottom: 1.4vh; z-index: 5; display: flex; justify-content: center; gap: 5vw; font: 2.4vh var(--f-hud); letter-spacing: .06em; color: #f4ead2; text-shadow: .2vh .2vh 0 #0d0710; pointer-events: none; opacity: 0; transition: opacity .4s; }
+.turnhint { position: fixed; left: 0; right: 0; bottom: 1.4vh; z-index: 5; display: flex; justify-content: center; gap: 5vw; font: 3.2vh var(--f-hud); letter-spacing: .06em; color: #f4ead2; text-shadow: .25vh .2vh 0 #0d0710; pointer-events: none; opacity: 0; transition: opacity .4s; }
 .turnhint.on { opacity: .85; }

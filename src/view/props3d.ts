@@ -30,6 +30,7 @@ const MODELS: Partial<Record<PropKind, () => Model>> = {
   sleigh: () => model('santa_sleigh', { width: 1.6, origin: 'centre', yaw: Math.PI }, [0, 0.26, 0]),
   chimney: () => model('brick_chimney', { height: 1, origin: 'base' }, [0, 0, 0], [1.5, 1, 1.5]),
   fist: () => model('giant_fist', { width: 1.6, origin: 'centre' }, [-0.35, 0, 0], undefined, [giantArm()]),
+  wolfhead: () => model('wolf_head', { height: 1.15, origin: 'centre', yaw: Math.PI / 2 }),
   coffin: () => model('glass_coffin', { height: 1.16, origin: 'base' }, [0, -0.2, 0], [0.62, 1, 0.66], [glassCase()]),
 };
 const ANY_TINT: PropKind[] = ['foot', 'ice'];              // close enough in any colour they are asked for
@@ -93,6 +94,18 @@ const box = (w: number, h: number, d: number, colour: THREE.ColorRepresentation,
 const rod = (r0: number, r1: number, h: number, colour: THREE.ColorRepresentation, at?: V, rot?: V, sides = 10) => piece(new THREE.CylinderGeometry(r1, r0, h, sides), colour, at, rot);
 const tube = (pts: V[], r: number, colour: THREE.ColorRepresentation, sides = 8) =>
   piece(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), pts.length * 8, r, sides), colour);
+/** A stem: a tube that narrows along its length to a point, so a vine ends in a tip and not in a cut pipe. */
+const stem = (pts: V[], r: number, colour: THREE.ColorRepresentation, keep = 0.5) => {
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), long = pts.length * 8, sides = 8;
+  const geo = new THREE.TubeGeometry(curve, long, r, sides), p = geo.getAttribute('position'), at = new THREE.Vector3(), mid = new THREE.Vector3();
+  for (let i = 0; i <= long; i++) {
+    const u = i / long, k = u < keep ? 1 - 0.25 * (u / keep) : 0.75 * (1 - ((u - keep) / (1 - keep)) ** 1.6);
+    curve.getPointAt(u, mid);
+    for (let j = 0; j <= sides; j++) { const n = i * (sides + 1) + j; at.fromBufferAttribute(p, n).sub(mid).multiplyScalar(k).add(mid); p.setXYZ(n, at.x, at.y, at.z); }
+  }
+  geo.computeVertexNormals();
+  return piece(geo, colour);
+};
 /** A flat outline given some thickness, with its edges taken off. */
 const slab = (draw: (s: THREE.Shape) => void, deep: number, colour: THREE.ColorRepresentation, line = LINE) => {
   const s = new THREE.Shape();
@@ -163,9 +176,8 @@ const BUILD: Record<PropKind, (tint: string) => THREE.Object3D> = {
   heart: (t) => slab((p) => { p.moveTo(0, -0.45); p.bezierCurveTo(-0.7, 0.05, -0.45, 0.55, 0, 0.22); p.bezierCurveTo(0.45, 0.55, 0.7, 0.05, 0, -0.45); }, 0.2, t || '#e8323c'),
   // a briar: grows from its foot
   thorn: (t) => {
-    const c = t || '#4a3a2c', g = group(tube([[0, 0, 0], [0.14, 0.25, 0.05], [-0.08, 0.5, -0.04], [0.1, 0.78, 0.04], [0.32, 1, 0]], 0.055, c));
-    for (const [x, y, s] of [[0.14, 0.2, 1], [0.0, 0.4, -1], [-0.04, 0.58, -1], [0.1, 0.72, 1], [0.24, 0.9, -1]] as const) g.add(piece(new THREE.ConeGeometry(0.035, 0.18, 6), '#e8d8b8', [x + s * 0.09, y, 0], [0, 0, -s * 1.2]));
-    g.add(ball(0.07, '#e8406a', [0.32, 1.02, 0]));
+    const c = t || '#4a3a2c', g = group(stem([[0, 0, 0], [0.14, 0.25, 0.05], [-0.08, 0.5, -0.04], [0.1, 0.78, 0.04], [0.34, 1, 0], [0.5, 0.98, 0.02], [0.52, 0.84, 0.04], [0.42, 0.83, 0.04]], 0.06, c, 0.35));
+    for (const [x, y, s] of [[0.14, 0.2, 1], [0.0, 0.4, -1], [-0.04, 0.58, -1], [0.1, 0.72, 1], [0.24, 0.92, -1]] as const) g.add(piece(new THREE.ConeGeometry(0.035, 0.18, 6), '#e8d8b8', [x + s * 0.09, y, 0], [0, 0, -s * 1.2]));
     return g;
   },
   // the thing in the wood, its nose toward the foe (+x)
@@ -210,7 +222,7 @@ const BUILD: Record<PropKind, (tint: string) => THREE.Object3D> = {
   // two vines wound round each other, a leaf at every turn
   stalk: () => {
     const wind = (phase: number, r: number): V[] => Array.from({ length: 15 }, (_, i): V => { const u = i / 14, a = phase + u * 15; return [Math.cos(a) * r * (1.25 - u), u, Math.sin(a) * r * (1.25 - u)]; });
-    const g = group(tube(wind(0, 0.03), 0.026, '#4f9a34'), tube(wind(Math.PI, 0.03), 0.02, '#7cc850')), r = dice(11);
+    const g = group(stem(wind(0, 0.03), 0.026, '#4f9a34', 0.7), stem(wind(Math.PI, 0.03), 0.02, '#7cc850', 0.7)), r = dice(11);
     g.traverse((o) => { if ((o as THREE.Mesh).isMesh && o !== g) o.frustumCulled = false; });
     for (let i = 0; i < 13; i++) {
       const y = 0.08 + i * 0.07, a = i * 2.4, leaf = BUILD.leaf('');
@@ -332,7 +344,7 @@ const PLACES: Partial<Record<Sky, Place>> = {
   forest: { floor: '#4a4a34', mark: '#5e5c3c', things: [['tree', '#2c2420', 16, [3.2, 7]], ['rock', '#5a564a', 8, [0.4, 1.3], [0.1, 0.2]]] },
   dream: { floor: '#8a78d0', mark: '#a898ea', things: [['cloud', '#e6dcff', 14, [1.2, 3.4], [0.2, 1.6]], ['star', '#fff6c0', 10, [0.2, 0.5], [2.5, 6]]] },
   thorn: { floor: '#4a3a6a', mark: '#5e4a82', things: [['thorn', '#2c2038', 22, [2, 5.4]]] },
-  heavens: { floor: '#7ab85a', mark: '#92cc6a', things: [['leaf', '#5aa83c', 10, [0.5, 1.3], [0.3, 0.5]], ['cloud', '', 26, [1.6, 4], [3.5, 18]]] },
+  heavens: { floor: '#7ab85a', mark: '#92cc6a', things: [['leaf', '#5aa83c', 10, [0.5, 1.3], [0.3, 0.5]], ['cloud', '', 26, [1.6, 4], [5.5, 18]]] },
   stars: { things: [['star', '#fff6c0', 30, [0.14, 0.6], [-1, 12]], ['cloud', '#8a90d8', 8, [2, 4.4], [-1.4, 0.4]]] },
 };
 

@@ -55,19 +55,20 @@ const threeLittlePigs: Beat[] = [
 
 // ====================================================================== Pinocchio: REAL BOY
 // He was promised he would be one if he was good. He has decided not to wait.
-const string = (x: number, till: number): Prop => ({ k: 'string', on: 'a', at: [x, 1.2, 0], size: 3, till });
+const string = (on: 'aHand' | 'aLeft' | 'aKneeR' | 'aKneeL', x: number, till: number): Prop => ({ k: 'string', on, at: [0, 0, 0], to: [x, 4.2, 0], size: 1, till });
+const STRINGS = [['aLeft', -0.6], ['aKneeL', -0.25], ['aKneeR', 0.25], ['aHand', 0.6]] as const;
 const realBoy: Beat[] = [
   { len: 130, sky: 'stars',
     cam: [[38, 0, 0.5, 3.4, -0.4, 35, 0.1, 1.5], [80, 0.1, -0.4, 3.0, 0, 33, -0.1, 1.3], [112, 0.4, 0.2, 3.8, 0.2, 35, 0.04, 1.2]],
     a: { m: [[0, 'taunt~robot-hip-hop-dance', 60], [70, 'taunt~robot-hip-hop-dance', 200], [76, 'superIntro', 8], [129, 'superIntro', 60]], p: [[40, 0, 0.35, 0, 36], [100, 0, 0.1, 0, 40]], face: { wide: 0.6 } }, v: { m: [[0, 'hitHeavy', 6], [70, 'hitHeavy', 30], [80, 'walkB', 0], [120, 'hitHeavy', 8]], p: [[110, 1.5, 0, 0, 40]], face: WIDE },
-    props: [{ k: 'cross', on: 'a', at: [0, 4.2, 0], size: 1.6, turn: [0, 0.8, 0.2], ease: 'io', till: 128 }, ...[-0.5, -0.2, 0.2, 0.5].map((x) => string(x, 128)), { k: 'star', tint: '#9ad8ff', at: [2.6, 5.4, -3], size: 0.2, size2: 1.6, turn: [0, 0, 1], from: 60 }],
+    props: [{ k: 'cross', on: 'a', at: [0, 4.2, 0], size: 1.6, turn: [0, 0.8, 0.2], ease: 'io', till: 128 }, ...STRINGS.map(([on, x]) => string(on, x, 130)), { k: 'star', tint: '#9ad8ff', at: [2.6, 5.4, -3], size: 0.2, size2: 1.6, turn: [0, 0, 1], from: 60 }],
     cues: [...named('#e0b070'), [34, 'card', 'WHEN YOU WISH...', '#2a4a9a'], [84, 'sound', 'super'], [84, 'word', '...please?', 0.4, 2.4, '#9ad8ff']] },
   // the strings go one at a time, and every one that goes is a fist let loose
   { len: 138, sky: 'night', speed: 0.6,
     cam: [[22, 0.5, -0.6, 3.8, -0.2, 35, -0.12, 1.2], [54, 0.6, 0.5, 3.6, 0.2, 34, 0.12, 1.2], [86, 0.6, -0.4, 3.8, 0, 35, -0.12, 1.1], [137, 0.9, 0.2, 5, -0.5, 38, 0.04, 1.1]],
     a: { m: [[0, '2H~knee-jabs-to-uppercut', 34], [24, '2H~knee-jabs-to-uppercut', 62], [48, '2H~knee-jabs-to-uppercut', 93], [64, '2H~knee-jabs-to-uppercut', 150], [84, '2H~knee-jabs-to-uppercut', 187], [112, '2H~knee-jabs-to-uppercut', 218], [137, '2H~knee-jabs-to-uppercut', 250]], p: [[24, 0.7, 0, 0, 22], [84, 1.4, 0, 0, 40], [110, 1.8, 0, 0, 16]], face: MAD },
     v: { p: [[44, 1.8, 0, 0, 14], [66, 2.1, 0, 0, 14], [102, 2.6, 0, 0, 14], [139, 2.9, 2.9, 0, 27]], spin: [[139, TAU, 27]], face: OUCH },
-    hits: [[24, 1.1, false, 'SNAP'], [48, 1.2, false, 'SNAP'], [84, 1.3, false, 'SNAP'], [112, 1.2, true, 'SNAP!']], props: [string(-0.5, 24), string(-0.2, 48), string(0.2, 84), string(0.5, 112), { k: 'cross', at: [0.6, 4.2, 0], to: [0.2, 0.2, 0.8], size: 1.6, turn: [2, 1, 5], from: 100, till: 137, ease: 'in' }], cues: [[8, 'card', 'NO MORE STRINGS.', '#8a5a2c'], [134, 'sound', 'heavy']] },
+    hits: [[24, 1.1, false, 'SNAP'], [48, 1.2, false, 'SNAP'], [84, 1.3, false, 'SNAP'], [112, 1.2, true, 'SNAP!']], props: [...STRINGS.map(([on, x], i) => string(on, x, [24, 48, 84, 112][i]!)), { k: 'cross', at: [0.6, 4.2, 0], to: [0.2, 0.2, 0.8], size: 1.6, turn: [2, 1, 5], from: 100, till: 137, ease: 'in' }], cues: [[8, 'card', 'NO MORE STRINGS.', '#8a5a2c'], [134, 'sound', 'heavy']] },
   // so this is what it is like to be real. There turns out to be a lot of it
   { len: 136, sky: 'gold', speed: 0.5,
     cam: [[26, 0.2, 0.5, 4.2, -0.5, 36, 0.1, 1.5], [60, 0.4, -0.4, 5, -0.2, 38, -0.1, 1.5], [96, 0.6, 0.3, 4.8, 0.1, 37, 0.1, 1.2], [135, 0.7, -0.1, 5.6, 0, 39, 0, 1.0]],

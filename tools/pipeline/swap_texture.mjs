@@ -2,8 +2,10 @@
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { readFileSync } from 'node:fs';
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 const [input, image, output] = process.argv.slice(2);
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+await MeshoptDecoder.ready; await MeshoptEncoder.ready;                // packed files keep their packing
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const doc = await io.read(input);
 const body = doc.getRoot().listMeshes().find((m) => m.getName() === 'body') ?? doc.getRoot().listMeshes()[0];
 const tex = body.listPrimitives()[0].getMaterial().getBaseColorTexture();
