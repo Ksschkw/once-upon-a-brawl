@@ -1,27 +1,29 @@
 name: Deploy to OpenGame
 
 on:
-  workflow_dispatch:   # Manual run from the Actions tab
+  workflow_dispatch:
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      OPENGAME_TOKEN: ${{ secrets.OPENGAME_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm ci
 
       - name: Install OpenGame CLI
         run: npm i -g @opengamehq/cli
 
       - name: Link to existing game
-        env:
-          OPENGAME_TOKEN: ${{ secrets.OPENGAME_TOKEN }}
         run: opengame link --game c248cm3wz7 --json
 
       - name: Deploy
-        env:
-          OPENGAME_TOKEN: ${{ secrets.OPENGAME_TOKEN }}
         run: opengame deploy . --wait --json
