@@ -247,7 +247,9 @@ function act(g: Game, i: number, input: number) {
     const current = moveOf(p);
     const next = ROSTER[p.char].moves[id];
     const canAct = !!next && (free(p) || p.state === 'prejump' || (p.state === 'air' && !!next.air));
-    const canCancel = !!next && !!current && p.moveHit && !next.air === !current.air &&
+    // a light cannot be strung into the same light more than three times: the fourth has to wait out its recovery, so mashing runs dry
+    const stale = !!next && (id === '5L' || id === '2L') && current?.id === id && p.route.endsWith(ROUTE_LETTER[id]!.repeat(3));
+    const canCancel = !!next && !!current && p.moveHit && !stale && !next.air === !current.air &&
       (p.maxTimer > 0 ? id !== current.id || !current.special : id === 'combo' || id === 'LLLH' || !!current.cancels?.includes(id));
     // the first of a quick pair already started its own blow: the pair takes over before that blow lands
     const upgrade = !!next && !!current && p.state === 'attack' && !p.moveHit && p.frame <= CHORD + 1 && !current.isSuper &&
@@ -320,7 +322,7 @@ function physics(g: Game, p: Fighter) {
   if (move?.drive) p.vx = p.frame >= move.drive.from && p.frame <= move.drive.to ? p.facing * move.drive.vx : 0;
   // a light that follows a light in a chain steps in as it comes out, so the push of the last one doesn't carry the
   // next one out of reach
-  else if (move && (move.id === '5L' || move.id === '2L') && p.y === 0 && p.route.length >= 2) p.vx = p.frame <= move.startup ? p.facing * 24 : 0;
+  else if (move && (move.id === '5L' || move.id === '2L') && p.y === 0 && p.route.length >= 2 && p.route.length <= 3) p.vx = p.frame <= move.startup ? p.facing * 24 : 0;   // only the first links step in: a long string does not walk them across the stage
   p.x += p.vx;
   if (p.y > 0 || p.vy > 0) {
     p.y += p.vy;
@@ -454,7 +456,8 @@ function apply(g: Game, i: number, move: Move, at?: number) {
   const distance = Math.abs(d.x - a.x);
   const sweet = move.sweet && distance >= move.sweet.min && distance <= move.sweet.max ? move.sweet : undefined;
   const scaling = Math.max(20, 100 - Math.max(0, counted - 2) * 10);   // no one-combo kills
-  const damage = Math.max(1, Math.trunc(((move.damage + (sweet?.bonus ?? 0)) * scaling * (a.maxTimer > 0 ? 85 : 100) * (bonus ? 115 : 100)) / 1000000));
+  const jabs = move.id === '5L' ? Math.max(40, 100 - Math.max(0, a.lights - 1) * 20) : 100;      // each repeated jab in a string is worth less
+  const damage = Math.max(1, Math.trunc(((move.damage + (sweet?.bonus ?? 0)) * scaling * jabs * (a.maxTimer > 0 ? 85 : 100) * (bonus ? 115 : 100)) / 100000000));
   if (move.cinema) {                                   // it connected: the rest is told as a scene
     gain(d, damage);
     a.told = true;

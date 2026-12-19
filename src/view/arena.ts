@@ -465,6 +465,7 @@ export class Arena {
     tumble.add(view.root);
     const holder = new THREE.Group();                                       // facing left is the mirror image, as in 2D fighters
     holder.add(tumble);
+    holder.visible = false;                                                 // until their first posed frame: not both at the origin in the bind pose
     const side: Side = { char, view, holder, tumble, ghosts: new Ghosts(asset), trail: new Trail(), flash: 0, flashColour: 0xffffff, tilt: 0, spin: 0, lean: 0, still: 0, quirks: 0, float: 0, sunk: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), shown: new THREE.Vector3(NaN, NaN, NaN) };
     this.scene.add(holder, side.ghosts.group, side.trail.mesh);
     this.sides[i] = side;
@@ -886,6 +887,7 @@ export class Arena {
       const posing = this.finale?.who === i && this.finale.t < FINALE_WALK && !(DREAMER.has(p.char) && clip === 'win');
       side.view.look(posing ? this.camera.position.clone() : this.sides[1 - i].view.bone('Head')?.getWorldPosition(new THREE.Vector3()) ?? null, posing ? 0.75 : watch);
       side.view.pose(clip, frame, frozen && !performing ? 0 : 1, blend);
+      side.holder.visible = true;
       this.swell(side, p);
       const face = side.view.faceAt();
       const mood = lively && !struck && !move && p.hp > 0 && !fidget && (p.state === 'idle' || p.state === 'walkF' || p.state === 'walkB' || p.state === 'crouch');

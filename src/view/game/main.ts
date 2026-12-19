@@ -201,7 +201,7 @@ const lookRow = (label: string, id: 'select' | 'versus' | 'hits' | 'splash', opt
 });
 const volumeRow = ([key, label]: (typeof SOUND)[number]): Setting => ({
   label,
-  body: () => `<input type="range" min="0" max="100" value="${Math.round(getVolumes()[key] * 100)}" data-vol="${key}"><output>${Math.round(getVolumes()[key] * 100)}</output>`,
+  body: () => `<input type="range" min="0" max="100" value="${Math.round(getVolumes()[key] * 100)}" style="--v:${Math.round(getVolumes()[key] * 100)}%" data-vol="${key}"><output>${Math.round(getVolumes()[key] * 100)}</output>`,
   change: (step) => setVolumes({ [key]: Math.max(0, Math.min(1, Math.round(getVolumes()[key] * 10 + step) / 10)) }),
 });
 const toggleFullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); };
@@ -257,6 +257,7 @@ function drawSettings() {
   for (const id of ['select', 'versus', 'hits', 'splash'] as const) set(`look-${id}`, (v) => setLook(id, v));
   settings.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((input) => (input.oninput = () => {
     setVolumes({ [input.dataset.vol!]: +input.value / 100 });
+    input.style.setProperty('--v', `${input.value}%`);
     const out = input.nextElementSibling as HTMLOutputElement | null;
     if (out) out.textContent = input.value;
   }));
@@ -323,8 +324,8 @@ function toSelect() {
     b.className = 'card';
     const face = art(id, 'face', 256, 320, CARD[id]);
     b.append(sealed(id) ? silhouette(face) : face);
-    b.onmouseenter = () => hover(solo && locked[0] ? 1 : 0, i);
-    b.onclick = () => { hover(solo && locked[0] ? 1 : 0, i); lock(solo && locked[0] ? 1 : 0); };
+    b.onmouseenter = () => hover(solo && locked[0] && !storyMode ? 1 : 0, i);
+    b.onclick = () => { hover(solo && locked[0] && !storyMode ? 1 : 0, i); lock(solo && locked[0] && !storyMode ? 1 : 0); };
     cards.append(b);
   });
   showcase!.framing = 'waist';
@@ -351,8 +352,8 @@ function toLineup(mode: 'lineup' | 'silhouette') {
     b.style.setProperty('--aura', AURA[id]);
     b.style.setProperty('--i', String(i));
     b.append(picture(`shadow/${id}`, 'lit'), picture(`shadow/${id}_dark`, 'dark'));
-    b.onmouseenter = () => hover(solo && locked[0] ? 1 : 0, i);
-    b.onclick = () => { hover(solo && locked[0] ? 1 : 0, i); lock(solo && locked[0] ? 1 : 0); };
+    b.onmouseenter = () => hover(solo && locked[0] && !storyMode ? 1 : 0, i);
+    b.onclick = () => { hover(solo && locked[0] && !storyMode ? 1 : 0, i); lock(solo && locked[0] && !storyMode ? 1 : 0); };
     row.append(b);
   });
   row.insertAdjacentHTML('beforeend', '<b class="pick one">1P</b><b class="pick two">2P</b>');
@@ -378,7 +379,7 @@ function toTableau() {
     const r = picture.getBoundingClientRect(), id = castAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
     return id ? roster.ids.indexOf(id) : -1;
   };
-  const who = () => (solo && locked[0] ? 1 : 0);
+  const who = () => (solo && locked[0] && !storyMode ? 1 : 0);
   view.onpointermove = (e) => { const i = under(e); view.style.cursor = i < 0 ? '' : 'pointer'; if (i >= 0) hover(who(), i); };
   view.onclick = (e) => { const i = under(e); if (i >= 0) { hover(who(), i); lock(who()); } };
   void castReady().then(() => view.classList.add('in'));            // they rise together, never one at a time as the files land
@@ -402,7 +403,7 @@ function paintLineup() {
   if (!layer) return;
   const shadows = layer.classList.contains('shadows'), picture = layer.querySelector<HTMLElement>('.tableau');
   const figs = [...layer.querySelectorAll<HTMLElement>('.fig')];
-  const waiting = solo && !locked[0];
+  const waiting = solo && (!locked[0] || storyMode);        // in the Storybook the rival is the book's choice: no CPU picker at all
   layer.classList.toggle('waiting', waiting);
   layer.classList.toggle('held', locked[0] || locked[1]);
   figs.forEach((f, i) => {
@@ -447,7 +448,7 @@ function paintSelect(player: number) {
   const id = roster.ids[cursor[player]], half = layer.querySelector<HTMLElement>(`.half.p${player + 1}`)!;
   const clash = layer.classList.contains('clash');
   // alone, the rival's side stays empty until your own fighter is taken
-  const waiting = solo && player === 1 && !locked[0];
+  const waiting = solo && player === 1 && (!locked[0] || storyMode);
   layer.classList.toggle('waiting', waiting && player === 1);
   if (waiting) {
     showcase!.empty(1);
@@ -471,10 +472,10 @@ function paintSelect(player: number) {
   name.innerHTML = `<small>${player === 0 ? 'Player one' : solo ? 'Rival' : 'Player two'}${locked[player] ? ' · ready' : ''}</small>${sealed(id) ? '???' : ROSTER[id].name}`;
   layer.querySelectorAll('.card').forEach((card, i) => {
     card.classList.toggle('p1', cursor[0] === i);
-    card.classList.toggle('p2', cursor[1] === i && (!solo || locked[0]));
+    card.classList.toggle('p2', cursor[1] === i && (!solo || (locked[0] && !storyMode)));
     card.querySelectorAll('b').forEach((b) => b.remove());
     for (const [p, cls, label] of [[0, 'one', '1P'], [1, 'two', solo ? 'CPU' : '2P']] as const) {
-      if (cursor[p] === i && (p === 0 || !solo || locked[0])) card.insertAdjacentHTML('beforeend', `<b class="${cls}">${label}</b>`);
+      if (cursor[p] === i && (p === 0 || !solo || (locked[0] && !storyMode))) card.insertAdjacentHTML('beforeend', `<b class="${cls}">${label}</b>`);
     }
   });
 }
@@ -773,7 +774,7 @@ function fightFrame() {
 // ---------- the last page ----------
 let resultChoice = 0, winnerSide = 0, menuUp = false;
 let results: [string, () => void][] = [];
-const RESULT: [string, () => void][] = [['Turn back a page (rematch)', () => startMatch()], ['Choose again', () => toSelect()], ['Close the book', () => toBook()]];
+const RESULT: [string, () => void][] = [['Rematch', () => startMatch()], ['Choose again', () => toSelect()], ['Close the book', () => toBook()]];
 /** The match is won: the arena plays its finale (hero shot, the face in slow motion, the walk away), then the menu slides in over it. */
 let lastWords: Line;                            // what the winner says, aloud and on the page
 function toResult(winner: number) {
@@ -912,6 +913,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(k)) return;
+  if (/^(Audio|Media|Volume|Brightness|Launch|Browser)|^(Shift|Control|Alt|Meta|OS|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen)/.test(k) || /^(AudioVolume|VolumeUp|VolumeDown|VolumeMute)/.test(e.key)) return;   // volume and media keys, and a lone modifier, are not "any key" to skip with
   if (settings) return settingKey(k);
   if (screen === 'book') {
     if (!book.onMenu) {
@@ -924,7 +926,7 @@ window.addEventListener('keydown', (e) => {
     else if (YES.includes(k) && !e.repeat) chapter(book.choice);
   } else if (screen === 'select') {
     if (k === 'Escape') return toBook();
-    const second = solo && locked[0] ? 1 : 0;           // alone, the same keys then choose the rival
+    const second = solo && locked[0] && !storyMode ? 1 : 0;           // alone, the same keys then choose the rival
     if (k === 'KeyA') stepCursor(second, -1);
     else if (k === 'KeyD') stepCursor(second, 1);
     else if (k === 'KeyW' || k === 'KeyS') stepRow(second, k === 'KeyW');

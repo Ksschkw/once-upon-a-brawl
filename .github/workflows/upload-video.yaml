@@ -1,0 +1,55 @@
+name: Upload video to OpenGame
+
+# Manual only. The video is too big to keep in the repo (GitHub caps a file at 100 MB),
+# so give it a direct download link, for example a file attached to a GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: Direct download link to the .mp4 (a release asset works)
+        required: true
+        type: string
+      title:
+        description: Title shown on the game's page
+        required: false
+        default: Once Upon a Brawl
+        type: string
+      trailer:
+        description: Label it a trailer
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      OPENGAME_TOKEN: ${{ secrets.OPENGAME_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install OpenGame CLI
+        run: npm i -g @opengamehq/cli@latest
+
+      - name: Link to existing game
+        run: opengame link --game c248cm3wz7 --json
+
+      - name: Download the video
+        env:
+          VIDEO_URL: ${{ inputs.video_url }}
+        run: curl --fail --location --output video.mp4 "$VIDEO_URL"
+
+      - name: Check the video
+        run: opengame media check video.mp4
+
+      - name: Upload the video
+        env:
+          VIDEO_TITLE: ${{ inputs.title }}
+        run: |
+          flags=()
+          if [ "${{ inputs.trailer }}" = "true" ]; then flags+=(--trailer); fi
+          opengame media add video.mp4 --title "$VIDEO_TITLE" "${flags[@]}" --wait --json

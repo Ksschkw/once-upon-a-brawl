@@ -50,7 +50,7 @@
 .result .words { position: absolute; right: 2%; top: 14%; width: 46%; text-align: center; }
 .result h1 { margin: 0; font: 400 6.4vh var(--f-head); color: var(--paper); -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; transform: rotate(-3deg); }
 .result p { font: 2.6vh/1.45 var(--f-quote); margin: 2.6vh 4% 4vh; color: var(--ink); background: var(--tone, var(--paper)); padding: 1.6vh 1.6vw; transform: rotate(1.2deg); }
-.result .tab, .pause .tab { display: block; margin: 1.3vh auto; font-size: 2.8vh; min-width: 60%; }
+.result .tab, .pause .tab { display: block; margin: 1.3vh auto; font-size: 2.8vh; min-width: 60%; width: max-content; max-width: 94%; white-space: nowrap; }
 /* the finale: the menu comes in over the arena, which plays on behind it */
 .result.finale { background: linear-gradient(90deg, transparent 38%, #0a0612b8 62%, #0a0612ee); justify-content: flex-end; align-items: stretch; }
 .result.finale .page { width: min(48vw, 88vh); height: auto; margin-right: 3vw; display: flex; align-items: center; animation: finale-in .55s cubic-bezier(.2,1.1,.3,1) both; }
@@ -83,7 +83,8 @@
 .pause .moves li.part { display: block; border: 0; margin-top: .9vh; padding: .3vh 0 .1vh; font: 400 2.5vh var(--f-head); color: var(--aura, var(--blood)); letter-spacing: .03em; }
 .pause .plus { margin: 1vh 0 0; font: 1.9vh var(--f-dev, system-ui, sans-serif); opacity: .75; }
 .pause .plus i { font-style: normal; font-weight: 700; }
-.pause li b { font: 700 2.5vh/1.2 var(--f-dev, system-ui, sans-serif); }
+.pause li b { font: 400 2.8vh/1.1 var(--f-button, var(--f-head)); letter-spacing: .03em; }
+.pause li.big b { font-family: var(--f-head); font-size: 3.1vh; -webkit-text-stroke: .35vh var(--ink); paint-order: stroke fill; transform: skewX(-6deg); }
 .pause li span { display: flex; align-items: center; gap: .35vw; white-space: nowrap; font: 2.1vh var(--f-dev, system-ui, sans-serif); }
 .pause li i { font-style: normal; font-weight: 700; opacity: .6; }
 .pause li small { font: 700 1.7vh var(--f-dev, system-ui, sans-serif); color: var(--blood); margin-left: .4vw; }
@@ -132,9 +133,10 @@ kbd.cap.arrow svg { width: 2.4vh; height: 2.4vh; fill: currentColor; stroke: #12
 .pause.move-book h2 { margin: 0 0 .4vh; padding-bottom: .3vh; font: 800 2.5vh/1.2 var(--f-dev, system-ui, sans-serif); letter-spacing: 0; color: var(--ink); -webkit-text-stroke: 0; }
 .move-book h2 small { font: 600 1.8vh var(--f-dev, system-ui, sans-serif); }
 .pause.move-book .moves ol { max-height: 66vh; }
-.pause.move-book .moves li.part { font: 800 1.8vh var(--f-dev, system-ui, sans-serif); color: var(--blood); -webkit-text-stroke: 0; margin-top: .4vh; }
+.pause.move-book .moves li.part { font: 400 2.1vh var(--f-head); color: var(--blood); -webkit-text-stroke: 0; margin-top: .4vh; }
 .pause.move-book li { padding: .08vh .2vw; gap: .1vh .6vw; }
-.pause.move-book li b { font-size: 1.8vh; }
+.pause.move-book li b { font-size: 2vh; }
+.pause.move-book li.big b { font-size: 2.2vh; -webkit-text-stroke: .25vh var(--ink); }
 .pause.move-book li span { font-size: 1.6vh; }
 .pause.move-book li small { font-size: 1.4vh; }
 .pause.move-book kbd { font-size: 1.6vh; min-width: 1.9vh; padding: .25vh .35vw; }
@@ -168,7 +170,14 @@ body.still-frame::before { content: ''; position: fixed; inset: 0; z-index: 2; p
 .settings .pick { font: 400 3vh var(--f-button); color: var(--ink); background: transparent; border: 0; padding: .8vh 2vw 1vh; cursor: pointer; letter-spacing: .02em; }
 .settings .pick:hover { background: #0000001a; }
 .settings .pick.on { color: #fffaf0; background: var(--band) center / 100% 100% no-repeat; -webkit-text-stroke: .5vh var(--ink); paint-order: stroke fill; }
-.settings input[type=range] { flex: 1; height: 3vh; accent-color: var(--blood); }
+.settings input[type=range] { flex: 1; height: 4vh; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.settings input[type=range]:focus { outline: none; }
+.settings input[type=range]::-webkit-slider-runnable-track { height: 1.6vh; transform: skewX(-18deg); border: .45vh solid var(--ink); background: linear-gradient(90deg, var(--blood) var(--v, 50%), #00000026 var(--v, 50%)); box-shadow: .4vh .4vh 0 #0006; }
+.settings input[type=range]::-moz-range-track { height: 1.6vh; transform: skewX(-18deg); border: .45vh solid var(--ink); background: linear-gradient(90deg, var(--blood) var(--v, 50%), #00000026 var(--v, 50%)); box-shadow: .4vh .4vh 0 #0006; box-sizing: border-box; }
+.settings input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 2.6vh; height: 4vh; margin-top: -1.55vh; background: var(--gold); border: .5vh solid var(--ink); transform: skewX(-18deg) rotate(0deg); box-shadow: .3vh .3vh 0 #0007; }
+.settings input[type=range]::-moz-range-thumb { width: 2.6vh; height: 4vh; border-radius: 0; background: var(--gold); border: .5vh solid var(--ink); transform: skewX(-18deg); box-sizing: border-box; }
+.settings input[type=range]:hover::-webkit-slider-thumb, .settings .setting.on input[type=range]::-webkit-slider-thumb { background: #fffaf0; }
+.settings input[type=range]:hover::-moz-range-thumb, .settings .setting.on input[type=range]::-moz-range-thumb { background: #fffaf0; }
 .settings output { width: 4.5vw; text-align: right; font: 400 3vh var(--f-button); }
 .settings .about { flex-basis: 100%; margin: -.6vh 0 0 calc(15vw + 2vw); font-size: 2.2vh; opacity: .75; }
 .settings .keysheet { font-size: 2.4vh; display: flex; gap: .5vw; align-items: center; flex-wrap: wrap; }

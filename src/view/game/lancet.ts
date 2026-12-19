@@ -30,8 +30,14 @@ export function lancet(id: CharId, aura: string, seed: number, options: { pose?:
   const n = parseInt(aura.slice(1), 16), golden = n >> 16 > 190 && ((n >> 8) & 255) > 140 && (n & 255) < 170;
   const accent = golden ? '#3f7fd8' : '#ffc93a';                           // the second glass has to stand apart from the first
   const plate = plateOf(id, options.pose ?? 'fight');
+  let since = 0;                                                             // when the figure began to appear
+  const FADE = 900;
   const paint = () => {
     const r = seeded(seed * 613 + 5), cx = W / 2, cy = H * 0.4;
+    const shown = plate.complete && plate.naturalWidth > 0;
+    if (shown && !since) since = performance.now();
+    const fade = shown ? Math.min(1, (performance.now() - since) / FADE) : 0;
+    if (shown && fade < 1) requestAnimationFrame(paint);                     // the figure comes up out of the glass
     g.clearRect(0, 0, W, H);
     g.save();
     arch(g, 14);
@@ -60,6 +66,7 @@ export function lancet(id: CharId, aura: string, seed: number, options: { pose?:
     if (plate.complete && plate.naturalWidth) {
       const found = bounds(plate), k = Math.min((H * 0.66) / found.h, (W * 0.9) / found.w);
       g.save();
+      g.globalAlpha = fade * fade * (3 - 2 * fade);
       g.translate(cx, H * 0.93);
       if (options.flip) g.scale(-1, 1);
       g.drawImage(plate, found.x, found.y, found.w, found.h, (-found.w * k) / 2, -found.h * k, found.w * k, found.h * k);

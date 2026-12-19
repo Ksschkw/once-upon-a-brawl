@@ -383,6 +383,16 @@ export const askForProps = () => (Object.keys(MODELS) as PropKind[]).forEach((k)
 const modelled = new Map<PropKind, Model>(), templates = new Map<string, THREE.Object3D>();
 /** One of these, ready to place. Copies share their shape and paint. */
 export function buildProp(kind: PropKind, tint = ''): THREE.Object3D {
+  if (kind === 'wolfhead' && tint === 'shadow') {            // not the wolf but what she sees of it: a black shape in the trees with two lit eyes
+    let t = templates.get('wolfhead:shadow');
+    if (!t) {
+      t = BUILD.wolfhead('#07040a');
+      const black = new THREE.MeshBasicMaterial({ color: 0x07040a });
+      t.traverse((m) => { const mesh = m as THREE.Mesh; if (mesh.isMesh && !(mesh.material instanceof THREE.MeshBasicMaterial)) mesh.material = black; });
+      templates.set('wolfhead:shadow', t);
+    }
+    return t.clone(true);
+  }
   if (MODELS[kind] && (!tint || ANY_TINT.includes(kind))) {
     const ready = modelled.get(kind);
     return ready?.holder.children.length ? ready.root.clone(true) : MODELS[kind]!().root;      // not here yet: an empty one that fills itself in
