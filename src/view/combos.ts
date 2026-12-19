@@ -256,6 +256,16 @@ export function namedSpin(char: CharId, id: string, f: number): number {
   return k * turns * Math.PI * 2;
 }
 
+/** A named move thrown with the whole body: how far forward (metres) the picture is carried at frame `f`. He rocks back, goes
+ *  in belly first on the contact frame and settles home. The sim's own place and hit box never move. */
+export function namedLunge(char: CharId, id: string, f: number): number {
+  if (char !== 'santa' || id !== '22L') return 0;
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  if (f <= 6) return -0.14 * ease(f / 6);
+  if (f <= 12) return -0.14 + 0.66 * ease((f - 6) / 6);
+  return f <= 16 ? 0.52 : 0.52 * (1 - ease(Math.min(1, (f - 16) / 18)));
+}
+
 /** Blow `n` of a named move lands at x, y, travelling `dir`; `last` is its closing blow. Pictures only: no words. */
 export function namedBlow(char: CharId, id: string, n: number, last: boolean, x: number, y: number, dir: number, v: ComboView) {
   const { effects, particles } = v;

@@ -247,6 +247,8 @@ export class Motes {
 import { loadGltf } from '../fighter';
 
 export interface PropOpts {
+  /** One plain colour in place of its own picture. */
+  paint?: string;
   /** metres tall (or `width`: metres across, `depth`: the thinnest way); the model is scaled to it */
   height?: number; width?: number;
   /** where the holder's origin sits on the model: its foot, its top (hanging things) or its middle */
@@ -305,6 +307,7 @@ export function prop(name: string, opts: PropOpts = {}): THREE.Group {
         mesh.material = toon(0x000000, { emissive: 0xffffff, emissiveMap: old.map, side: THREE.DoubleSide, fog: false });
       }
     });
+    if (opts.paint) { const coat = toon(opts.paint, { side: THREE.DoubleSide }); model.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = coat; }); }
     const turn = new THREE.Group();
     turn.add(model);
     turn.rotation.y = opts.yaw ?? 0;

@@ -16,8 +16,7 @@
           mask: linear-gradient(var(--dir, 100deg), rgba(0, 0, 0, .75), #000 60%); }
 .clash .panel.p2::before { --dir: 260deg; }
 .clash .panel::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 120%, transparent 40%, rgba(5, 2, 8, .7) 100%); }
-.clash .seam { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; filter: drop-shadow(0 0 1.4vh #fff7d8) drop-shadow(0 0 3vh #ffb347); animation: seam-in .6s .25s both; }
-.clash.flash .seam { animation: seam-flash .5s both; }
+.clash .seam { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
 
 /* the fighters: big, coming in from their own side, breathing a little */
 .select.clash .half { top: 4vh; bottom: 0; width: 46%; z-index: 1; }
@@ -88,8 +87,6 @@
 @keyframes drop-in { from { translate: 0 -8vh; opacity: 0; } }
 @keyframes tile-in { from { transform: skewX(-10deg) translateY(14vh); opacity: 0; } }
 @keyframes splat-in { from { scale: .3; opacity: 0; } }
-@keyframes seam-in { 0% { opacity: 0; } 30% { opacity: 1; filter: drop-shadow(0 0 4vh #fff) drop-shadow(0 0 9vh #fff); } }
-@keyframes seam-flash { 0% { filter: drop-shadow(0 0 5vh #fff) drop-shadow(0 0 10vh #fff); } }
 @keyframes stamp { from { scale: 2.4; opacity: 0; } }
 @keyframes vs-left { from { translate: -70% 0; } }
 @keyframes vs-right { from { translate: 70% 0; } }
@@ -123,11 +120,9 @@
 
 /* ---------- the line-up and the shadows ---------- */
 .select.lineup { background: #16202c; }
-.lineup .wall { position: absolute; inset: 0; background: var(--smear) 50% 22% / 150% 62% no-repeat, radial-gradient(circle, rgba(0, 0, 0, .3) 1.5px, transparent 2.3px) 0 0 / 13px 13px, #1b2938; }
+.lineup .wall { position: absolute; inset: 0; }
 .lineup.shadows .wall { background: var(--smear) 50% 18% / 150% 70% no-repeat, radial-gradient(circle, rgba(0, 0, 0, .18) 1.6px, transparent 2.4px) 0 0 / 10px 10px, #b3201f; }
 .lineup.shadows .wall::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 18vh; background: var(--grass) bottom / 100% 100% no-repeat; }
-.select.lineup .title { position: absolute; top: 2.4vh; z-index: 6; font: 6.2vh var(--f-head); letter-spacing: .06em; text-transform: uppercase; color: #fff; background: #0d0710; padding: .6vh 3vw .9vh;
-  clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); text-shadow: .4vh .4vh 0 var(--blood); animation: drop-in .45s .3s cubic-bezier(.2, 1.3, .4, 1) both; }
 .select.lineup .hint { z-index: 6; background: #0d0710; color: #f4ead2; clip-path: polygon(1.5% 0, 100% 0, 98.5% 100%, 0 100%); padding: .4vh 2vw .5vh; }
 
 .lineup .row { position: absolute; left: 50%; bottom: 0; height: 80vh; transform: translateX(-50%); display: flex; align-items: flex-end; z-index: 3; }
@@ -140,20 +135,33 @@
 .lineup .fig .dark { filter: drop-shadow(.5vh .5vh 0 rgba(0, 0, 0, .25)); }
 @keyframes rise { from { transform: translateY(40vh); opacity: 0; } }
 
-/* the line-up: all in colour, the ones not looked at held back in the dark, the picked ones forward and glowing */
-.lineup.cast .fig { filter: brightness(.5) saturate(.55); }
-.lineup.cast .fig.p1, .lineup.cast .fig.p2 { z-index: 5; transform: translateY(-3.2vh) scale(1.07); filter: drop-shadow(0 0 1.4vh var(--aura)) drop-shadow(0 0 3vh var(--aura)); }
-.lineup.cast .fig.taken { filter: drop-shadow(0 0 1.6vh #fff) drop-shadow(0 0 3.4vh var(--aura)); }
-.lineup.cast .fig.sealed { filter: none; }
-.lineup .fig.sealed::after { content: '?'; position: absolute; left: 50%; top: 16%; transform: translateX(-50%); font: 22vh var(--f-ko); color: #f4ead2; -webkit-text-stroke: 0; text-shadow: .8vh .8vh 0 #0d0710; opacity: .85; }
+/* the cast picture: one watercolour filling the screen, whoever the pointer is on bright and outlined, the rest a shade back */
+.select.lineup.cast { background: #4a423e; }
+.cast .tableau { position: absolute; left: 50%; bottom: 0; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; transform: translateX(-50%); background: radial-gradient(ellipse at 50% 30%, #857a70, #6a605a 55%, #4a423e); }
+/* the whole picture always shows; where the screen is wider or taller than it, its cut edges melt into the backing */
+.cast .tableau::before { content: ''; position: absolute; inset: -1px; z-index: 35; pointer-events: none; }
+@media (min-aspect-ratio: 1800/1000) { .cast .tableau::before { background: linear-gradient(90deg, #4a423e, transparent 7%, transparent 93%, #4a423e); } }
+@media (max-aspect-ratio: 1750/1000) { .cast .tableau::before { background: linear-gradient(180deg, #4a423e, transparent 12%); } }
+.cast .shade { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: linear-gradient(transparent 70%, rgba(46, 28, 20, .82) 100%); }
+.lineup.cast .fig { position: absolute; height: auto; aspect-ratio: auto; margin: 0; pointer-events: none; opacity: 0; animation: none; transform-origin: var(--hx, 50%) 100%; filter: brightness(.74) saturate(.78); }
+.lineup.cast.in .fig { opacity: 1; animation: rise .5s calc(var(--i) * 40ms) cubic-bezier(.2, 1.2, .3, 1) backwards; }
+.lineup.cast .fig img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; transform-origin: 50% 100%; animation: breathe var(--breath, 3s) ease-in-out infinite alternate; }
+.lineup.cast .fig.p1, .lineup.cast .fig.p2 { transform: scale(1.035); filter: drop-shadow(.35vh 0 0 var(--aura)) drop-shadow(-.35vh 0 0 var(--aura)) drop-shadow(0 -.35vh 0 var(--aura)); }
+.lineup.cast .fig.taken { z-index: 20 !important; filter: drop-shadow(.4vh 0 0 #fff) drop-shadow(-.4vh 0 0 #fff) drop-shadow(0 -.4vh 0 #fff); }
+.lineup.cast.held .fig.p1:not(.taken), .lineup.cast.held .fig.p2:not(.taken), .lineup.cast .fig.taken.p2 { z-index: 30 !important; }
+.lineup.cast .fig.taken img { animation: strike .62s cubic-bezier(.2, .9, .3, 1); }
+.lineup.cast .fig.sealed { filter: drop-shadow(.16vh 0 0 #8d8072) drop-shadow(-.16vh 0 0 #8d8072) drop-shadow(0 -.16vh 0 #8d8072); }
+.lineup.cast .fig.sealed img { filter: brightness(0); }                                   /* pure black: only their shape is given away, by a thin edge of light */
+.lineup.cast .fig.sealed.p1, .lineup.cast .fig.sealed.p2 { filter: drop-shadow(.3vh 0 0 #e9dcc0) drop-shadow(-.3vh 0 0 #e9dcc0) drop-shadow(0 -.3vh 0 #e9dcc0); }
+.lineup.cast .fig.sealed::after { content: none; }
+.lineup.cast .unknown { position: absolute; left: var(--hx); top: 9%; transform: translateX(-50%); font: 24vh var(--f-ko); color: #f4ead2; text-shadow: .8vh .8vh 0 #0d0710; }
+.lineup.cast .pick { z-index: 40; margin-top: -7.4vh; transition: left .26s cubic-bezier(.3, 1.3, .4, 1), top .26s cubic-bezier(.3, 1.3, .4, 1); }
+@keyframes breathe { to { transform: scaleY(1.009); } }
+/* taken: down into a crouch, up past their height, and settling, like something sprung */
+@keyframes strike { 0% { transform: none; } 18% { transform: scale(1.05, .93); } 42% { transform: scale(.97, 1.06) rotate(-.8deg); } 64% { transform: scale(1.02, .985) rotate(.4deg); } 82% { transform: scale(.995, 1.008); } 100% { transform: none; } }
 
 .lineup.shadows .row { height: 54vh; }
 .lineup.shadows .fig { aspect-ratio: 21 / 32; margin: 0 calc((98vw / var(--n, 10) - 35.4vh) / 2); }
-/* picked in the line-up: eight frames of their motion, played once and held on the last */
-.lineup .fig .strip { display: none; position: absolute; inset: 0; background: center / 800% 100% no-repeat; background-position: 0 50%; }
-.lineup.cast .fig.taken:not(.sealed) .strip { display: block; animation: strip-play .8s steps(7) forwards; }
-.lineup.cast .fig.taken:not(.sealed) .lit { visibility: hidden; }
-@keyframes strip-play { to { background-position: 100% 50%; } }
 /* the shadows take their colour with a wipe, over a red streak of paint that slaps down behind them */
 .lineup.shadows .fig::before { content: ''; position: absolute; left: -34%; right: -34%; top: 34%; height: 30%; z-index: -1; background: var(--streak) center / 100% 100% no-repeat;
   transform: rotate(-13deg) scaleX(0); transform-origin: 0 50%; opacity: 0; pointer-events: none; }
@@ -178,9 +186,13 @@
 .select.lineup .name.p2 { right: 0; transform: rotate(3deg); padding: 1vh 2.4vw 1.5vh 4.5vw; text-align: right; animation-name: band-in-right; }
 
 /* ---------- face-off: the fighters are pictures, above the seam, never cut by the panels ---------- */
-.versus.split .vsfig { position: absolute; bottom: 0; height: 96%; width: auto; max-width: 62%; z-index: 3; pointer-events: none; filter: drop-shadow(1.1vh 1.1vh 0 rgba(8, 3, 10, .6)); object-fit: contain; object-position: 50% 100%; }
-.versus.split .vsfig.p1 { left: -2%; animation: vs-left .55s .05s cubic-bezier(.12, 1, .3, 1) both, drift-left 3s .6s cubic-bezier(.25, .1, .25, 1) both; }
-.versus.split .vsfig.p2 { right: -2%; transform: scaleX(-1); animation: vs-right .55s .05s cubic-bezier(.12, 1, .3, 1) both, drift-right 3s .6s cubic-bezier(.25, .1, .25, 1) both; }
+/* a clean wash of each fighter's colour with two broad strokes of it behind them: no dots, no stripes */
+.versus.split .panel::before { -webkit-mask: none; mask: none; background:
+    linear-gradient(-58deg, transparent 18%, color-mix(in srgb, var(--aura) 82%, #fff) 18.3%, color-mix(in srgb, var(--aura) 82%, #fff) 25%, transparent 25.3%, transparent 29%, color-mix(in srgb, var(--aura) 90%, #fff) 29.3%, color-mix(in srgb, var(--aura) 90%, #fff) 31%, transparent 31.3%),
+    linear-gradient(180deg, color-mix(in srgb, var(--aura) 92%, #0d0710), color-mix(in srgb, var(--aura) 45%, #0d0710)); }
+.versus.split .vsfig { position: absolute; bottom: 0; height: min(112vh, 66vw); width: auto; max-width: none; z-index: 3; pointer-events: none; filter: drop-shadow(1.4vh 1.4vh 0 rgba(8, 3, 10, .55)); }
+.versus.split .vsfig.p1 { right: 49.5%; animation: vs-left .55s .05s cubic-bezier(.12, 1, .3, 1) both, drift-left 3s .6s cubic-bezier(.25, .1, .25, 1) both; }
+.versus.split .vsfig.p2 { left: 49.5%; transform: scaleX(-1); animation: vs-right .55s .05s cubic-bezier(.12, 1, .3, 1) both, drift-right 3s .6s cubic-bezier(.25, .1, .25, 1) both; }
 /* the bar of paint that fills as the two fighters arrive */
 .versus.split .loadbar { position: absolute; left: 50%; bottom: 9vh; width: 38vw; height: 4.2vh; z-index: 6; transform: translateX(-50%) rotate(-.8deg); animation: drop-in .4s 1s both; }
 .versus.split .loadbar i { position: absolute; inset: 0; background: rgba(13, 7, 16, .72); }

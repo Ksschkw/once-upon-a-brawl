@@ -685,14 +685,13 @@ export function stopMusic(fadeSec = 1.0) {
 
 export function playTrack(
   track: MusicTrack,
-  opts: { fadeInSec?: number; fadeOutPrevSec?: number; loopOverride?: boolean; startAtSec?: number } = {},
+  opts: { fadeInSec?: number; fadeOutPrevSec?: number; loopOverride?: boolean } = {},
 ) {
   const audioCtx = ensureCtx();
   if (!audioCtx || !musicBus) return;
   const fadeInSec = opts.fadeInSec ?? 1.2;
   const fadeOutPrevSec = opts.fadeOutPrevSec ?? 1.0;
   const looping = opts.loopOverride ?? track.loop;
-  const startAt = opts.startAtSec ?? 0;
 
   stopActive(fadeOutPrevSec);
 
@@ -721,14 +720,7 @@ export function playTrack(
     }, msUntilTail);
   };
 
-  const seekAndSchedule = () => {
-    if (startAt > 0 && Number.isFinite(el.duration) && el.currentTime < startAt - 0.25) {
-      el.currentTime = Math.min(startAt, Math.max(0, el.duration - 2));
-    }
-    scheduleTailFade();
-  };
-
-  el.addEventListener('loadedmetadata', seekAndSchedule, { once: true });
+  el.addEventListener('loadedmetadata', scheduleTailFade, { once: true });
   // a looping fight track goes round a few times, then is let run out (with its tail faded) instead of forever
   if (looping && track.role === 'fight') {
     let last = 0, rounds = 0;
@@ -753,9 +745,6 @@ export function playTrack(
 
   void el.play().then(() => {
     if (current !== entry || !ctx) return;
-    if (startAt > 0 && el.readyState >= 1 && el.currentTime < startAt - 0.25) {
-      el.currentTime = Math.min(startAt, Math.max(0, el.duration - 2));
-    }
     const t = ctx.currentTime;
     gain.gain.cancelScheduledValues(t);
     gain.gain.setValueAtTime(0, t);
@@ -781,7 +770,7 @@ export function playOpeningMusic() {
   wantMode = 'opening';
   if (current?.track.id === 'fairy_on_fire' && !current.el.paused && !current.fadingOut) return;
   const opening = MUSIC_TRACKS.find((t) => t.id === 'fairy_on_fire')!;
-  playTrack(opening, { fadeInSec: 1.5, fadeOutPrevSec: 0.8, startAtSec: 10 });
+  playTrack(opening, { fadeInSec: 0.25, fadeOutPrevSec: 0.8 });
 }
 
 /** How many times a looping fight track goes round before it ends, and the quiet after a fight track, in ms. */

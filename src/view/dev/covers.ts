@@ -5,6 +5,7 @@ import { asset } from '../assets';
 import { INK } from '../ink';
 import { coat, palm, pose, poseFor, Pose, prop, V3, Who } from './coverkit';
 import { Press, Style } from './coverfx';
+import { buildProp } from '../props3d';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -487,6 +488,84 @@ const COVERS: Record<string, Cover> = {
   }),
 };
 
+// ---- the book's opening, verse by verse: printed in stained glass for the pages (tools/pipeline/portraits.py story) ----
+const LEAD = '#0c0a1c', PAGE: Cam = { at: [0, 1.15, 6], to: [0, 1.15, 0], fov: 30 }, NIGHT: Partial<Pose> = { tint: 0x000000 };
+/** A pointed window. */
+function lancet(g: G, x: number, y: number, w: number, h: number, paint: () => void) {
+  const trace = () => { g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + w * 0.9); g.quadraticCurveTo(x, y + w * 0.3, x + w / 2, y); g.quadraticCurveTo(x + w, y + w * 0.3, x + w, y + w * 0.9); g.lineTo(x + w, y + h); g.closePath(); };
+  g.save(); trace(); g.clip(); paint(); g.restore(); trace(); g.strokeStyle = LEAD; g.lineWidth = 16; g.stroke();
+}
+let crownArt: HTMLCanvasElement | undefined;
+/** The crown, modelled in 3D and photographed once on nothing; also saved on its own (tools/pipeline/portraits.py crown). */
+function crownPicture() {
+  if (crownArt) return crownArt;
+  const scene = new THREE.Scene(), it = buildProp('crown'), camera = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
+  it.rotation.y = 0.12;
+  scene.add(it, new THREE.HemisphereLight(0xfff6ea, 0x7a4a3a, 1.7));
+  const key = new THREE.DirectionalLight(0xfff1dc, 2.6); key.position.set(-1.4, 2.4, 3); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xbfd6ff, 1.2); rim.position.set(2.4, 1, -1); scene.add(rim);
+  camera.position.set(0, 1.0, 3.95); camera.lookAt(0, 0.25, 0);
+  const was = renderer.getSize(new THREE.Vector2()), alpha = renderer.getClearAlpha();
+  renderer.setRenderTarget(null); renderer.setSize(900, 900, false); renderer.setClearAlpha(0); renderer.clear(); renderer.render(scene, camera);
+  crownArt = Object.assign(document.createElement('canvas'), { width: 900, height: 900 });
+  crownArt.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+  renderer.setClearAlpha(alpha); renderer.setSize(was.x, was.y, false);
+  return crownArt;
+}
+function crown(g: G, x: number, y: number, z: number, turn = 0) {
+  g.save(); g.translate(x, y); g.rotate(turn); g.drawImage(crownPicture(), -z * 2, -z * 2, z * 4, z * 4); g.restore();
+}
+/** The Queen's great hall: windows down both sides, a carpet, and the throne at the end of it. */
+function hall(g: G, w: number, h: number, dark: boolean) {
+  fill(g, down(g, h, dark ? [[0, '#2a1650'], [1, '#150b30']] : [[0, '#e8a23a'], [0.7, '#c2612c'], [1, '#7a2c3a']]), w, h);
+  const cols = dark ? ['#4a3aa0', '#7a2f8a', '#2c5aa8'] : ['#ffe27a', '#4fb6e8', '#ff8f6a'];
+  [0.03, 0.22, 0.64, 0.83].forEach((x, i) => lancet(g, w * x, h * 0.08, w * 0.14, h * 0.5, () => { fill(g, cols[i % 3]!, w, h); rays(g, w * (x + 0.07), h * 0.2, 10, 0, 600, 0.3, cols[(i + 1) % 3]!, i + 3); }));
+  poly(g, [[0, h * 0.72], [w, h * 0.72], [w, h], [0, h]], dark ? '#3c3470' : '#f0cf8a');
+  poly(g, [[w * 0.42, h * 0.7], [w * 0.58, h * 0.7], [w * 0.86, h], [w * 0.14, h]], dark ? '#8a1230' : '#c8202f');
+  poly(g, [[w * 0.4, h * 0.72], [w * 0.4, h * 0.3], [w * 0.5, h * 0.16], [w * 0.6, h * 0.3], [w * 0.6, h * 0.72]], dark ? '#b07a1e' : '#ffcf3c');
+  poly(g, [[w * 0.43, h * 0.66], [w * 0.43, h * 0.34], [w * 0.5, h * 0.24], [w * 0.57, h * 0.34], [w * 0.57, h * 0.66]], '#a8162c');
+}
+const glassed = (people: [Who, Pose][], extra?: Layer['extra']): Layer => ({ people, extra, style: { finish: 'glass' } });
+const STORY: Record<string, Cover> = {
+  // "The best of the land came, hand in hand, to the Queen's great hall, as she had planned."
+  // Black shapes against the lit windows, one behind another, all facing the same way.
+  '31_story_hall': { even: true, size: [1080, 1080], camera: { at: [0, 1.45, 10], to: [0, 1.45, 0], fov: 30 }, back: (g, w, h) => hall(g, w, h, false), layers: [
+    glassed(([['santa', 'idle~boxing', 0.3], ['goldilocks', 'idle', 0.2], ['jack', 'idle~idle', 0.3], ['snowwhite', 'idle', 0.2], ['pinocchio', 'idle~idle', 0.3], ['redhood', 'idle~idle-2', 0.2]] as [Who, string, number][]).map(([who, clip, t], i): [Who, Pose] =>
+      [who, { clip, t, at: [-1.95 + i * 0.78, 0, 0], turn: [Math.PI / 2, 0, 0], ...NIGHT }])),
+  ] },
+  // "But treason! The Queen lay dead on the floor. Who'll wear the crown and rule once more?"
+  '32_story_treason': { even: true, size: [1080, 1080], camera: { at: [0, 1.5, 5.2], to: [0, 0.85, 0], fov: 32 }, back: (g, w, h) => {
+    hall(g, w, h, true); poly(g, [[w * 0.36, 0], [w * 0.64, 0], [w * 1.05, h], [w * -0.05, h]], 'rgba(255,232,150,.42)'); g.save(); g.translate(w * 0.46, h * 0.87); g.scale(1, 0.26); splat(g, 0, 0, w * 0.34, '#d0142c', 8, 12); g.restore();
+  }, layers: [glassed([['star', { clip: 'down', t: 0.9, at: [0.75, 0, 0.6], turn: [-1.57, 0, 0], ...NIGHT }]])], front: (g, w, h) => crown(g, w * 0.83, h * 0.84, 92, 0.42) },
+  // "Some wanted it jolly, some wanted it cold, some wanted it young, and some wanted it old."
+  '33_story_wishes': { even: true, size: [1080, 1080], camera: PAGE, back: (g, w, h) => {
+    fill(g, '#2a1c48', w, h); const tint: [string, string][] = [['#ffc21f', '#fff0a0'], ['#2f7fd8', '#bfeaff'], ['#2f9a44', '#c8f070'], ['#c8202f', '#ffb070']];
+    tint.forEach(([a, b], i) => lancet(g, w * (0.02 + i * 0.245), h * 0.05, w * 0.225, h * 0.9, () => { fill(g, a, w, h); rays(g, w * (0.132 + i * 0.245), h * 0.4, 14, 40, 900, 0.22, b, i + 5); const r = rng(i + 2); for (let k = 0; k < 7; k++) star(g, w * (0.03 + i * 0.245 + r() * 0.2), h * (0.14 + r() * 0.7), 14 + r() * 22, '#ffffff', [8, 6, 5, 4][i], 0.35); }));
+  }, layers: [glassed([
+    ['goldilocks', { clip: 'taunt~pointing-gesture', t: 0.3, put: [0.135, 0.42, 6.6], turn: [0.35, 0, 0], ...NIGHT }], ['snowwhite', { clip: 'idle', t: 0.3, put: [0.38, 0.4, 6.4], turn: [0.6, 0, 0], ...NIGHT }],
+    ['pan', { clip: 'taunt~being-cocky', t: 0.5, put: [0.625, 0.44, 6.6], turn: [-0.3, 0, 0], ...NIGHT }], ['santa', { clip: 'idle~boxing', t: 0.3, put: [0.87, 0.38, 6.6], turn: [-0.4, 0, 0], ...NIGHT }]])] },
+  // "Nobody would share it, nobody would yield, so they tore out of their tales and took to the field."
+  '34_story_torn': { even: true, size: [1080, 1080], camera: { at: [0, 2.3, 6.4], to: [0, 1.25, 0], fov: 34 }, back: (g, w, h) => { fill(g, down(g, h, [[0, '#35207a'], [0.6, '#b0406a'], [1, '#ffb24a']]), w, h); rays(g, w / 2, h * 0.74, 26, 60, 1500, 0.16, 'rgba(255,226,130,.85)', 4); pages(g, w, h, 12, 40, 80, 6); },
+    layers: [
+      { extra: (scene) => { const b = openBook(0.62); b.position.set(0, 0.1, 0); scene.add(b); }, style: { finish: 'glass' } },
+      glassed([['redhood', { clip: 'jL~mixamo', t: 0.45, put: [0.27, 0.2, 6], turn: [-0.9, 0, 0.2], face: { angry: 1, open: 1 } }], ['pinocchio', { clip: 'jL~flying-kick', t: 0.4, put: [0.74, 0.2, 6], turn: [1.0, 0, -0.1] }]]),
+      glassed([['jack', { clip: 'jL~flying-kick', t: 0.4, put: [0.2, 0.47, 5.2], turn: [-1.1, 0, 0] }], ['duckling', { clip: 'jL~flying-kick', t: 0.4, put: [0.8, 0.47, 5.2], turn: [1.1, 0, 0] }], ['star', { clip: 'jL', t: 0.4, put: [0.5, 0.33, 4.9], turn: [0.3, 0, 0] }]]),
+    ] },
+  // "One fight each, till one stands tall. The brawl of a lifetime. Last one wins it all."
+  '35_story_last': { even: true, size: [1080, 1080], camera: PAGE, back: (g, w, h) => { fill(g, down(g, h, [[0, '#7a1218'], [0.7, '#e0502c'], [1, '#ffc24a']]), w, h); rays(g, w / 2, h * 0.24, 22, 90, 1500, 0.15, '#ffd35a', 9); poly(g, [[0, h * 0.84], [w, h * 0.84], [w, h], [0, h]], '#3a1430'); },
+    front: (g, w, h) => crown(g, w / 2, h * 0.2, 92),
+    layers: [glassed([['goldilocks', { clip: 'idle~fighting-idle', t: 0.4, put: [0.25, 0.42, 5.4], turn: [1.25, 0, 0], ...NIGHT }], ['redhood', { clip: 'idle~bouncing-fight-idle', t: 0.3, put: [0.75, 0.42, 5.4], turn: [-1.25, 0, 0], ...NIGHT }]])] },
+  // the facing page: the brawl itself, under the crown
+  '36_story_brawl': { even: true, size: [1080, 1560], camera: { at: [0, 1.2, 6], to: [0, 1.2, 0], fov: 40 }, back: (g, w, h) => { fill(g, down(g, h, [[0, '#1c2f86'], [0.55, '#8a3aa0'], [1, '#ff9a4a']]), w, h); rays(g, w / 2, h * 0.2, 28, 120, 2000, 0.14, 'rgba(255,220,110,.9)', 12); },
+    front: (g, w, h) => crown(g, w / 2, h * 0.105, 92),
+    layers: [
+      glassed([['santa', { clip: '5H', t: 0.35, put: [0.23, 0.31, 6], turn: [1.0, 0, 0], scale: 1.15 }], ['jack', { clip: '5L~lead-jab', t: 0.35, put: [0.79, 0.3, 6], turn: [-1.0, 0, 0], scale: 1.15 }]]),
+      glassed([['pan', { clip: 'jH~inside-crescent-kick', t: 0.42, put: [0.5, 0.26, 5.2], turn: [0.4, 0, 0], face: { smile: 1 } }], ['snowwhite', { clip: '5L', t: 0.35, put: [0.2, 0.52, 5], turn: [1.1, 0, 0], face: { angry: 1, browsangry: 1 } }], ['redhood', { clip: '5H', t: 0.25, put: [0.82, 0.54, 5], turn: [-1.0, 0, 0], face: { angry: 1, open: 1 } }]]),
+      glassed([['goldilocks', { clip: 'jL', t: 0.4, put: [0.48, 0.58, 4.3], turn: [0.7, 0, 0.1], face: { angry: 1, open: 1 } }]]),
+    ] },
+};
+Object.assign(COVERS, STORY);
+
 // ---- looks: the same staging printed another way. Each has a few palettes, dealt out so no two neighbours share one ----
 function blend(a: string, b: string, t: number) { return '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join(''); }
 type Ink3 = [ink: string, mid: string, light: string];
@@ -582,6 +661,7 @@ async function cover(id: string, over = 1.5, shrink = 1, as?: string) {
   const look = as ? LOOKS[as] : undefined; if (as && !look) throw new Error(`no look ${as}`);
   const inks = look && paletteFor(id, look);
   await effectsReady(); await brushesReady();
+  crownPicture();                                                       // before the press takes the renderer
   const c = COVERS[id]!, [W, H] = c.size, w = Math.round(W * shrink), h = Math.round(H * shrink);
   press.size(W, H, over);
   const paint = (draw: (g: G, w: number, h: number) => void, base?: HTMLCanvasElement) => {
@@ -621,12 +701,39 @@ async function cover(id: string, over = 1.5, shrink = 1, as?: string) {
     if (styled && c.even) { const hero = look!.layer(inks!, 1); styled.border = hero.border; styled.borderColour = hero.borderColour; if (styled.finish === 'halftone') styled.light = hero.light; if (styled.finish === 'panel') { styled.tint = hero.tint; styled.saturation = hero.saturation; } }
     press.print(scene, lens(cam, from), styled ? { ...styled, foot: own.foot, fade: own.fade } : own);
   }
+  const plain = id in STORY;                                            // the crown keeps its gold and red on the stained-glass pages
   if (c.front && red) press.stamp(paint(c.front), { finish: 'comic' });
-  else if (c.front && look?.back) press.stamp(paint(c.front), { ...look.back(inks!), finish: 'duotone', ink: inks![0], mid: inks![1], light: inks![2] });
+  else if (c.front && look?.back && !plain) press.stamp(paint(c.front), { ...look.back(inks!), finish: 'duotone', ink: inks![0], mid: inks![1], light: inks![2] });
   let out = press.end(W, H);
-  if (c.front && !look?.back && !red) { const bare = out; out = paint(c.front, bare); bare.width = 0; }
+  if (c.front && (plain || !look?.back) && !red) { const bare = out; out = paint(c.front, bare); bare.width = 0; }
   if (shrink !== 1) { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(out, 0, 0, w, h); out = k; }
   return out.toDataURL('image/png');
+}
+
+/** The same staging taken apart: each one printed alone on nothing, cropped, with where they stood in the frame (the select screen puts them back together). */
+async function cutout(id: string, as: string, n: number, over = 1.5) {
+  if (stage?.id !== id) await cover(id, over, 1, as);
+  const all = stage!.built.flatMap((b, layer) => b.cast.map((one, i) => ({ layer, one, who: b.layer.people![i]![0] })));
+  const it = all[n]; if (!it) return null;
+  const c = COVERS[id]!, [W, H] = c.size, { scene, cast } = stage!.built[it.layer]!;
+  for (const o of cast) o.holder.visible = o === it.one;
+  const look = LOOKS[as]!, camera = new THREE.PerspectiveCamera(c.camera.fov, W / H, 0.05, 60);
+  camera.position.set(...c.camera.at); camera.lookAt(new THREE.Vector3(...c.camera.to)); camera.updateMatrixWorld(true);
+  outlineUniforms.uAspect.value = W / H;
+  const on = (paper: string) => { const k = document.createElement('canvas'); k.width = W * over; k.height = H * over; fill(k.getContext('2d')!, paper, k.width, k.height); press.size(W, H, over); press.begin(k); press.print(scene, camera, look.layer(paletteFor(id, look), it.layer / (stage!.built.length - 1))); return press.end(W, H).getContext('2d')!.getImageData(0, 0, W, H); };
+  const a = on('#000000'), b = on('#ffffff');
+  for (const o of cast) o.holder.visible = true;
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    const alpha = Math.max(0, Math.min(1, 1 - (b.data[i]! + b.data[i + 1]! + b.data[i + 2]! - a.data[i]! - a.data[i + 1]! - a.data[i + 2]!) / 765));
+    if (alpha < 0.02) { a.data[i + 3] = 0; continue; }
+    for (let k = 0; k < 3; k++) a.data[i + k] = Math.min(255, a.data[i + k]! / alpha);
+    a.data[i + 3] = Math.round(alpha * 255);
+    const x = (i / 4) % W, y = Math.floor(i / 4 / W); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const whole = document.createElement('canvas'); whole.width = W; whole.height = H; whole.getContext('2d')!.putImageData(a, 0, 0);
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1; out.getContext('2d')!.drawImage(whole, -x0, -y0);
+  return { who: it.who, box: [x0 / W, y0 / H, out.width / W, out.height / H], url: out.toDataURL('image/png') };
 }
 
 /** Contact sheet: many poses on grey, for choosing by eye. Each cell is [who, clip, t, yaw]. */
@@ -775,4 +882,4 @@ async function title(id: string, raw: string, as?: string) {
   return out.toDataURL('image/png');
 }
 
-(window as unknown as Record<string, unknown>).studio = { sheet, cover, title, black: (who: Who[]) => { blackedOut.clear(); who.forEach((w) => blackedOut.add(w)); stage = undefined; }, looks: Object.keys(LOOKS), own: Object.fromEntries(Object.entries(COVERS).map(([k, c]) => [k, c.layers.at(-1)!.style.finish])), ids: Object.keys(COVERS) };
+(window as unknown as Record<string, unknown>).studio = { crown: () => crownPicture().toDataURL(), sheet, cover, cutout, title, story: Object.keys(STORY), black: (who: Who[]) => { blackedOut.clear(); who.forEach((w) => blackedOut.add(w)); stage = undefined; }, looks: Object.keys(LOOKS), own: Object.fromEntries(Object.entries(COVERS).map(([k, c]) => [k, c.layers.at(-1)!.style.finish])), ids: Object.keys(COVERS).filter((k) => !(k in STORY)) };

@@ -122,8 +122,8 @@ export class Cpu {
     // meter is for spending: a bar buys the short ultimate, two the super, and three the ultra, each as soon as it is close enough to land
     const [exW, supW, ultW] = SPEND[me.char] ?? [1, 1, 1];
     // half the time it saves up for the ultra instead, and spends nothing smaller on the way
-    if (me.meter >= 3000 && dist < 1700 && r < 0.55 * lv.meter * ultW) { this.saving = Math.random() < 0.35; return press('ultra', DOWN, DOWN | S | H); }
-    if (me.meter >= 2000 && !this.saving && dist < 1700 && r < 0.4 * lv.meter * supW) { this.saving = Math.random() < 0.35; return press('super', S | H); }
+    if (me.meter >= 3000 && dist < 1700 && r < 0.55 * lv.meter * ultW) { this.saving = Math.random() < 0.35; return press('ultra', S | H); }
+    if (me.meter >= 2000 && me.meter < 3000 && !this.saving && dist < 1700 && r < 0.4 * lv.meter * supW) { this.saving = Math.random() < 0.35; return press('super', S | H); }
     if (me.meter >= 1000 && !this.saving && ROSTER[me.char].moves.ex && dist < 1000 && r < 0.3 * lv.meter * exW) return move('ex');   // the short one, up close
     if (view.attacking && dist < 1900 && snow && r < 0.12 * lv.block) return move('4S');        // her counter, now and then
     if (dist > 2400) return Math.random() < 0.3 ? helper() : r < 0.3 ? signature() : hold(r < 0.65 ? fwd : r < 0.8 ? fwd | UP : 0, 16);

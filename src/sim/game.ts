@@ -1,7 +1,7 @@
 // Deterministic fight logic: integers only, no clock, no randomness, no DOM.
 import { ASSISTS, Assist, drift, summon } from './assists';
 import { CHARGE, CHARGE_KEEP, DOWN, H, HELD, QDIR, HISTORY, HOLD, L, M, S, TAP, UP, airSpecialFor, downDown, madeMotion, motion, numpad, specialFor } from './input';
-import { APPLE, Box, CHAINS, CharId, INPUTS, Move, RIPOSTE, ROSTER, shortWhiff } from './moves';
+import { APPLE, Box, CHAINS, CharId, INPUTS, Move, RIPOSTE, ROSTER, SHORT_WHIFF, shortWhiff } from './moves';
 
 export type State =
   | 'idle' | 'walkF' | 'walkB' | 'crouch' | 'run' | 'backdash' | 'prejump' | 'air' | 'land'
@@ -16,6 +16,8 @@ export interface Fighter {
   move: string; moveHit: boolean;
   /** The move this one was cancelled out of, if that one hit; and how many blows this move has landed. */
   prev: string; struck: number;
+  /** The frame this move was guarded on before any of it landed, or 0: what is left of it never comes. */
+  guardedAt: number;
   /** The last blow of a string that landed, and frames since it recovered: still linkable for LINK frames. */
   linked: string; linkAge: number;
   stun: number; crouching: boolean; heavy: boolean;
@@ -74,7 +76,7 @@ const PUSH_WIDTH = 460;
 function fighter(x: number, facing: 1 | -1, char: CharId): Fighter {
   return {
     char, armorUsed: false, bounced: false,
-    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0, linked: '', linkAge: 99,
+    x, y: 0, vx: 0, vy: 0, facing, hp: MAX_HP, meter: 0, maxTimer: 0, state: 'idle', frame: 0, move: '', moveHit: false, prev: '', struck: 0, guardedAt: 0, linked: '', linkAge: 99,
     stun: 0, crouching: false, heavy: false, combo: 0, comboDamage: 0, juggle: 0, dirs: [], lastInput: 0, buffer: 0, bufferAge: 99, chord: 0, chordAge: 99, floated: 0, charge: 0, holdS: 0, lights: 0, route: '', queued: [], queuedAge: [],
   };
 }
@@ -139,6 +141,7 @@ function start(g: Game, i: number, id: string): boolean {
   const letter = ROUTE_LETTER[id];
   p.route = letter ? ((ROUTE_LETTER[p.prev] ? p.route : '') + letter).slice(-6) : '';
   p.struck = 0;
+  p.guardedAt = 0;
   if (id === 'combo') g.events.push({ type: 'combo', who: i, x: p.x, y: 1100, heavy: true });
   set(p, 'attack');
   p.move = id;
@@ -201,7 +204,7 @@ function wanted(p: Fighter, foe: Fighter): string {
   const fin = finisher(p, foe, b);
   if (fin) return fin;
   if (b & S && b & (M | H) && own.ex && moves.ex && madeMotion(own.ex, p.dirs, p.charge >= CHARGE || p.charge < 0)) return 'ex';
-  if (b & S && b & (M | H)) return down && p.meter >= MAX_METER ? 'ultra' : 'super';
+  if (b & S && b & (M | H)) return p.meter >= MAX_METER ? 'ultra' : 'super';      // the same press: a full gauge spends all three bars on the ultra
   if (b & L && b & H) return 'throw';
   if (b & HELD) return own.hold?.held ?? '';
   if (b & TAP) return own.hold?.tap ?? '';
@@ -348,8 +351,9 @@ function timers(p: Fighter) {
   if (p.state === 'hit' || p.state === 'block' || p.state === 'airHit') p.linked = '';
   if (p.maxTimer > 0) p.maxTimer--;
   const move = moveOf(p);
-  if (move?.rehit?.includes(p.frame)) p.moveHit = false;           // a flurry: the next blow may land
-  const ends = move?.trigger && p.struck === 0 ? shortWhiff(move) : move ? move.startup + move.active + move.recovery : 0;
+  if (move?.rehit?.includes(p.frame) && !p.guardedAt) p.moveHit = false;           // a flurry: the next blow may land, unless the first was guarded
+  const whole = move ? move.startup + move.active + move.recovery : 0;
+  const ends = move?.trigger && p.struck === 0 ? shortWhiff(move) : move?.rehit && p.guardedAt ? Math.min(whole, p.guardedAt + SHORT_WHIFF) : whole;
   if (move && p.frame > ends) {
     // a blow that landed stays linkable for a few frames after it recovers, so a string can be timed as a link too
     if (p.moveHit && ROUTE_LETTER[p.move]) { p.linked = p.move; p.linkAge = 0; }
@@ -412,6 +416,7 @@ function apply(g: Game, i: number, move: Move, at?: number) {
   const heavy = move.damage >= 60;
 
   if (!move.throwMove && holdingBack && couldBlock && height) {
+    if (at === undefined && a.state === 'attack' && a.struck === 0) a.guardedAt = a.frame;      // their own blow, not a helper's or the apple
     d.crouching = dir <= 3;
     set(d, 'block');
     d.stun = move.blockstun;

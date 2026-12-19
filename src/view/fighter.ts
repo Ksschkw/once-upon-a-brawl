@@ -1,6 +1,8 @@
 // A rigged fighter as loaded from the pipeline: toon look, outline, frame-exact clips, face shapes.
 import { Springs } from './springs';
 import { asset } from './assets';
+import { dye } from './recolour';
+import type { CharId } from '../sim/moves';
 import { FaceArt, FACE_NAMES, loadFace, paintedFace, patchFace, Veil } from './faces';
 import * as THREE from 'three';
 import { look } from './looks';
@@ -877,8 +879,9 @@ export class Fighter {
   private leaned: [THREE.Object3D, THREE.Quaternion][] = [];
   private guard: { bones: THREE.Object3D[]; shape: THREE.Quaternion[]; clips: string[]; now: number } | null = null;
 
-  /** `inked` forces the bold-ink comic drawing whatever the Fighter look says (the story scenes are always inked). */
-  constructor(asset: FighterAsset, tint = 0xffffff, opts: { inked?: boolean } = {}) {
+  /** `second` dresses them in their other colours, for a mirror match.
+   *  `inked` forces the bold-ink comic drawing whatever the Fighter look says (the story scenes are always inked). */
+  constructor(asset: FighterAsset, tint = 0xffffff, opts: { inked?: boolean; second?: boolean } = {}) {
     const inked = opts.inked ?? style.inked, bold = opts.inked ? { value: 2.6 } : inkBold;
     this.keep = asset.face?.keep ?? null;
     this.leanBy = IDLE_LEAN[asset.name ?? ''] ?? 0;
@@ -946,6 +949,7 @@ export class Fighter {
       }
       this.plain.push(plain);
       if (ink) { patchFace(toon, ink.uniforms); patchFace(plain, ink.uniforms); }
+      if (opts.second && asset.name && !cloth && /^body/.test(mesh.name)) { dye(toon, asset.name as CharId); dye(plain, asset.name as CharId); }
       if (look('faces') === 'clean') cleanSkin(toon);
       if (inked) comic(toon);
       mesh.frustumCulled = false;
@@ -1205,7 +1209,7 @@ export class Fighter {
    * A wooden nose that grows out of the end of the face, `metres` long (0 puts it away). It is made once, from the
    * tip of the modelled nose: the vertex of the head furthest the way the face points, in the head joint's frame.
    */
-  nose(metres: number) {
+  nose(metres: number, thick = 1) {
     const head = this.bone('Head');
     if (!head || (!this.noseGrown && metres <= 0.001)) return;
     if (!this.noseGrown) {
@@ -1253,7 +1257,7 @@ export class Fighter {
     }
     const { cone, unit } = this.noseGrown;
     cone.visible = metres > 0.001;
-    cone.scale.set(1, Math.max(0.001, metres * unit), 1);
+    cone.scale.set(thick, Math.max(0.001, metres * unit), thick);
   }
 
   bone(name: string): THREE.Object3D | undefined {

@@ -93,7 +93,8 @@ export function paintedFace(art: FaceArt, faceMatrix: THREE.Matrix4) {
     const lips = on('hurt') ? 'hurt' : on('open', 0.45) ? 'open' : on('kiss') ? 'kiss' : on('frown') ? 'frown'
       : on('angry', 0.85) ? 'grit' : on('closed') ? 'shut' : on('smirk') ? 'smirk' : on('smile') ? 'smile' : 'base';
     eyes.cell.value = art.eyes.cells[look] ?? -1;
-    mouth.cell.value = art.mouth.cells[lips] ?? art.mouth.cells.base ?? -1;
+    // under a scarf there is no mouth to see, and one painted there would land on the cloth and stretch over it
+    mouth.cell.value = art.veil ? -1 : art.mouth.cells[lips] ?? art.mouth.cells.base ?? -1;
   };
   return { uniforms, show };
 }

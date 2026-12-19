@@ -22,11 +22,12 @@ const LESSONS: Lesson[] = [
   { title: 'Call for help', only: (c) => !!ROSTER[c].moves[HELPER[c]]?.assist, text: (c) => `${name(c, HELPER[c])}: ${key(commandOf(c, HELPER[c]))}.`, done: (_, s) => s.has('helper') },
   { title: 'Grab', text: () => `Stand close and press ${g_('throw')} (or ${g_('light')}+${g_('heavy')}). Blocking cannot stop it.`, done: (_, s) => s.has('throw') },
   { title: 'A short tale', only: (c) => !!ROSTER[c].moves.ex, text: (c) => `With one bar lit, <b>${name(c, 'ex')}</b>: ${key(commandOf(c, 'ex'))}. Only if its first blow lands does the rest follow.`, done: (_, s) => s.has('ex') },
-  { title: 'Happily ever after', text: (c) => `With two bars lit, ${g_('special')}+${g_('heavy')} unleashes <b>${name(c, 'super')}</b>. With all three, hold ${g_('crouch')} too for <b>${name(c, 'ultra')}</b>.`, done: (_, s) => s.has('super') },
+  { title: 'Happily ever after', text: (c) => `With two bars lit, ${g_('special')}+${g_('heavy')} unleashes <b>${name(c, 'super')}</b>. With all three lit, the same two buttons tell <b>${name(c, 'ultra')}</b>.`, done: (_, s) => s.has('super') },
 ];
 
 export class Tutorial {
   step = -1;                       // -1: closed
+  hidden = false;                  // put away by the player: the lesson waits where it was
   private seen = new Set<string>();
   private count = 0;
   private wait = 0;
@@ -34,31 +35,39 @@ export class Tutorial {
 
   get active() { return this.step >= 0; }
   /** The blocking lesson needs someone to block. */
-  get wantsAttack() { return this.list[this.step]?.title === 'Stand your ground'; }
+  get wantsAttack() { return !this.hidden && this.list[this.step]?.title === 'Stand your ground'; }
 
   private list = LESSONS;
-  open(c: CharId) { this.list = LESSONS.filter((l) => !l.only || l.only(c)); this.step = 0; this.reset(); this.draw(c); }
+  open(c: CharId) { this.list = LESSONS.filter((l) => !l.only || l.only(c)); this.step = 0; this.hidden = false; this.reset(); this.draw(c); }
   close() { this.step = -1; this.el.hidden = true; }
+
+  /** Puts the card away, or brings it back at the same lesson; after the last one it starts the book again. */
+  toggle(c: CharId) {
+    if (!this.active) return;
+    if (this.hidden && !this.list[this.step]) return this.open(c);
+    this.hidden = !this.hidden;
+    this.draw(c);
+  }
 
   private reset() { this.seen.clear(); this.count = 0; this.wait = 0; }
 
   private draw(c: CharId, done = false) {
-    this.el.hidden = false;
+    this.el.hidden = this.hidden;
     const l = this.list[this.step];
     this.el.innerHTML = l
-      ? `<small>Lesson ${this.step + 1} of ${this.list.length}</small><h3>${l.title}${done ? ' <i>✔</i>' : ''}</h3><p>${l.text(c)}${l.times ? ` <em>${Math.min(this.count, l.times)}/${l.times}</em>` : ''}</p><small>${g_('next')} next lesson · ${g_('pause')} menu</small>`
-      : `<h3>The End</h3><p>You know the whole tale. ${g_('pause')} for the menu.</p>`;
+      ? `<small>Lesson ${this.step + 1} of ${this.list.length}</small><h3>${l.title}${done ? ' <i>✔</i>' : ''}</h3><small>${g_('next')} next</small><p>${l.text(c)}${l.times ? ` <em>${Math.min(this.count, l.times)}/${l.times}</em>` : ''}</p>`
+      : `<h3>The End</h3><p>You know the whole tale. ${g_('lesson')} puts this away.</p>`;
   }
 
   /** Draws the lesson again, as when the labels change with a pad picked up. */
   redraw(c: CharId) { if (this.active) this.draw(c); }
 
-  skip(c: CharId) { if (this.active) { this.step++; this.reset(); this.draw(c); } }
+  skip(c: CharId) { if (this.active && !this.hidden && this.list[this.step]) { this.step++; this.reset(); this.draw(c); } }
 
   /** Once per sim frame, after stepping. */
   update(g: Game, c: CharId) {
     const l = this.list[this.step];
-    if (!l) return;
+    if (!l || this.hidden) return;
     if (this.wait > 0) {
       if (--this.wait === 0) this.skip(c);
       return;

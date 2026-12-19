@@ -4,7 +4,8 @@ import { Game, MAX_HP, MAX_TIME } from '../sim/game';
 import { CharId, ROSTER, nextBlows } from '../sim/moves';
 import { face } from './fonts';
 import { namePlate } from './plate';
-import { hudPaint, lifeClip } from './hudpaint';
+import { dyed } from './recolour';
+import { hudPaint, lifeClip, plotPaint } from './hudpaint';
 
 export const AURA: Record<CharId, string> = { goldilocks: '#ffb524', snowwhite: '#49c6f2', pan: '#4fe06a', redhood: '#e8323c', star: '#8f7bff', wolf: '#e8a24a', pinocchio: '#e0b070', santa: '#ff3b30', jack: '#7ed957', duckling: '#ffe96a' };
 
@@ -16,7 +17,7 @@ const plot = (i: number) => `<div class="plot p${i + 1}"><em>PLOT</em><span><i><
 
 export class Hud {
   readonly el = document.createElement('div');
-  private sides: { life: HTMLElement; hp: HTMLElement; chip: HTMLElement; plot: HTMLElement; cells: HTMLElement[]; combo: HTMLElement; note: HTMLElement; cue: HTMLElement; lag: number; wait: number; show: number; hits: number }[];
+  private sides: { life: HTMLElement; hp: HTMLElement; chip: HTMLElement; plot: HTMLElement; cells: HTMLElement[]; word: HTMLElement; combo: HTMLElement; note: HTMLElement; cue: HTMLElement; lag: number; wait: number; show: number; hits: number }[];
   private clock: HTMLElement;
   private label: HTMLElement;
   private medal: HTMLElement;
@@ -35,7 +36,7 @@ export class Hud {
     this.label = q('.medal small');
     this.sides = [1, 2].map((n) => ({
       life: q(`.side.p${n} .life`), hp: q(`.side.p${n} .life i`), chip: q(`.side.p${n} .life u`),
-      plot: q(`.plot.p${n}`), cells: [...this.el.querySelectorAll<HTMLElement>(`.plot.p${n} i`)],
+      plot: q(`.plot.p${n}`), cells: [...this.el.querySelectorAll<HTMLElement>(`.plot.p${n} i`)], word: q(`.plot.p${n} em`),
       combo: q(`.combo.p${n}`), note: q(`.note.p${n}`), cue: q(`.cue.p${n}`), lag: 100, wait: 0, show: 0, hits: 0,
     }));
   }
@@ -50,9 +51,15 @@ export class Hud {
       };
       paint();
       document.fonts?.load(`40px ${face('hud')}`).then(paint, () => undefined);   // again once its letters are in
-      s.querySelector('img')!.src = faces[id] ?? '';
+      const portrait = s.querySelector('img')!;
+      portrait.src = faces[id] ?? '';
+      if (i && picks[0] === id && faces[id]) {                                      // the same fighter twice: this portrait wears the other colours too
+        const plain = Object.assign(new Image(), { src: faces[id] });
+        void plain.decode().then(() => { if (portrait.src === plain.src) portrait.src = dyed(plain, plain.naturalWidth, plain.naturalHeight, id).toDataURL(); }, () => undefined);
+      }
       s.style.setProperty('--aura', AURA[id]);
       this.sides[i].plot.style.setProperty('--aura', AURA[id]);
+      for (const [name, value] of Object.entries(plotPaint(AURA[id]))) this.sides[i].plot.style.setProperty(name, value);
       Object.assign(this.sides[i], { lag: 100, wait: 0, show: 0, hits: 0 });
       this.sides[i].combo.innerHTML = this.sides[i].note.innerHTML = '';
     });
@@ -104,9 +111,17 @@ export class Hud {
       h.plot.classList.toggle('max', max);
       h.cells.forEach((cell, c) => {
         const fill = Math.max(0, Math.min(1, max ? (p.maxTimer / MAX_TIME) * 3 - c : p.meter / 1000 - c));
-        cell.style.width = `${fill * 100}%`;
+        if (cell.dataset.fill !== (cell.dataset.fill = fill.toFixed(3))) cell.style.clipPath = `inset(0 ${(100 - fill * 100).toFixed(1)}% 0 0)`;
         cell.parentElement!.classList.toggle('full', fill === 1);
       });
+      // the label says what the gauge would buy right now
+      const buys = max ? 'MAX' : p.meter >= 3000 ? 'ULTRA' : p.meter >= 2000 ? 'SUPER' : 'PLOT';
+      if (h.word.textContent !== buys) {
+        h.word.textContent = buys;
+        h.plot.classList.toggle('ready', buys !== 'PLOT');
+        h.plot.classList.toggle('brim', buys === 'ULTRA');
+        if (buys !== 'PLOT') h.word.animate([{ transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+      }
       // a string that is landing says what carries it on: the next button, or the one that ends it
       const live = (p.state === 'attack' ? p.moveHit : p.linkAge <= 14 && !!p.linked) && g.f[1 - i].combo >= 1 && (g.f[1 - i].state === 'hit' || g.f[1 - i].state === 'airHit');
       const next = live ? nextBlows(p.char, p.route) : [];

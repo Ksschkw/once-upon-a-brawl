@@ -3,7 +3,7 @@
 // The labels on screen follow whatever was used last: the keyboard, an Xbox-style pad or a PlayStation pad.
 
 export type Device = 'keys' | 'xbox' | 'ps';
-export type Action = 'light' | 'heavy' | 'special' | 'throw' | 'max' | 'jump' | 'crouch' | 'walk' | 'pause' | 'yes' | 'back' | 'next';
+export type Action = 'light' | 'heavy' | 'special' | 'throw' | 'max' | 'jump' | 'crouch' | 'walk' | 'pause' | 'yes' | 'back' | 'next' | 'moves' | 'lesson';
 
 let device: Device = 'keys';
 const watchers: (() => void)[] = [];
@@ -26,13 +26,13 @@ export const padStyle = (id: string): Device => (/054c|sony|playstation|dualshoc
 export const pads = () => [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p && p.connected);
 
 const KEY: Record<Action, string> = {
-  light: 'J', heavy: 'K', special: 'L', throw: 'U', max: 'I', jump: 'W', crouch: 'S', walk: 'A D', pause: 'Esc', yes: 'J', back: 'Esc', next: 'N',
+  light: 'J', heavy: 'K', special: 'L', throw: 'U', max: 'I', jump: 'W', crouch: 'S', walk: 'A D', pause: 'Esc', yes: 'J', back: 'Esc', next: 'N', moves: 'H', lesson: 'T',
 };
 const XBOX: Record<Action, string> = {
-  light: 'X', heavy: 'Y', special: 'B', throw: 'RB', max: 'A', jump: '↑', crouch: '↓', walk: '← →', pause: '☰', yes: 'A', back: 'B', next: '⧉',
+  light: 'X', heavy: 'Y', special: 'B', throw: 'RB', max: 'A', jump: '↑', crouch: '↓', walk: '← →', pause: '☰', yes: 'A', back: 'B', next: '⧉', moves: 'LB', lesson: 'LT',
 };
 const PS: Record<Action, string> = {
-  light: '□', heavy: '△', special: '○', throw: 'R1', max: '✕', jump: '↑', crouch: '↓', walk: '← →', pause: 'OPTIONS', yes: '✕', back: '○', next: 'SHARE',
+  light: '□', heavy: '△', special: '○', throw: 'R1', max: '✕', jump: '↑', crouch: '↓', walk: '← →', pause: 'OPTIONS', yes: '✕', back: '○', next: 'SHARE', moves: 'L1', lesson: 'L2',
 };
 
 /** The label for one action on the device in use, as a key cap, coloured like the button on a pad. */
@@ -74,7 +74,11 @@ export function pollPads(mode: PadMode) {
     if (pressed(9)) want.add('Escape');
     if (mode === 'fight') return;
     if (mode === 'intro') { if (pressed(0)) want.add(player ? 'Numpad1' : 'KeyJ'); return; }
-    if (mode === 'lessons') { if (pressed(8)) want.add('KeyN'); return; }
+    if (mode === 'lessons') {
+      if (player) return;
+      for (const [b, code] of [[8, 'KeyN'], [4, 'KeyH'], [6, 'KeyT']] as const) if (pressed(b)) want.add(code);
+      return;
+    }
     for (const [b, one, two] of DIRS) {
       const stick = b === 12 ? p.axes[1] < -0.55 : b === 13 ? p.axes[1] > 0.55 : b === 14 ? p.axes[0] < -0.55 : p.axes[0] > 0.55;
       if (pressed(b) || stick) want.add(player ? two : one);

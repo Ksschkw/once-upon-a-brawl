@@ -299,6 +299,7 @@ describe('cinematic supers', () => {
 
   it('a super that connects plays as a scene and pays at the end', () => {
     const g = rich();
+    g.f[0].meter = 2000;
     step(g, [S | H, 0]);
     for (let i = 0; i < 200 && !g.cinema; i++) step(g, [0, 0]);
     const length = ROSTER.goldilocks.moves.super.cinema!;
@@ -310,15 +311,34 @@ describe('cinematic supers', () => {
     expect(g.f[1].state === 'airHit' || g.f[1].state === 'down').toBe(true);
   });
 
-  it('down + L + K with three bars is the second, longer super', () => {
+  it('the same L + K with all three bars is the second, longer super', () => {
     const g = rich();
-    step(g, [DOWN, 0]);
-    step(g, [DOWN | S | H, 0]);
+    step(g, [S | H, 0]);
     expect(g.f[0].move).toBe('ultra');
     expect(g.f[0].meter).toBe(0);
     for (let i = 0; i < 200 && !g.cinema; i++) step(g, [0, 0]);
     expect(g.cinema?.length).toBe(ROSTER.goldilocks.moves.ultra.cinema);
     expect(g.cinema!.length).toBeGreaterThan(ROSTER.goldilocks.moves.super.cinema!);
+  });
+
+  it('a guarded super never opens its scene, and a guarded flurry ends with the guard', () => {
+    const g = rich();
+    run(g, 3, 0, RIGHT);
+    step(g, [S | H, RIGHT]);
+    for (let i = 0; i < 160; i++) { step(g, [0, RIGHT]); expect(g.cinema).toBeNull(); }
+    for (const { char, id } of Object.entries(ROSTER).flatMap(([char, { moves }]) => Object.values(moves).filter((m) => m.rehit && !m.air && m.level !== 'low').map((m) => ({ char: char as keyof typeof ROSTER, id: m.id })))) {
+      const s = createGame(false, char, 'snowwhite');
+      s.f[0].x = -300; s.f[1].x = 300;
+      run(s, 3, 0, RIGHT);
+      Object.assign(s.f[0], { state: 'attack', move: id, frame: 0, moveHit: false, struck: 0 });
+      let guarded = 0;
+      for (let i = 0; i < 120; i++) {
+        step(s, [0, RIGHT]);
+        guarded += s.events.filter((e) => e.type === 'block').length;
+        expect(s.events.some((e) => e.type === 'hit'), `${char} ${id}`).toBe(false);
+      }
+      expect(guarded, `${char} ${id}`).toBe(1);
+    }
   });
 
   it('with less than three bars it is the ordinary super', () => {

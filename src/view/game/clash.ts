@@ -212,16 +212,64 @@ export function sparks(host: HTMLElement, at: [number, number], colours: string[
   requestAnimationFrame(frame);
 }
 
-/** The torn seam between the two panels, as SVG: a jagged white line from the top at 57% to the bottom at 43%. */
-export function seam(seed = 3) {
-  const r = seeded(seed), points: string[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24, x = 57 - 14 * t + (i % 24 ? (r() - 0.5) * 1.6 : 0);
-    points.push(`${x.toFixed(2)},${(t * 100).toFixed(2)}`);
-  }
-  return `<svg class="seam" viewBox="0 0 100 100" preserveAspectRatio="none">`
-    + `<polyline points="${points.join(' ')}" fill="none" stroke="#120a10" stroke-width="18" vector-effect="non-scaling-stroke" stroke-linejoin="bevel"/>`
-    + `<polyline points="${points.join(' ')}" fill="none" stroke="#fff8e2" stroke-width="5" vector-effect="non-scaling-stroke" stroke-linejoin="bevel"/></svg>`;
+/**
+ * The line between the two sides, as wet paint on the boil: a black body, each fighter's colour along their own edge and
+ * a hot cream core, every edge redrawn twelve times a second, with bubbles swelling out of it and bursting into drops.
+ * It runs from 57% across at the top to 43% at the bottom, where the two panels meet, and pours in from the top.
+ */
+export function boilSeam(host: HTMLElement, colours: [string, string]) {
+  const [c, g] = canvas(1, 1);
+  c.className = 'seam';
+  host.append(c);
+  const began = performance.now();
+  const bubbles = Array.from({ length: 22 }, () => ({ t: Math.random(), side: Math.random() < 0.5 ? -1 : 1, age: Math.random(), pace: 0.5 + Math.random() * 0.8, size: 0.5 + Math.random() }));
+  let shown = -1;
+  const frame = (now: number) => {
+    if (!c.isConnected) return;
+    requestAnimationFrame(frame);
+    const secs = Math.max(0, now - began) / 1000, step = Math.floor(secs * 12);
+    if (step === shown) return;
+    shown = step;
+    const dpr = Math.min(devicePixelRatio, 1.5), W = Math.round(host.clientWidth * dpr), H = Math.round(host.clientHeight * dpr), u = H / 100;
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    g.clearRect(0, 0, W, H);
+    const poured = Math.min(1, secs / 0.45) ** 0.7, T = step / 12, long = Math.hypot(0.14 * W, H), nx = H / long, ny = (0.14 * W) / long;
+    const at = (t: number, off: number): [number, number] => [(0.57 - 0.14 * t) * W + nx * off, t * H + ny * off];
+    const wave = (t: number, k: number) => Math.sin(t * 17 + T * 5.1 + k * 2.1) * 0.5 + Math.sin(t * 31 - T * 7.3 + k * 4.7) * 0.32 + Math.sin(t * 67 + T * 11 + k) * 0.18;
+    const band = (from: number, to: number, rough: number, k: number, tone: string) => {
+      g.fillStyle = tone;
+      g.beginPath();
+      const n = 90, end = -0.04 + 1.08 * poured;
+      for (let i = 0; i <= n; i++) { const t = -0.04 + (end + 0.04) * (i / n); g.lineTo(...at(t, (from + wave(t, k) * rough) * u)); }
+      for (let i = n; i >= 0; i--) { const t = -0.04 + (end + 0.04) * (i / n); g.lineTo(...at(t, (to + wave(t, k + 3) * rough) * u)); }
+      g.fill();
+    };
+    const blob = (x: number, y: number, r: number, tone: string) => { g.fillStyle = tone; g.beginPath(); g.arc(x, y, Math.max(0.1, r), 0, 7); g.fill(); };
+    const dark = '#120a10';
+    const live = bubbles.map((b) => {
+      b.age += b.pace / 12;
+      if (b.age >= 1.3) { b.age = 0; b.t = Math.random(); b.side = Math.random() < 0.5 ? -1 : 1; b.size = 0.5 + Math.random(); b.pace = 0.5 + Math.random() * 0.8; }
+      return { ...b, r: Math.min(1, b.age) ** 0.6 * 2.3 * b.size * u, on: b.t < poured };
+    }).filter((b) => b.on);
+    band(-3.9, 3.9, 1.2, 0, dark);
+    for (const b of live) if (b.age < 1) blob(...at(b.t, b.side * 2.9 * u), b.r + 0.75 * u, dark);
+    band(-3, 0.2, 1, 1, colours[0]);
+    band(-0.2, 3, 1, 2, colours[1]);
+    band(-1.15, 1.15, 0.85, 5, '#ffb347');
+    band(-0.7, 0.7, 0.6, 5, '#fff6dc');
+    for (const b of live) {
+      const tone = colours[b.side < 0 ? 0 : 1]!;
+      if (b.age < 1) {                                        // swelling, with a wet glint
+        const [x, y] = at(b.t, b.side * 2.9 * u);
+        blob(x, y, b.r, tone);
+        blob(x - b.r * 0.32, y - b.r * 0.36, b.r * 0.26, '#fff6dc');
+      } else for (let i = 0; i < 5; i++) {                    // burst: drops thrown clear
+        const k = (b.age - 1) / 0.3, a = (i - 2) * 0.5, d = (2.9 + (3 + (i % 2) * 2) * k) * u, [x, y] = at(b.t, b.side * d);
+        blob(x, y + Math.sin(a) * 4 * k * u + 2 * k * k * u, (1 - k) * 0.7 * b.size * u, tone);
+      }
+    }
+  };
+  requestAnimationFrame(frame);
 }
 
 /** Sparks all down the seam, for the moment the two sides meet. */

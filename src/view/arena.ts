@@ -6,7 +6,8 @@ import { APPLE_ARM, createGame, Fighter as SimFighter, Game, GameEvent, hitbox, 
 import { Box, CharId, ROSTER } from '../sim/moves';
 import { hushVoices, playAnnouncer, playDeathAudio, playVoice, speaking } from './audio';
 import { Director } from './cinema';
-import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedPose, namedSpin, shortBlow, shortPose, type ComboView } from './combos';
+import { Flourishes } from './flourish';
+import { comboBlow, comboDepth, comboFace, comboFrame, comboName, comboPose, comboStart, namedBlow, namedLunge, namedPose, namedSpin, shortBlow, shortPose, type ComboView } from './combos';
 import { Effects, sound } from './effects';
 import { Fighter, FighterAsset, hover, loadFighterAsset, outlineUniforms } from './fighter';
 import { CAST_IDS, CAST_KO, isCast, loadCastAsset } from './cast';
@@ -145,7 +146,7 @@ const BIG: Record<string, [string[], number]> = {
 };
 
 /** How far a nose grows on a move (metres past the face): Pinocchio lies, and it shows. */
-const NOSE: Record<string, number> = { 'pinocchio:5S': 0.62, 'pinocchio:236S': 1.15, 'pinocchio:5H': 0.3, 'pinocchio:super': 0.9, 'pinocchio:ultra': 1.2 };
+const NOSE: Record<string, number> = { 'pinocchio:5S': 0.62, 'pinocchio:236S': 1.15, 'pinocchio:5H': 0.3 };
 
 // ---------- sim state -> animation ----------
 /** Knockouts keyed by us play through from the moment of the blow: [last frame in the air, frame to land on]. */
@@ -255,7 +256,12 @@ export function animationFor(p: SimFighter, g: Game, winner: boolean, clips: Fig
   if (intro > INTRO - INTRO_CLIP && clips[opener]) return [opener, INTRO - intro, encore ? 8 : 0];
   if (g.hitstop > 0 && p.state === 'attack' && moveOf(p)?.isSuper && p.frame <= 1 && clips.superIntro) return ['superIntro', SUPER_FREEZE - g.hitstop, 4];
   switch (p.state) {
-    case 'attack': if (p.move === 'combo') return comboPose(p.char, p.frame, (c) => !!clips[c]);
+    case 'attack': {
+      // guarded: the arm follows through, then they come back to their stance instead of acting out the rest
+      const stopped = p.guardedAt ? moveOf(p) : null;
+      if (stopped && (stopped.rehit || stopped.cinema) && p.frame > p.guardedAt + 7) return ['idle', g.frame, 12];
+    }
+      if (p.move === 'combo') return comboPose(p.char, p.frame, (c) => !!clips[c]);
       if (p.move === 'ex') {
         const ex = moveOf(p)!, short = shortPose(p.char, p.frame, p.struck > 0, ex.startup + (ex.trigger ?? 0), (c) => !!clips[c], g.frame);
         if (short) return short;
@@ -364,6 +370,7 @@ export class Arena {
   private eye = new THREE.Vector3(0, 1.05, 6); private target = new THREE.Vector3(0, 0.76, 0);
   private cameraX = 0; private cameraZ = 6;
   private apples: { group: THREE.Group; prop: THREE.Group; glow: THREE.SpriteMaterial }[] = [];
+  private flourishes = new Flourishes();
   private boxPool: { line: THREE.LineSegments; fill: THREE.Mesh }[] = [];
   private boxGroup = new THREE.Group();
 
@@ -392,7 +399,7 @@ export class Arena {
     }, FACING_ANGLE, HIPS);
     this.dim.position.z = -0.9;
     this.dim.renderOrder = -1;
-    this.scene.add(this.particles.group, this.helpers.group, this.dim, this.boxGroup, ...this.shadows);
+    this.scene.add(this.flourishes.group, this.particles.group, this.helpers.group, this.dim, this.boxGroup, ...this.shadows);
     const resize = () => {
       renderer.setSize(window.innerWidth, window.innerHeight);
       this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -453,7 +460,7 @@ export class Arena {
     const old = this.sides[i];
     if (old) this.scene.remove(old.holder, old.ghosts.group, old.trail.mesh);
     const asset = this.roster.assets[char];
-    const view = new Fighter(asset, i === 1 && this.sides[0]?.char === char ? 0xbfd0ff : 0xffffff);      // mirror match: blue
+    const view = new Fighter(asset, 0xffffff, { second: i === 1 && this.sides[0]?.char === char });      // a mirror match: the second one wears their other colours
     view.root.rotation.y = FACING_ANGLE;
     view.root.position.y = -HIPS;
     const tumble = new THREE.Group();                                       // turns her about the hips when launched
@@ -526,6 +533,7 @@ export class Arena {
     this.held = 0;
     this.chattedAt = 0;
     this.clearLook();
+    this.flourishes.hide();
     this.stopScene();
     this.superOn = false;
     this.punch = this.kick = this.roll = this.hitDim = this.hitSpeed = this.dashLines = 0;
@@ -922,7 +930,7 @@ export class Arena {
         : p.state === 'air' && p.vy > 0 && p.frame < 6 ? -0.05 * (1 - p.frame / 6)
         : (p.state === 'run' || p.state === 'backdash') && p.frame < 6 ? 0.08 * (1 - p.frame / 6) : 0;     // pulled long along the dash
       side.holder.scale.set(p.facing * (1 + squash * 0.45), 1 - squash, 1 + squash * 0.45);
-      side.holder.position.set(x + jitter, p.y / 1000 + carried[i], p.state === 'attack' ? 0.03 + (p.move === 'combo' ? comboDepth(p.char, p.frame) : 0) : 0);
+      side.holder.position.set(x + jitter + (p.state === 'attack' ? namedLunge(p.char, p.move, p.frame) * p.facing : 0), p.y / 1000 + carried[i], p.state === 'attack' ? 0.03 + (p.move === 'combo' ? comboDepth(p.char, p.frame) : 0) : 0);
       const guard = this.shields[i];                               // stays up for as long as the block does
       guard.visible = p.state === 'block';
       if (guard.visible) {
@@ -965,6 +973,7 @@ export class Arena {
       side.ghosts.show(p.maxTimer > 0 || move?.isSuper || move?.dive || (move?.drive && p.vx !== 0) || dashing ? hexOf(AURA[p.char]) : null);
     });
 
+    this.flourishes.update(g, this.sides);
     this.drawApples();
     this.effects.update();
     this.particles.update();
@@ -990,6 +999,7 @@ export class Arena {
     for (const { group } of this.apples) group.visible = false;
     for (const zs of this.dreams) for (const d of zs) d.z.visible = false;
     this.helpers.update({ ...g, assists: [] }, []);
+    this.flourishes.hide();
     this.shot = this.director.tick(g.cinema!, this.sides);
     this.effects.update();
     this.particles.update();

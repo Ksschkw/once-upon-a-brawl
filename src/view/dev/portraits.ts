@@ -178,8 +178,10 @@ async function strip(who: Who, frames = 8) {
 }
 
 /** The face-off: waist up, large, in colour with a white sticker edge. */
+/** Who squares up on the versus screen in something other than what they do when picked. */
+const SQUARED: Partial<Record<Who, Partial<Pose>>> = { redhood: { clip: 'idle~bouncing-fight-idle', t: 0.3, turn: [0.6, 0, 0] } };
 async function versus(who: Who) {
-  const colour = await shoot({ who, pose: { clip: PICKED[who].clip, t: Math.min(1, 40 / (PICKED[who].hold + 1)), turn: [0.35, 0, 0], face: { angry: 1, browsangry: 1 } }, W: 760, H: 900, frame: 'bust', style: COMIC, room: 1.08 });
+  const colour = await shoot({ who, pose: { clip: PICKED[who].clip, t: Math.min(1, 40 / (PICKED[who].hold + 1)), turn: [0.35, 0, 0], ...SQUARED[who], face: { angry: 1, browsangry: 1 } }, W: 760, H: 900, frame: 'bust', style: COMIC, room: 1.08 });
   return { colour: webp(colour, 0.84) };
 }
 

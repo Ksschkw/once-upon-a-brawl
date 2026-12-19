@@ -14,6 +14,7 @@ const BUTTONS: [number, number, number, Action, string][] = [
   [382, 148, 15, 'max', 'MAX mode (2 bars)'],
   [293, 115, 11, 'pause', 'Pause'],
   [215, 115, 11, 'next', 'Next lesson'],
+  [112, 24, 13, 'moves', 'Move list'],
 ];
 const STICKS: [number, number, number, string][] = [[115, 110, 80, 'Move, jump, crouch'], [190, 195, 190, 'Move (d-pad)']];
 const INK: Record<string, string> = { a: '#3fae49', b: '#d8323c', x: '#2f6fd8', y: '#e8b020' };
@@ -24,7 +25,7 @@ const INK: Record<string, string> = { a: '#3fae49', b: '#d8323c', x: '#2f6fd8', 
 function padMap(lessons: boolean) {
   const on = currentDevice() === 'ps' ? 'ps' : 'xbox';
   const K = 0.78, W = 512 * K, H = 361 * K, M = 370, LEG = 440, ROW = 58;
-  const buttons = BUTTONS.filter((b) => b[3] !== 'next' || lessons);
+  const buttons = BUTTONS.filter((b) => lessons || (b[3] !== 'next' && b[3] !== 'moves'));
   const tall = Math.max(H, buttons.length * ROW + 10);
   const top = (tall - H) / 2;                                    // the pad sits level with the middle of the legend
   const at = (x: number, y: number) => [x * K, top + y * K] as const;
@@ -52,7 +53,7 @@ function padMap(lessons: boolean) {
 function keyList(lessons: boolean) {
   const keys: [string, string][] = [['<kbd>A</kbd><kbd>D</kbd>', 'Walk; tap twice to dash'], ['<kbd>W</kbd>', 'Jump'], ['<kbd>S</kbd>', 'Crouch'], ['<kbd>J</kbd>', 'Light'],
     ['<kbd>K</kbd>', 'Heavy'], ['<kbd>L</kbd>', 'Special'], ['<kbd>U</kbd>', 'Throw'], ['<kbd>I</kbd>', 'MAX mode (2 bars)'],
-    ...(lessons ? [['<kbd>N</kbd>', 'Next lesson'] as [string, string]] : []), ['<kbd>Esc</kbd>', lessons ? 'Menu' : 'Back to the fight']];
+    ...(lessons ? [['<kbd>N</kbd>', 'Next lesson'], ['<kbd>T</kbd>', 'Lesson card on or off'], ['<kbd>H</kbd>', 'Move list']] as [string, string][] : []), ['<kbd>Esc</kbd>', lessons ? 'Menu' : 'Back to the fight']];
   return `<dl>${keys.map(([k, what]) => `<dt>${k}</dt><dd>${what}</dd>`).join('')}</dl>`;
 }
 

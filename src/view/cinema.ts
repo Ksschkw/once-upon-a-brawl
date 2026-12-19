@@ -1,64 +1,15 @@
-// Stages a super that has connected: the director takes both fighters, the camera and the sky, and plays
-// the fighter's script. View only: the sim holds still for `length` frames and then settles the damage.
+// Stages a super that has connected: the director takes both fighters, the camera and the place they stand in, and plays
+// the fighter's script. View only: the sim holds still for `length` frames and then settles the damage. Where everything
+// is at each frame is worked out in reel.ts; this puts it on the stage.
 import * as THREE from 'three';
 import type { Cinema } from '../sim/game';
 import { buildActor, HELPER_HEIGHT, HelperViews, curlUp, gallopPose, loadHelpers } from './helpers';
-import type { Face } from './faces';
 import type { Fighter } from './fighter';
-import { CutKind, cut, Sky, sky, textureOf } from './paint';
+import { Sky, sky, textureOf } from './paint';
+import { askForProps, buildPlace, buildProp } from './props3d';
+import { EASE, Reel } from './reel';
+import type { Cameo, Cue, Pose, Prop, V3 } from './reel';
 import { SCRIPTS } from './scripts';
-
-export type V3 = [number, number, number];
-export type Span = number | [number, number];
-
-/** One fighter through one shot. x is metres toward the victim from where the attacker stood. */
-export interface Actor {
-  at: V3; to?: V3;
-  clip: string; f?: Span;
-  spin?: Span;                 // turns about the hips, radians; + tips toward the foe
-  yaw?: Span;                  // turns about the upright; - faces the camera more
-  size?: Span;
-  arc?: number;                // extra height in the middle of the move
-  paint?: string;              // a flat silhouette
-  face?: Face;
-  hide?: boolean;
-  from?: number;               // the shot frame its own moving starts on; it holds its first pose until then
-  ease?: 'in' | 'out' | 'io' | 'lin';   // its own timing, where it should not follow the camera's
-}
-export interface Cut { kind: CutKind; at: V3; to?: V3; size: Span; rot?: Span; from?: number; till?: number; arc?: number; front?: boolean; tint?: string; soft?: boolean }
-export type CameoKind = 'mama' | 'baby' | 'papa' | 'miner' | 'pixie' | 'pillow' | 'hunter' | 'apple';
-export interface Cameo { kind: CameoKind; at: V3; to?: V3; key?: string; clip?: string; rate?: number; start?: number; size?: Span; rot?: Span; face?: 1 | -1; spin?: Span; from?: number; till?: number; arc?: number }
-export type Cue =
-  | [number, 'hit', number, number, boolean?]
-  | [number, 'word', string, number, number, string?]
-  | [number, 'card', string, string?]
-  | [number, 'title']
-  | [number, 'flash', string, number?]
-  | [number, 'shake', number]
-  | [number, 'ring', number, number, string, number?]
-  | [number, 'burst', number, number, string, number?]
-  | [number, 'dust', number, number?]
-  | [number, 'sound', 'swing' | 'hit' | 'block' | 'big' | 'heavy' | 'super'];
-
-export interface Shot {
-  len: number;
-  /** A deliberately short shot, part of a fast montage. Every other shot runs at least two seconds (120 frames). */
-  quick?: boolean;
-  /** The camera circles a point instead of travelling in a line: `a` is the angle (0 on the camera's usual side, in
-   *  radians), `r` the distance, `y` the height. The eye and eye2 are then ignored. */
-  orbit?: { c: V3; r: Span; a: Span; y: Span };
-  eye: V3; eye2?: V3;
-  look: V3; look2?: V3;
-  roll?: Span; fov?: Span;
-  sky: Sky;
-  rise?: Span;                 // on a tall sky, how far up it the camera sees: 0 the foot, 1 the top
-  a: Actor; v: Actor;
-  cuts?: Cut[]; cameos?: Cameo[]; cues?: Cue[];
-  speed?: number;              // speed lines over the picture
-  track?: boolean;             // a close-up: the camera holds the attacker's head, whatever height it is at
-  ease?: 'in' | 'out' | 'io' | 'lin';
-  stop?: number;               // hit stop: both fighters freeze this many frames on the shot's first blow, the camera does not
-}
 
 export interface Effect {
   hit(x: number, y: number, big: boolean, dir: number): void;
@@ -78,20 +29,79 @@ export interface Effect {
 export interface Stand { view: Fighter; holder: THREE.Group; tumble: THREE.Group }
 export interface View { eye: THREE.Vector3; target: THREE.Vector3; roll: number; fov: number }
 
-const EASE = { lin: (t: number) => t, in: (t: number) => t * t * t, out: (t: number) => 1 - (1 - t) ** 3, io: (t: number) => t * t * (3 - 2 * t) };
-const span = (s: Span | undefined, t: number, or: number) => (s === undefined ? or : typeof s === 'number' ? s : s[0] + (s[1] - s[0]) * t);
-const between = (a: V3, b: V3 | undefined, t: number): V3 => (b ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] : a);
+const between = (a: V3, b: V3 | undefined, t: number): V3 => (b ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] : [...a]);
+const range = (s: number | [number, number] | undefined, t: number, or: number) => (s === undefined ? or : typeof s === 'number' ? s : s[0] + (s[1] - s[0]) * t);
 
+/** Nothing blinks in or out: it springs up a little past its size, and shrinks away gathering speed. */
+const swell = (u: number, from: number, till: number, end: number) => {
+  const enter = from > 0 ? Math.min(1, (u - from + 1) / 7) : 1, pop = enter >= 1 ? 1 : 1 + 2.7 * (enter - 1) ** 3 + 1.7 * (enter - 1) ** 2;
+  const leave = till < end ? Math.min(1, Math.max(0, (till - u) / 9)) : 1;
+  return pop * (1 - (1 - leave) ** 3);
+};
+
+const WALL = 22, LOW = -6.5, HIGH = 49.5, ROUND = 5;       // the painted wall behind: how far off, its foot, its top, pictures round it
 const TALL = new Set<Sky>(['heavens']);
+const BARE = new Set<Sky>(['white', 'ink']);               // the moment of impact: nothing but the two of them
+
+const CHANGE = 30;                                         // frames one place takes to become the next
+/** The painting that is leaving, brushed off the screen along the way they are travelling. */
+const veilMaterial = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.BackSide, toneMapped: false,
+  uniforms: { map: { value: null }, repeat: { value: new THREE.Vector2(1, 1) }, offset: { value: new THREE.Vector2() }, way: { value: new THREE.Vector2(1, 0) }, k: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; varying vec4 vAt; void main() { vUv = uv; vAt = gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D map; uniform vec2 repeat, offset, way; uniform float k; varying vec2 vUv; varying vec4 vAt;
+    void main() {
+      vec2 p = vAt.xy / vAt.w * 0.5 + 0.5;
+      float across = dot(p, vec2(-way.y, way.x));
+      float edge = dot(p - 0.5, way) + 0.5 + 0.05 * sin(across * 23.0) + 0.03 * sin(across * 61.0 + 2.0) + 0.018 * sin(across * 157.0);   // bristles
+      float a = smoothstep(k * 1.5 - 0.35, k * 1.5 - 0.05, edge);
+      gl_FragColor = vec4(texture2D(map, vUv * repeat + offset).rgb, a);
+      #include <colorspace_fragment>
+    }`,
+});
+/** The way from one place to the next: which sky is leaving, and which way they are going. */
+interface Change { from: Sky; way: THREE.Vector2 }
+
+/** The bone each of a prop's holds means. */
+export const GRIP: Partial<Record<NonNullable<Prop['on']>, string>> = { aHand: 'RightHand', aLeft: 'LeftHand', aHead: 'Head', vHead: 'Head' };
+
+/** Puts `o` where its prop is at frame `u` of `len`, counted from `x0` and the way `facing` looks. */
+export function placeProp(o: THREE.Object3D, p: Prop, u: number, len: number, hold: V3, x0: number, facing: number) {
+  const from = p.from ?? 0, till = p.till ?? len;
+  const t = Math.min(1, (u - from) / Math.max(1, till - from)), k = EASE[p.ease ?? 'out'](t), secs = (u - from) / 60;
+  let [x, y, z] = between(p.at, p.v ? undefined : p.to, k), settled = 1;
+  y += (p.arc ?? 0) * Math.sin(Math.PI * k);
+  if (p.v) {
+    // thrown: falls, hits the floor once, skids a little and lies there
+    const g = p.g ?? 9.8, floor = p.size * 0.18, down = g > 0 ? (p.v[1] + Math.sqrt(Math.max(0, p.v[1] ** 2 + 2 * g * Math.max(0, p.at[1] - floor)))) / g : Infinity;
+    const s = Math.min(secs, down), skid = secs > down ? 0.25 * (1 - Math.exp(-(secs - down) * 5)) : 0;
+    settled = secs > down ? Math.min(1, down / Math.max(0.01, secs)) : 1;
+    x += p.v[0] * (s + skid); z += p.v[2] * (s + skid);
+    y = p.at[1] + p.v[1] * s - (g * s * s) / 2;
+  }
+  const size = range(p.size2 === undefined ? p.size : [p.size, p.size2], k, 1) * (p.solid === true ? 1 : swell(u, p.solid ? Math.min(0, from) : from, till, len));
+  o.visible = size > 0.004;
+  const r = p.rot ?? [0, 0, 0], turn = p.turn ?? [0, 0, 0], spun = p.v ? t * settled : t;
+  o.position.set(x0 + facing * (x + hold[0]), y + hold[1], z + hold[2]);
+  o.scale.set(facing * size, size, size);
+  o.rotation.set(r[0] + turn[0] * spun, facing * (r[1] + turn[1] * spun), facing * (r[2] + turn[2] * spun));
+  if (p.k === 'clock') {
+    o.getObjectByName('minute')?.rotation.set(0, 0, -u * 0.5);
+    o.getObjectByName('hour')?.rotation.set(0, 0, -u * 0.042);
+  }
+}
 
 export class Director {
-  private shots: Shot[] = [];
-  private total = 0;
+  private reel: Reel | null = null;
   private x = 0; private facing = 1;
-  private last = -1;                                     // script frame already played
-  private shot = -1;
-  private sprites: THREE.Sprite[] = [];
-  private textures = new Map<`cut:${CutKind}` | `sky:${Sky}`, THREE.Texture>();
+  private beat = -1; private cue = 0;
+  private walls = new Map<Sky, THREE.MeshBasicMaterial>();
+  private places = new Map<Sky, THREE.Group>();
+  private wall: THREE.Mesh;
+  private veil: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private change: Change | null = null;
+  private shadows: THREE.Mesh[] = [];
+  private props = new Map<string, THREE.Group>();
   private cameos = new Map<string, ReturnType<typeof buildActor>>();
   private painted: (string | null)[] = [null, null];
   private view: View = { eye: new THREE.Vector3(), target: new THREE.Vector3(), roll: 0, fov: 30 };
@@ -106,33 +116,59 @@ export class Director {
     private facingAngle: number,
     private hips: number,
   ) {
+    askForProps();
+    void this.hips;
     const key = new THREE.DirectionalLight(0xfff0dc, 2.3), rim = new THREE.DirectionalLight(0xbfd6ff, 1.4);
     key.position.set(1.5, 2.5, 3);
     rim.position.set(-2, 1.5, -2);
-    this.group.add(new THREE.HemisphereLight(0xffffff, 0x8a6a5c, 1.6), key, rim);       // the stage's own lamps go with it
+    this.wall = new THREE.Mesh(new THREE.CylinderGeometry(WALL, WALL, HIGH - LOW, 48, 1, true));
+    this.wall.position.y = (HIGH + LOW) / 2;
+    this.wall.renderOrder = -20;
+    this.veil = new THREE.Mesh(new THREE.CylinderGeometry(WALL - 0.2, WALL - 0.2, HIGH - LOW, 48, 1, true), veilMaterial());
+    this.veil.position.y = this.wall.position.y;
+    this.veil.renderOrder = -19;
+    this.veil.visible = false;
+    const dark = new THREE.MeshBasicMaterial({ color: 0x14070b, transparent: true, opacity: 0.34, depthWrite: false });
+    this.shadows = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), dark); m.rotation.x = -Math.PI / 2; return m; });
+    this.group.add(new THREE.HemisphereLight(0xffffff, 0x8a6a5c, 1.6), key, rim, this.wall, this.veil, ...this.shadows);       // the stage's own lamps go with it
     this.group.visible = false;
     scene.add(this.group);
   }
 
-  get running() { return this.shots.length > 0; }
+  get running() { return !!this.reel; }
 
-  private texture(key: `cut:${CutKind}` | `sky:${Sky}`, make: () => HTMLImageElement) {
-    let t = this.textures.get(key);
-    if (!t) {
-      this.textures.set(key, (t = textureOf(make())));
+  /** The painting behind, wrapped right round them, so it slides past as the camera moves. */
+  private backdrop(kind: Sky) {
+    let m = this.walls.get(kind);
+    if (!m) {
+      const map = textureOf(sky(kind));
+      map.wrapS = map.wrapT = THREE.MirroredRepeatWrapping;
+      map.repeat.set(-ROUND, TALL.has(kind) ? 1 : (HIGH - LOW) / 16);
+      map.offset.x = ROUND;
+      this.walls.set(kind, (m = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false })));
     }
-    return t;
+    return m;
+  }
+  private place(kind: Sky) {
+    let g = this.places.get(kind);
+    if (!g) {
+      this.places.set(kind, (g = buildPlace(kind)));
+      this.group.add(g);
+    }
+    return g;
   }
 
   start(c: Cinema, x: number, facing: number, backdrop?: THREE.Object3D) {
-    this.shots = SCRIPTS[c.char][c.move === 'ultra' ? 'ultra' : 'super'];
-    this.total = this.shots.reduce((n, s) => n + s.len, 0);
+    const beats = SCRIPTS[c.char][c.move === 'ultra' ? 'ultra' : 'super'];
+    this.reel = new Reel(beats);
+    for (const s of new Set(beats.map((b) => b.sky))) { this.backdrop(s); this.place(s).visible = false; }
     this.x = x;
     this.facing = facing;
-    this.last = -1;
-    this.shot = -1;
+    this.beat = -1;
+    this.cue = 0;
     this.saved = { background: this.scene.background, fog: this.scene.fog };
     this.scene.fog = null;
+    this.scene.background = null;
     this.group.visible = true;
     if (backdrop) backdrop.visible = false;
   }
@@ -145,9 +181,12 @@ export class Director {
     this.saved = undefined;
     this.group.visible = false;
     if (backdrop) backdrop.visible = true;
-    this.shots = [];
+    this.effect.flash('#ffffff', 0.45);                     // back to the fight through a blink of light
+    this.veil.visible = false;
+    this.change = null;
+    this.reel = null;
     this.helpers.hideRider();
-    for (const s of this.sprites) s.visible = false;
+    for (const p of this.props.values()) p.visible = false;
     for (const a of this.cameos.values()) a.holder.visible = false;
     stands.forEach((s, i) => {
       s.view.root.rotation.y = this.facingAngle;
@@ -160,111 +199,65 @@ export class Director {
     this.effect.speed(0);
   }
 
-  private place(stand: Stand, i: number, actor: Actor, facing: number, shot: Shot, u: number) {
-    // the fighters' own clock: held through the hit stop, then caught up, and started late if asked
-    const hit = shot.stop ? shot.cues?.find((c) => c[1] === 'hit')?.[0] : undefined;
-    let at = u;
-    if (hit !== undefined && u >= hit) {
-      // freeze on the blow, then let go the way a held spring does: slow first, gathering to full pace by the end
-      // of the shot, instead of jumping straight from standing still to a fast catch-up (a wheel that sticks)
-      const rest = shot.len - 1 - hit, span_ = Math.max(1, rest - shot.stop!), s = u - hit - shot.stop!;
-      if (s <= 0) at = hit;
-      else {
-        const x = Math.min(1, s / span_), m0 = 0.3, m1 = 1;
-        const p = (x ** 3 - 2 * x ** 2 + x) * span_ * m0 + (-2 * x ** 3 + 3 * x ** 2) * rest + (x ** 3 - x ** 2) * span_ * m1;
-        at = hit + Math.min(rest, Math.max(0, p));
-      }
-    }
-    const from = actor.from ?? 0, frame = Math.max(0, at - from);
-    const raw = Math.min(1, frame / Math.max(1, shot.len - 1 - from)), t = EASE[actor.ease ?? shot.ease ?? 'out'](raw);
-    // a clip carries its own slow-in and slow-out: its playhead runs at an even pace unless the actor asks otherwise.
-    // Easing it with the camera stalled every flip at the end of each shot and restarted it fast after the cut.
-    const tc = actor.ease ? t : raw;
-    const [x, y, z] = between(actor.at, actor.to, t);
-    const size = span(actor.size, t, 1), wx = this.x + this.facing * x;
-    const lift = (actor.arc ?? 0) * Math.sin(Math.PI * t);
-    stand.holder.visible = !actor.hide;
-    stand.view.root.rotation.y = this.facingAngle + span(actor.yaw, t, 0);
-    // a tumble turns on the scene's own clock: it doesn't hold through a hit stop. Where a spin carries on into the
-    // next shot (or on from the last), it crosses the cut at the speed both shots share, so several shots read as
-    // one spin; where it starts or stops, it gathers speed or settles, never starting or stopping dead.
-    const turn = Math.min(1, Math.max(0, u - from) / Math.max(1, shot.len - 1 - from));
-    stand.tumble.rotation.z = -this.spun(actor, actor === shot.a ? 'a' : 'v', turn);
-    const info = stand.view.clips[actor.clip] ? actor.clip : 'idle';
-    const length = stand.view.clips[info].frames;
-    const f = actor.f === undefined ? frame : span(actor.f, tc, 0);
-    stand.view.pose(info, stand.view.clips[info].loop ? f : Math.min(f, length), 1, 5);
-    stand.view.setFace({ ...stand.view.faceAt(), ...actor.face });
+  private stand(stand: Stand, i: number, pose: Pose, facing: number, shadow: THREE.Mesh) {
+    const [x, y, z] = pose.pos, wx = this.x + this.facing * x, { size } = pose;
+    stand.holder.visible = !pose.hide;
+    stand.view.root.rotation.y = this.facingAngle + pose.yaw;
+    stand.tumble.rotation.z = -pose.spin;
+    const clip = stand.view.clips[pose.clip] ? pose.clip : 'idle', info = stand.view.clips[clip];
+    stand.view.pose(clip, info.loop ? pose.f : Math.min(pose.f, info.frames), 1, 7);
+    stand.view.setFace({ ...stand.view.faceAt(), ...pose.face });
     // posed and simulated unmirrored, then flipped, as in the fight
     stand.holder.scale.set(size, size, size);
-    stand.holder.position.set(wx * facing, y + lift, z);
+    stand.holder.position.set(wx * facing, y, z);
     stand.view.physics(1 / 60);
     stand.holder.scale.x = facing * size;
     stand.holder.position.x = wx;
-    const paint = actor.paint ?? null;
+    const paint = pose.paint ?? null;
     if (paint !== this.painted[i]) stand.view.paint((this.painted[i] = paint));
+    shadow.visible = !pose.hide && y < 3;
+    shadow.position.set(wx, 0.02, z);
+    shadow.scale.set(size * Math.max(0.2, 1 - y / 3), size * 0.5 * Math.max(0.2, 1 - y / 3), 1);
   }
 
-  /** How far round a tumble is at `turn` (0..1) of this shot: a cubic whose speed at each end matches the spin
-   *  in the shot next to it, if that shot carries the same spin on, or is gentle (from rest, or settling) if not. */
-  private spun(actor: Actor, role: 'a' | 'v', turn: number) {
-    const s = actor.spin;
-    if (s === undefined) return 0;
-    if (typeof s === 'number') return s;
-    const d = s[1] - s[0];
-    if (Math.abs(d) < 1e-4) return s[0];
-    const frames = (x: Shot, a: Actor) => Math.max(1, x.len - 1 - (a.from ?? 0));
-    const rate = (x: Shot | undefined) => {
-      const a = x?.[role], sp = a?.spin;
-      return x && a && typeof sp === 'object' ? [sp[0], sp[1], (sp[1] - sp[0]) / frames(x, a)] as const : null;
-    };
-    const here = d / frames(this.shots[this.shot]!, actor);
-    const before = rate(this.shots[this.shot - 1]), after = rate(this.shots[this.shot + 1]);
-    const meet = (r: number) => (r * here <= 0 ? 0 : (2 * r * here) / (r + here));
-    // speeds in this shot's own units (1 = its even pace)
-    const v0 = before && Math.abs(before[1] - s[0]) < 0.05 ? meet(before[2]) / here : 0.35;
-    const v1 = after && Math.abs(after[0] - s[1]) < 0.05 ? meet(after[2]) / here : 0.35;
-    const t = turn, a0 = Math.min(3, v0), a1 = Math.min(3, v1);
-    const k = (t ** 3 - 2 * t ** 2 + t) * a0 + (-2 * t ** 3 + 3 * t ** 2) + (t ** 3 - t ** 2) * a1;
-    return s[0] + d * k;
+  private anchor(p: Prop, stands: Stand[], who: number, shown: { a: Pose; v: Pose }): V3 {
+    if (!p.on) return [0, 0, 0];
+    const mine = p.on[0] === 'a', body = mine ? shown.a : shown.v;
+    if (p.on === 'a' || p.on === 'v') return body.pos;
+    const s = stands[mine ? who : 1 - who]!, bone = s.view.bone(GRIP[p.on]!) ?? s.view.bone(`mixamorig${GRIP[p.on]}`);
+    if (!bone) return [body.pos[0], body.pos[1] + 1.4, body.pos[2]];
+    s.holder.updateWorldMatrix(true, true);
+    const at = bone.getWorldPosition(new THREE.Vector3());
+    return [(at.x - this.x) * this.facing, at.y, at.z];
   }
 
-  private prop(n: number, c: Cut, u: number, frame: number) {
-    let s = this.sprites[n];
-    if (!s) {
-      s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
-      this.sprites.push(s);
-      this.group.add(s);
+  /** His own nose, grown out of his own face. It gets longer much faster than it gets fatter. */
+  private nose(p: Prop, u: number, len: number, stand: Stand) {
+    const from = p.from ?? 0, till = p.till ?? len;
+    if (u < from || u > till) return;
+    const size = range([p.size, p.size2 ?? p.size], EASE[p.ease ?? 'out'](Math.min(1, (u - from) / Math.max(1, till - from))), 1);
+    stand.view.nose(size, 1 + size * 0.35);
+  }
+
+  private prop(p: Prop, key: string, u: number, len: number, hold: V3) {
+    const from = p.from ?? 0, till = p.till ?? len;
+    if (u < from || u > till) return;
+    const id = `${p.k}:${p.tint ?? ''}:${key}`;
+    let o = this.props.get(id);
+    if (!o) {
+      this.props.set(id, (o = new THREE.Group()));
+      o.add(buildProp(p.k, p.tint));
+      this.group.add(o);
     }
-    const from = c.from ?? 0, till = c.till ?? Infinity;
-    s.visible = frame >= from && frame <= till;
-    if (!s.visible) return;
-    const t = Math.min(1, Math.max(0, (u - from) / Math.max(1, Math.min(till, this.shots[this.shot].len) - from)));
-    const [x, y, z] = between(c.at, c.to, EASE.out(t));
-    const material = s.material;
-    material.map = this.texture(`cut:${c.kind}`, () => cut(c.kind));
-    if (!(material.map.image as HTMLImageElement).naturalWidth) { s.visible = false; return; }
-    material.color.set(c.tint ?? '#ffffff');
-    material.rotation = -this.facing * span(c.rot, t, 0);
-    material.depthTest = !c.front;
-    material.needsUpdate = true;
-    s.renderOrder = c.front ? 15 : 0;
-    // fades and swells a little as it goes when it leaves before the cut, instead of blinking out
-    const shotLen = this.shots[this.shot].len, gone = till < shotLen - 1 ? Math.min(1, Math.max(0, (till - frame) / 8)) : 1;
-    material.opacity = gone * gone;
-    material.transparent = true;
-    const size = span(c.size, t, 1) * (!c.soft && frame - from < 6 ? 1.35 - ((frame - from) / 6) * 0.35 : 1) * (1 + 0.15 * (1 - gone));       // slaps on
-    s.scale.set(size, size, 1);
-    s.position.set(this.x + this.facing * x, y + (c.arc ?? 0) * Math.sin(Math.PI * t), z);
+    placeProp(o, p, u, len, hold, this.x, this.facing);
   }
 
   private cameo(c: Cameo, u: number, len: number) {
-    if (u < (c.from ?? 0) || u > (c.till ?? len)) return;
-    const from = c.from ?? 0, t = Math.min(1, (u - from) / Math.max(1, (c.till ?? len) - from));
-    // a pillow drops the way things drop, gathering speed; the walkers and the rider keep the even pace their feet are
-    // matched to
-    const [x, y, z] = between(c.at, c.to, c.kind === 'pillow' && c.to && c.to[1] < c.at[1] ? t * t : t);
-    const wx = this.x + this.facing * x, f = this.facing * (c.face ?? 1);
+    const from = c.from ?? 0, till = c.till ?? len;
+    if (u < from || u > till) return;
+    const raw = Math.min(1, (u - from) / Math.max(1, till - from)), falls = c.kind === 'pillow' && c.to && c.to[1] < c.at[1];
+    const t = EASE[c.ease ?? (falls ? 'in' : 'lin')](raw);
+    const [x, y, z] = between(c.at, c.to, t), wx = this.x + this.facing * x, f = this.facing * (c.face ?? 1);
     if (c.kind === 'hunter') {
       // start: his age carried over; the stride follows the ground he covers (12.7 frames a metre, as in the fight)
       this.helpers.ride(9, wx, f, Math.floor((c.start ?? 0) + u * (c.rate ?? 1)), 200 + wx * f * 12.7);
@@ -277,27 +270,21 @@ export class Director {
       if (c.kind === 'pillow' || c.kind === 'apple') a.view.root.rotation.y = 0.25;  // show its face, not its edge
       this.group.add(a.holder);
     }
-    // nothing blinks in or out mid-shot: it pops in with a little overshoot and, when it leaves before the cut,
-    // shrinks away gathering speed (ease-in), the way a thing leaves; a cut itself hides the rest
-    const end = c.till ?? len, inside = end < len - 1;
-    const enter = (c.from ?? 0) > 0 ? Math.min(1, (u - from) / 6) : 1;
-    const pop = enter >= 1 ? 1 : 1 + 2.7 * (enter - 1) ** 3 + 1.7 * (enter - 1) ** 2;
-    const leave = inside ? Math.min(1, Math.max(0, (end - u) / 8)) : 1;
-    const size = span(c.size, t, 1) * pop * (1 - (1 - leave) ** 3);
+    const size = range(c.size, t, 1) * swell(u, from, till, len);
     a.holder.visible = size > 0.01;
     a.holder.scale.set(size, size, size);
     a.holder.position.set(wx * f, y + (c.arc ?? 0) * Math.sin(Math.PI * t), z);
-    a.spin.rotation.z = span(c.spin, t, 0);
-    a.spin.rotation.y = span(c.rot, t, 0);
+    a.spin.rotation.z = range(c.spin, t, 0);
+    a.spin.rotation.y = range(c.rot, t, 0);
     if (c.kind === 'mama' || (c.kind === 'papa' && !c.clip)) gallopPose(a, u * 0.42);
     else if (c.kind === 'baby') { curlUp(a); a.view.root.position.y = -a.height * 0.42; }
     else if (c.kind === 'pillow' || c.kind === 'apple') a.view.root.position.y = -a.height / 2;
-    else if (c.clip) a.view.pose(c.clip, u * (c.rate ?? 1));
+    else if (c.clip) a.view.pose(c.clip, (u - from) * (c.rate ?? 1) + (c.start ?? 0));
     a.holder.scale.x = f * size;
     a.holder.position.x = wx;
   }
 
-  private cue(c: Cue) {
+  private play(c: Cue) {
     const e = this.effect, at = (x: number) => this.x + this.facing * x;
     switch (c[1]) {
       case 'hit': e.hit(at(c[2]), c[3], !!c[4], this.facing); break;
@@ -313,62 +300,76 @@ export class Director {
     }
   }
 
-  /** Show the scene as it stands at this frame of the sim's hold. */
-  tick(c: Cinema, stands: Stand[]): View {
-    // fractional: when the script and the sim's hold differ in length, whole frames would repeat or skip every few
-    // frames, a hitch that shows most on anything spinning
-    const script = Math.min(this.total - 1, (c.frame * this.total) / c.length);
-    let u = script, i = 0;
-    while (i < this.shots.length - 1 && u >= this.shots[i].len) u -= this.shots[i++].len;
-    const shot = this.shots[i], start = script - u;
-    const raw = shot.len > 1 ? u / (shot.len - 1) : 1, t = EASE[shot.ease ?? 'out'](raw);
-    if (i !== this.shot) {
-      this.shot = i;
-      this.scene.background = this.texture(`sky:${shot.sky}`, () => sky(shot.sky));
-      this.effect.card('', '');
-      if (i > 0) this.effect.titleOff();
-    }
-    this.place(stands[c.who], c.who, shot.a, this.facing, shot, u);
-    this.place(stands[1 - c.who], 1 - c.who, shot.v, -this.facing, shot, u);
-
-    this.helpers.hideRider();
-    for (const s of this.sprites) s.visible = false;
-    for (const a of this.cameos.values()) a.holder.visible = false;
-    shot.cuts?.forEach((k, n) => this.prop(n, k, u, u));
-    shot.cameos?.forEach((k) => this.cameo(k, u, shot.len));
-    for (const cue of shot.cues ?? []) {
-      const when = start + cue[0];
-      if (when > this.last && when <= script) this.cue(cue);
-    }
-    this.last = script;
-    this.effect.speed(shot.speed ?? 0);
-    const back = this.scene.background;
-    if (back instanceof THREE.Texture && TALL.has(shot.sky)) {
-      // a tall sky shows a screen's worth of itself, panned up it as the shot climbs
-      const show = 720 / 2560;
-      back.repeat.set(1, show);
-      back.offset.set(0, (1 - show) * span(shot.rise, t, 0));
-    }
-
-    let eye = between(shot.eye, shot.eye2, t);
-    const look = between(shot.look, shot.look2, t);
-    if (shot.orbit) {
-      const o = shot.orbit, a = span(o.a, t, 0), r = span(o.r, t, 4);
-      eye = [o.c[0] + Math.sin(a) * r, span(o.y, t, 1.4), o.c[2] + Math.cos(a) * r];
-    }
-    this.view.eye.set(this.x + this.facing * eye[0], Math.max(0.9, eye[1]), eye[2]);      // never up anyone's skirt
-    this.view.target.set(this.x + this.facing * look[0], look[1], look[2]);
-    if (shot.track) {
-      stands[c.who]!.holder.updateWorldMatrix(true, true);
-      const head = stands[c.who]!.view.root.getObjectByName('Head')?.getWorldPosition(new THREE.Vector3());
-      if (head) {
-        const off = this.view.eye.clone().sub(this.view.target);
-        this.view.target.set(head.x, head.y - 0.04, head.z);
-        this.view.eye.copy(this.view.target).add(off);
+  /** Whether this beat moves somewhere new, and which way. A deliberate cut and the white of an impact still snap. */
+  private changing(reel: Reel, i: number): Change | null {
+    const beat = reel.beats[i]!, from = reel.beats[i - 1]?.sky;
+    if (!from || from === beat.sky || beat.cut || beat.sky === 'white') return null;
+    const start = reel.starts[i]!, was = reel.at(Math.max(0, start - 8)).look, now = reel.at(Math.min(reel.total - 1, start + 26)).look;
+    const dx = (now[0] - was[0]) * this.facing, dy = now[1] - was[1];
+    return { from, way: Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 0.4 ? new THREE.Vector2(0, Math.sign(dy)) : new THREE.Vector2(dx < -0.05 ? -1 : 1, 0) };
+  }
+  /** Both places during a change, like a pop-up book turning over: one set folds away as the next stands up, in order along the way they are going. */
+  private scenery(beat: { sky: Sky; len: number }, u: number) {
+    const c = this.change, k = c ? Math.min(1, u / Math.min(CHANGE, beat.len * 0.6)) : 1, moving = !!c && k < 1;
+    for (const [kind, g] of this.places) {
+      const coming = kind === beat.sky, going = moving && kind === c!.from;
+      g.visible = (coming || going) && !BARE.has(kind);
+      if (!g.visible) continue;
+      for (const o of g.children) {
+        const size = (o.userData.size ??= o.scale.clone()) as THREE.Vector3, floor = o.userData.floor as THREE.Material | undefined;
+        if (floor) { floor.opacity = going ? 1 - k * k : moving ? k : 1; o.position.y = going ? -0.04 : -0.01; continue; }
+        const order = moving ? (c!.way.x ? o.position.x * this.facing * c!.way.x : o.position.y * c!.way.y - 6) / 26 + 0.5 : 0;
+        const t = moving ? Math.min(1, Math.max(0, k * 1.7 - 0.7 * order)) : 1;
+        const s = going ? 1 - t ** 3 : t >= 1 ? 1 : 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
+        o.scale.copy(size).multiplyScalar(Math.max(0.001, s));
       }
     }
-    this.view.roll = this.facing * span(shot.roll, t, 0);
-    this.view.fov = span(shot.fov, t, 30);
+    this.veil.visible = moving;
+    if (!moving) return;
+    const old = this.backdrop(c!.from).map!, m = this.veil.material.uniforms;
+    m.map!.value = old; m.repeat!.value.copy(old.repeat); m.offset!.value.copy(old.offset); m.way!.value.copy(c!.way); m.k!.value = k;
+    this.veil.position.x = this.x;
+  }
+
+  /** Show the scene as it stands at this frame of the sim's hold. */
+  tick(c: Cinema, stands: Stand[]): View {
+    const reel = this.reel!;
+    // fractional: when the script and the sim's hold differ in length, whole frames would repeat or skip every few
+    // frames, a hitch that shows most on anything spinning
+    const frame = Math.min(reel.total - 1, (c.frame * reel.total) / c.length), s = reel.at(frame), { beat } = s;
+    if (s.i !== this.beat) {
+      this.beat = s.i;
+      this.wall.material = this.backdrop(beat.sky);
+      this.change = this.changing(reel, s.i);
+      this.effect.card('', '');
+      if (s.i > 0) this.effect.titleOff();
+    }
+    this.group.position.set(0, 0, 0);
+    this.wall.position.x = this.x;
+    this.scenery(beat, s.u);
+    for (const g of this.places.values()) if (g.visible) { g.position.x = this.x; g.scale.x = this.facing; }
+    this.stand(stands[c.who]!, c.who, s.a, this.facing, this.shadows[0]!);
+    this.stand(stands[1 - c.who]!, 1 - c.who, s.v, -this.facing, this.shadows[1]!);
+    if (beat.sky === 'stars') for (const m of this.shadows) m.visible = false;
+
+    this.helpers.hideRider();
+    stands[c.who]!.view.nose(0);
+    for (const p of this.props.values()) p.visible = false;
+    for (const a of this.cameos.values()) a.holder.visible = false;
+    // a prop may outlive the beat it came in on: `till` counts on past the end of it
+    reel.beats.forEach((b, i) => {
+      const u = frame - reel.starts[i]!;
+      if (u < 0) return;
+      if (u < b.len || b.props?.some((p) => (p.till ?? 0) > b.len)) b.props?.forEach((p, n) => (p.k === 'nose' ? this.nose(p, u, b.len, stands[c.who]!) : this.prop(p, `${i}.${n}`, u, b.len, this.anchor(p, stands, c.who, s))));
+    });
+    beat.cameos?.forEach((k) => this.cameo(k, s.u, beat.len));
+    while (this.cue < reel.cues.length && reel.cues[this.cue]![0] <= frame) this.play(reel.cues[this.cue++]!);
+    this.effect.speed(beat.speed ?? 0);
+
+    this.view.eye.set(this.x + this.facing * s.eye[0], s.eye[1], s.eye[2]);
+    this.view.target.set(this.x + this.facing * s.look[0], s.look[1], s.look[2]);
+    this.view.roll = this.facing * s.roll;
+    this.view.fov = s.fov;
     return this.view;
   }
 }

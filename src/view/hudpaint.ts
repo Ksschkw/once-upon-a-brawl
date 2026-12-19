@@ -292,6 +292,17 @@ export function lifeTrack() {
   return c;
 }
 
+const gauges = new Map<string, Record<string, string>>();
+/** The paint that fills a fighter's gauge, mixed from their own colour: wet as it rises, hotter once a bar is full, white-hot in MAX. */
+export function plotPaint(aura: string): Record<string, string> {
+  let done = gauges.get(aura);
+  if (done) return done;
+  const to = (k: number) => '#' + [1, 3, 5].map((i) => { const v = parseInt(aura.slice(i, i + 2), 16); return Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)).toString(16).padStart(2, '0'); }).join('');
+  const u = (tones: [string, string, string], seed: number) => `url(${paintFill(300, 64, tones, seed, 0.8).toDataURL()})`;
+  gauges.set(aura, (done = { '--plot-wet': u([to(0.15), to(-0.25), to(-0.55)], 21), '--plot-full': u([to(0.75), to(0.08), to(-0.3)], 24), '--plot-max': u(['#ffffff', '#fff1c4', to(0.2)], 27) }));
+  return done;
+}
+
 let painted: Record<string, string> | undefined;
 
 /** The images, as CSS urls, painted the first time a HUD is made. */

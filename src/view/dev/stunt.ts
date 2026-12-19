@@ -15,7 +15,7 @@ const SCRIPTS: Record<string, number[]> = {
   jL: [...jump, L], jH: [...jump, H], jD: [...jump, DOWN, DOWN | H], runH: [...hold(RIGHT, 2), ...wait(2), ...hold(RIGHT, 16), RIGHT | H],
   '5S': [S], '6S': [RIGHT, RIGHT | S], '4S': [LEFT, LEFT | S], '2S': [DOWN, DOWN, DOWN | S],
   '236S': [RIGHT, RIGHT, 0, 0, RIGHT | S], '63214S': [LEFT, LEFT, RIGHT | S], '22S': [DOWN, DOWN, 0, 0, DOWN | S], '22H': [DOWN, DOWN, 0, 0, DOWN | H],
-  super: [S | H], ultra: [DOWN, DOWN, DOWN | S | H], throw: [L | H],
+  super: [S | H], ultra: [S | H], throw: [L | H],
 };
 
 /** Who calls each helper, so a helper's special can be shown from its own page. */
@@ -41,7 +41,7 @@ export class Stunt {
     const gap = id === 'ex' ? 600 : move.throwMove ? 650 : move.assist ? 2600 : id === 'runH' ? 3200 : move.dive ? 2200 : id.length > 2 && !move.isSuper ? 1600 : 1300;
     g.f[0].x = -gap / 2;
     g.f[1].x = gap / 2;
-    g.f[0].meter = 3000;
+    g.f[0].meter = id === 'super' ? 2000 : 3000;             // a full gauge would make it the ultra
     const chain = id === 'combo' || id === 'LLLH' ? CHAINS[char][id] : null;
     if (chain) { g.f[0].x = -300; g.f[1].x = 300; }
     this.links = chain ? [...chain[0], chain[1]].map((c) => LINK[c]) : [];

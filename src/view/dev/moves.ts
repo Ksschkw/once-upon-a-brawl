@@ -2,7 +2,7 @@
 import './dev.css';
 import { moveOf } from '../../sim/game';
 import { CharId, ROSTER, commandOf } from '../../sim/moves';
-import { Arena, createRenderer, faceCards, loadRoster } from '../arena';
+import { Arena, createRenderer, faceCards, loadFighters, loadRoster, startRoster } from '../arena';
 import { page } from '../assets';
 import { Hud } from '../hud';
 import { STAGES, StageId } from '../stages';
@@ -12,7 +12,10 @@ import { MOVE_ORDER, Stunt } from './stunt';
 const params = new URLSearchParams(location.search);
 document.body.innerHTML = '<div class="loading" id="loading">Sharpening quills…</div>';
 
-const roster = await loadRoster();
+// ?cast=wolf,goldilocks loads only those: the whole cast takes gigabytes
+const only = params.get('cast')?.split(',').filter((id): id is CharId => id in ROSTER);
+const roster = only ? await startRoster() : await loadRoster();
+if (only) { await loadFighters(roster, only); roster.ids = only; }
 const renderer = createRenderer();
 const arena = new Arena(renderer, roster);
 arena.fidgets = false;
@@ -157,6 +160,8 @@ renderer.setAnimationLoop((now) => {
 });
 
 (window as unknown as Record<string, unknown>).moves = {
+  /** The move being performed and how far into it they are. */
+  frame() { const p = arena.game.f[0]; return { move: p.state === 'attack' ? p.move : '', frame: p.frame }; },
   show(c: CharId, m: string) { who = c; move = m; foe = c === 'goldilocks' ? 'snowwhite' : 'goldilocks'; list(); play(); },
   /** Run the script this many frames and hold there. */
   at(frames: number) { paused = true; for (let i = 0; i < frames; i++) { arena.tick(stunt.next(), 0); hud.tick(arena.game); } arena.draw(); },

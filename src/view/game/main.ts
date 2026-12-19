@@ -9,24 +9,28 @@ import { getVolumes, onFightStart, playOpeningMusic, playVoice, resetMatchVoices
 import { DIFFICULTY_NAME, Difficulty, getDifficulty, setDifficulty } from '../cpu';
 import { sound } from '../effects';
 import { fonts } from '../overlay';
-import { bookReady, platesReady } from '../paint';
+import { bookReady, storyArtReady } from '../paint';
 import { loadFaces } from '../fonts';
 import { AURA, Hud } from '../hud';
 import { illustrate, Portrait } from '../illustrate';
 import { url, wall, weather } from '../graffiti';
 import { endFrame, read } from '../keys';
-import { command, currentDevice, glyph, onDevice, pollPads } from '../pads';
+import { type Action, command, currentDevice, glyph, onDevice, pollPads } from '../pads';
 import { Tutorial } from '../tutorial';
 import { L, LEFT, RIGHT } from '../../sim/input';
 import { controls } from './controls';
 import { STAGES, StageId } from '../stages';
-import { Book, CHOICES } from './book';
-import { gritBand, gritSplat, grass, paintLine, seam, seamBurst, silhouette, sparks, tear } from './clash';
+import { Book, CHOICES, pageUrl } from './book';
+import { gritBand, gritSplat, grass, paintLine, boilSeam, seamBurst, silhouette, sparks, tear } from './clash';
 import { look, LOOKS, setLook } from '../looks';
 import { band } from '../ball/band';
 import { Banter, parting } from './banter';
 import { Showcase } from './showcase';
 import { Loading } from './loading';
+import { dyed } from '../recolour';
+import { Chapter, ENDING, FINAL, ROMAN, chaptersFor, finished, markFinished, unlocked, wake } from './story';
+import { across, beside, boxOf, castAt, castImage, castReady, depthOf, headOf, pointAt } from './tableau';
+import { lancet } from './lancet';
 
 const banter = new Banter();
 
@@ -62,9 +66,6 @@ performance.mark('boot:hud');
 const book = new Book(renderer);
 performance.mark('boot:book');
 const cpu = new Cpu();
-// the plates the story pages are drawn with arrive after the book is open, and the pages are inked in again as they do
-void platesReady(ALL_IDS).then(() => book.fill());
-book.warm();
 const roster: Roster = { assets: {} as Roster['assets'], helpers: undefined as unknown as Roster['helpers'], ids: ALL_IDS };
 let arena!: Arena;
 const faces = {} as ReturnType<typeof faceCards>;
@@ -109,10 +110,13 @@ function withCast(then: () => void) {
   void summon(ALL_IDS).then(() => { everyone = true; wait.remove(); then(); });
 }
 
-type Screen = 'book' | 'select' | 'versus' | 'fight' | 'result';
+type Screen = 'book' | 'select' | 'versus' | 'fight' | 'result' | 'story';
 let screen: Screen = 'book';
 let solo = true;                                    // one player against the book
 let lessons = false;                                // the lesson book: the practice grid, a lesson at a time
+let storyMode = false;                              // the Storybook: the book chooses each rival
+let tale: { hero: CharId; list: Chapter[]; at: number; won: number } | null = null;      // `won`: chapters already fought through, so pages can be turned back
+let joined: CharId | null = null;                   // whoever the last chapter woke
 let stage: StageId = 'cottage';
 let layer: HTMLElement | null = null;
 let paused: HTMLElement | null = null;
@@ -152,6 +156,8 @@ function toBook(menu = true) {
   screen = 'book';
   leaveLessons();
   lessons = false;
+  storyMode = false;
+  tale = null;
   band.end();
   banter.end();
   close();
@@ -171,7 +177,9 @@ function chapter(i: number) {
   else if (id === 'settings') openSettings();
   else {
     lessons = id === 'lessons';
-    solo = id === 'cpu' || lessons;
+    storyMode = id === 'story';
+    tale = null;
+    solo = id === 'cpu' || storyMode || lessons;
     void build();                                 // the stage and props load while they choose
     toSelect();
   }
@@ -282,14 +290,14 @@ function settingKey(k: string) {
 function selectHint() {
   const pad = currentDevice() !== 'keys';
   const move = pad ? glyph('walk') : '<kbd>A</kbd> <kbd>D</kbd>', take = glyph('yes'), back = glyph('back');
+  if (storyMode) return `${move} to choose · ${take} to take them · the book chooses who stands against you · ${back} back`;
   if (solo) return `${move} to choose · ${take} to take them · then ${lessons ? 'who you practise on' : 'your rival'} · ${back} back`;
   return pad ? `Each player on their own pad: ${move} to choose · ${take} to take them · ${back} back`
     : 'Player one: <kbd>A</kbd> <kbd>D</kbd>, <kbd>J</kbd> · Player two: <kbd>←</kbd> <kbd>→</kbd>, <kbd>Numpad 1</kbd> or <kbd>/</kbd> · <kbd>Esc</kbd> back';
 }
 let cursor = [0, 1], locked = [false, false];
-/** Fighters not yet unlocked: black cut-outs that cannot be taken (for now, the Wolf). `?unlock` lifts it, for trying them out. */
-const LOCKED: CharId[] = ['wolf'];
-const sealed = (id: CharId) => LOCKED.includes(id) && !new URLSearchParams(location.search).has('unlock');
+/** Fighters the Storybook has not woken yet: black cut-outs that cannot be taken. `?unlock` lifts it, for trying them out. */
+const sealed = (id: CharId) => !unlocked(id) && !new URLSearchParams(location.search).has('unlock');
 function toSelect() {
   screen = 'select';
   leaveLessons();
@@ -304,8 +312,8 @@ function toSelect() {
   const hint = `<div class="hint">${selectHint()}</div>`;
   const view = clash
     ? open('select clash', `<div class="panel p1"><div class="half p1"></div></div><div class="panel p2"><div class="half p2"></div></div><div class="paintline"></div>
-      <div class="title">Who steps into the story?</div><div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`)
-    : open('select', `<div class="half p1"></div><div class="half p2"></div><div class="title">Who steps into the story?</div>
+      <div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`)
+    : open('select', `<div class="half p1"></div><div class="half p2"></div>
     <div class="name p1"></div><div class="name p2"></div><div class="cards"></div>${hint}`);
   if (clash) {
     view.style.setProperty('--ring-one', gritSplat('#e8323c', 1));
@@ -330,15 +338,16 @@ function toSelect() {
   paintSelect(1);
 }
 
-/** The whole cast standing together (`lineup`), or as black cut-outs against red paper that take their colour once picked (`silhouette`).
- *  Both are pictures made ahead of time (tools/pipeline/portraits.py), so this screen needs no fighter loaded. */
+/** The whole cast in one picture (`lineup`, see tableau.ts), or a row of black cut-outs against red paper that take their colour once
+ *  picked (`silhouette`). Both are pictures made ahead of time (tools/pipeline/portraits.py), so this screen needs no fighter loaded. */
 function toLineup(mode: 'lineup' | 'silhouette') {
-  const shadows = mode === 'silhouette';
-  const view = open(`select lineup ${shadows ? 'shadows' : 'cast'}`, `<div class="wall"></div>
+  if (mode === 'lineup') return toTableau();
+  const view = open('select lineup shadows', `<div class="wall"></div>
     <div class="row"></div><div class="name p1"></div><div class="name p2"></div><div class="hint">${selectHint()}</div>`);
   view.style.setProperty('--n', String(roster.ids.length));
-  if (shadows) { view.style.setProperty('--smear', gritBand('#7d1217', 9)); view.style.setProperty('--grass', grass(5)); view.style.setProperty('--streak', gritBand('#d3121c', 3)); }
-  else view.style.setProperty('--smear', gritBand('#27405a', 4));
+  view.style.setProperty('--smear', gritBand('#7d1217', 9));
+  view.style.setProperty('--grass', grass(5));
+  view.style.setProperty('--streak', gritBand('#d3121c', 3));
   const row = view.querySelector<HTMLElement>('.row')!;
   const picture = (file: string, cls: string) => Object.assign(new Image(), { className: cls, src: asset(`art/${file}.webp`), draggable: false, alt: '' });
   roster.ids.forEach((id, i) => {
@@ -346,14 +355,7 @@ function toLineup(mode: 'lineup' | 'silhouette') {
     b.className = 'fig';
     b.style.setProperty('--aura', AURA[id]);
     b.style.setProperty('--i', String(i));
-    const folder = shadows ? 'shadow' : 'line';
-    b.append(picture(`${folder}/${id}`, 'lit'), picture(`${folder}/${id}_dark`, 'dark'));
-    if (!shadows) {                                                   // picked: eight frames of them acting it out, played once
-      const strip = document.createElement('i');
-      strip.className = 'strip';
-      strip.style.backgroundImage = `url(${asset(`art/strip/${id}.webp`)})`;
-      b.append(strip);
-    }
+    b.append(picture(`shadow/${id}`, 'lit'), picture(`shadow/${id}_dark`, 'dark'));
     b.onmouseenter = () => hover(solo && locked[0] ? 1 : 0, i);
     b.onclick = () => { hover(solo && locked[0] ? 1 : 0, i); lock(solo && locked[0] ? 1 : 0); };
     row.append(b);
@@ -364,12 +366,50 @@ function toLineup(mode: 'lineup' | 'silhouette') {
   requestAnimationFrame(() => layer === view && paintLineup());       // once the row has its real size, the pointers sit over the right heads
 }
 
+/** The cast picture: move over whoever you want and they stand out from the crowd; taken, they step to the front of it. */
+function toTableau() {
+  const view = open('select lineup cast', `<div class="tableau"></div><div class="shade"></div><div class="name p1"></div><div class="name p2"></div><div class="hint">${selectHint()}</div>`);
+  const picture = view.querySelector<HTMLElement>('.tableau')!;
+  roster.ids.forEach((id, i) => {
+    const [x, y, w, h] = boxOf(id), fig = document.createElement('div');
+    fig.className = 'fig';
+    fig.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%;z-index:${depthOf(id) + 1};--aura:${AURA[id]};--i:${i};--breath:${3.1 + (i % 4) * 0.45}s;--hx:${(headOf(id)[0] - x) / w * 100}%`;
+    fig.append(castImage(id));
+    if (sealed(id)) fig.insertAdjacentHTML('beforeend', '<b class="unknown">?</b>');
+    picture.append(fig);
+  });
+  picture.insertAdjacentHTML('beforeend', '<b class="pick one">1P</b><b class="pick two">2P</b>');
+  const under = (e: MouseEvent) => {
+    const r = picture.getBoundingClientRect(), id = castAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    return id ? roster.ids.indexOf(id) : -1;
+  };
+  const who = () => (solo && locked[0] ? 1 : 0);
+  view.onpointermove = (e) => { const i = under(e); view.style.cursor = i < 0 ? '' : 'pointer'; if (i >= 0) hover(who(), i); };
+  view.onclick = (e) => { const i = under(e); if (i >= 0) { hover(who(), i); lock(who()); } };
+  void castReady().then(() => view.classList.add('in'));            // they rise together, never one at a time as the files land
+  paintLineup();
+}
+/** Where their head is, as fractions of the screen. */
+function onPicture(id: CharId): [number, number] {
+  const r = layer!.querySelector('.tableau')!.getBoundingClientRect(), [x, y] = headOf(id);
+  return [(r.left + x * r.width) / innerWidth, (r.top + (y + 0.2) * r.height) / innerHeight];
+}
+/** Left and right through the fighters as they stand on this screen; up and down between the cast picture's two rows. */
+function stepCursor(player: number, step: number) {
+  const tableau = layer?.classList.contains('cast');
+  hover(player, tableau ? roster.ids.indexOf(beside(roster.ids[cursor[player]], step)) : cursor[player] + step);
+}
+function stepRow(player: number, up: boolean) {
+  if (layer?.classList.contains('cast')) hover(player, roster.ids.indexOf(across(roster.ids[cursor[player]], up)));
+}
+
 function paintLineup() {
   if (!layer) return;
-  const shadows = layer.classList.contains('shadows');
+  const shadows = layer.classList.contains('shadows'), picture = layer.querySelector<HTMLElement>('.tableau');
   const figs = [...layer.querySelectorAll<HTMLElement>('.fig')];
   const waiting = solo && !locked[0];
   layer.classList.toggle('waiting', waiting);
+  layer.classList.toggle('held', locked[0] || locked[1]);
   figs.forEach((f, i) => {
     const gone = sealed(roster.ids[i]), taken = [0, 1].some((p) => locked[p] && cursor[p] === i);
     f.classList.toggle('p1', cursor[0] === i);
@@ -383,13 +423,17 @@ function paintLineup() {
     pointer.hidden = (p === 1 && waiting) || !fig;
     if (!fig) return;
     const both = cursor[0] === cursor[1] && !waiting, shift = both ? (p ? 1 : -1) * fig.offsetWidth * 0.12 : 0;
-    pointer.style.left = `${fig.offsetLeft + fig.offsetWidth / 2 + shift}px`;
+    if (picture) {                                                    // over the head itself, and never off the top of the screen
+      const [x, y] = pointAt(roster.ids[cursor[p]]), w = picture.offsetWidth, h = picture.offsetHeight;
+      pointer.style.left = `${x * w + (both ? (p ? 1 : -1) * w * 0.022 : 0)}px`;
+      pointer.style.top = `${Math.max(y * h, -picture.offsetTop + window.innerHeight * 0.085)}px`;
+    } else pointer.style.left = `${fig.offsetLeft + fig.offsetWidth / 2 + shift}px`;
     pointer.textContent = p === 0 ? '1P' : solo ? 'CPU' : '2P';
     const id = roster.ids[cursor[p]];
     const name = layer!.querySelector<HTMLElement>(`.name.p${p + 1}`)!;
     name.hidden = p === 1 && waiting;
     name.style.setProperty('--band', gritBand(AURA[id], 5 + p * 11 + cursor[p]));
-    name.innerHTML = `<small>${p === 0 ? 'Player one' : solo ? 'Rival' : 'Player two'}${locked[p] ? ' · ready' : ''}</small>${sealed(id) ? '???' : ROSTER[id].name}`;
+    name.innerHTML = `<small>${sealed(id) ? id === FINAL ? 'Read the Storybook to its end' : 'Beat them in the Storybook' : `${p === 0 ? 'Player one' : solo ? 'Rival' : 'Player two'}${locked[p] ? ' · ready' : ''}`}</small>${sealed(id) ? '???' : ROSTER[id].name}`;
   });
 }
 
@@ -451,12 +495,65 @@ function lock(player: number) {
   paintSelect(1 - player);
   if (layer?.classList.contains('clash') || layer?.classList.contains('cast')) {      // the shadows (no .cast) just take their colour, no fuss
     const id = picks[player];
-    sparks(layer, [player ? 0.8 : 0.2, 0.6], [AURA[id], '#fff3b0'], 60);
+    sparks(layer, layer.classList.contains('cast') ? onPicture(id) : [player ? 0.8 : 0.2, 0.6], [AURA[id], '#fff3b0'], 60);
     layer.classList.remove('flash');
     void layer.offsetWidth;
     layer.classList.add('flash');
   }
+  if (storyMode) { if (player === 0) setTimeout(() => screen === 'select' && beginTale(picks[0]), 450); return; }
   if (locked[0] && locked[1]) setTimeout(() => screen === 'select' && (lessons ? void summon(picks).then(() => screen === 'select' && startLessons()) : toVersus()), 450);
+}
+
+// ---------- the storybook ----------
+function beginTale(hero: CharId) {
+  tale = { hero, list: chaptersFor(hero), at: 0, won: 0 };
+  showCard();
+}
+/** A page of the book before each fight: who, and two lines of rhyme about who stands in the way. */
+function showCard() {
+  if (!tale) return toBook();
+  const chapter = tale.list[tale.at];
+  screen = 'story';
+  picks[0] = tale.hero;
+  picks[1] = chapter.rival;
+  void summon(picks);                                  // they load while the page is read
+  band.end();
+  const rival = ROSTER[chapter.rival].name, read = tale.at < tale.won, next = read ? 'Turn the page' : tale.at === 0 ? 'Begin' : 'Fight';
+  leaf(chapter.rival, 30 + tale.at, {}, `<small>Chapter ${ROMAN[tale.at]}${chapter.last ? ', the last' : ` of ${ROMAN[tale.list.length - 1]}`}</small>
+    <h1>${rival}</h1><p>${chapter.lines.join('<br>')}</p><button class="tab">${next}</button><em>${ROSTER[tale.hero].name} against ${rival}</em>`, () => { if (read) { tale!.at++; showCard(); } else toVersus(); }, () => {
+    if (tale!.at > 0) { tale!.at--; showCard(); } else { tale = null; toSelect(); }
+  });
+}
+/** The book lying open: somebody in a stained-glass window on the left page, the words on the right. */
+function leaf(id: CharId, seed: number, glass: Parameters<typeof lancet>[3], words: string, next: () => void, back?: () => void) {
+  const view = open('result story', `<div class="spread"><div class="leaf glass"></div><div class="leaf words">${words}</div></div>`);
+  view.style.setProperty('--page', `url(${pageUrl()})`);
+  view.querySelector('.glass')!.append(lancet(id, AURA[id], seed, glass));
+  view.querySelector('h1')!.style.setProperty('--band', gritBand(AURA[id], 10 + seed));
+  // the right-hand page goes on, the left-hand page goes back; the book's last page only shuts on its button
+  if (back) { view.querySelector<HTMLElement>('.leaf.words')!.onclick = next; view.querySelector<HTMLElement>('.leaf.glass')!.onclick = back; view.classList.add('turns'); }
+  else view.querySelector('button')!.onclick = next;
+  sound('heavy');
+}
+/** The book read to its end: the hero in the window with the crown, and how it went for them. */
+function showEnd() {
+  const hero = tale?.hero ?? picks[0], first = !finished();
+  markFinished();
+  screen = 'story';
+  if (arena) arena.finale = null;
+  leaveLessons();
+  band.end();
+  leaf(hero, 90, { pose: 'stand', crowned: true }, `<small>The End</small><h1>${ROSTER[hero].name}</h1><p class="end">${ENDING[hero].map((line) => `<span>${line}</span>`).join('')}</p>
+    <button class="tab">Close the book</button>`, () => toBook());
+  if (first) announce(FINAL);
+  playVoice(hero, 'win', 0);
+}
+/** What the last page offers, which depends on whether the tale is being read and how the fight went. */
+function resultsFor(winner: number): [string, () => void][] {
+  if (!tale) return RESULT;
+  if (winner !== 0) return [['Try the tale again', () => startMatch()], ['Close the book', () => toBook()]];
+  if (tale.at < tale.list.length - 1) return [['Turn the page', () => { tale!.at++; showCard(); }], ['Close the book', () => toBook()]];
+  return [['Turn to the last page', () => showEnd()]];
 }
 
 // ---------- versus ----------
@@ -477,13 +574,18 @@ function toVersus() {
   const side = (p: number) => `<div class="half p${p + 1}" style="--aura:${AURA[picks[p]]}"><strong>${ROSTER[picks[p]].name}</strong></div>`;
   let view: HTMLElement;
   if (split) {
-    view = open('versus split clash', `<div class="panel p1" style="--aura:${AURA[picks[0]]}"></div><div class="panel p2" style="--aura:${AURA[picks[1]]}"></div>${seam(7)}
+    view = open('versus split clash', `<div class="panel p1" style="--aura:${AURA[picks[0]]}"></div><div class="panel p2" style="--aura:${AURA[picks[1]]}"></div>
       <img class="vsfig p1" src="${asset(`art/vs/${picks[0]}.webp`)}" alt="" draggable="false"><img class="vsfig p2" src="${asset(`art/vs/${picks[1]}.webp`)}" alt="" draggable="false">
       <strong class="p1">${ROSTER[picks[0]].name}</strong><strong class="p2">${ROSTER[picks[1]].name}</strong>
       <div class="vs">VS</div><div class="where">${STAGES[stage].name}</div>
       <div class="loadbar"><i></i><span>Waking the fighters…</span></div>`);
+    if (picks[0] === picks[1]) {                              // the same fighter twice: the second in their other colours
+      const other = view.querySelector<HTMLImageElement>('.vsfig.p2')!;
+      void other.decode().then(() => { const c = dyed(other, other.naturalWidth, other.naturalHeight, picks[1]); c.className = other.className; other.replaceWith(c); }).catch(() => undefined);
+    }
     view.querySelectorAll<HTMLElement>('strong').forEach((name, p) => name.style.setProperty('--band', gritBand(AURA[picks[p]], 21 + p)));
     view.style.setProperty('--wet', gritBand('#f2b53a', 11));
+    boilSeam(view, [AURA[picks[0]], AURA[picks[1]]]);
     setTimeout(() => layer === view && seamBurst(view, [AURA[picks[0]], AURA[picks[1]], '#ffd36b']), 420);
     bar = view.querySelector<HTMLElement>('.loadbar');
   } else {
@@ -507,10 +609,11 @@ function toVersus() {
 }
 
 // ---------- the lesson book ----------
-// Straight from choosing to the practice grid: the lessons play one at a time over the fight, the move list stays
-// up at the side, the rival stands still (or comes to jab when a lesson needs something to block).
+// Straight from choosing to the practice grid: the lessons play one at a time over the fight and can be put away,
+// the move list opens on a key, the rival stands still (or comes to jab when a lesson needs something to block).
 let tutorial: Tutorial | null = null;
-let movesPanel: HTMLElement | null = null;
+let movesPanel: HTMLElement | null = null;       // the move list, while it is open
+let roomKeys: HTMLElement | null = null;
 function startLessons() {
   screen = 'fight';
   close();
@@ -524,14 +627,39 @@ function startLessons() {
   if (!document.getElementById('lesson')) document.body.insertAdjacentHTML('beforeend', '<div id="lesson" class="lesson-card" hidden></div>');
   tutorial ??= new Tutorial();
   tutorial.open(picks[0]);
+  drawRoomKeys();
+}
+/** The strip of keys at the foot of the room: all that stays on screen when the card and the list are put away. */
+function drawRoomKeys() {
+  roomKeys?.remove();
+  roomKeys = document.createElement('div');
+  roomKeys.className = 'room-keys';
+  const keys: [Action, string, () => void][] = [['moves', 'Move list', toggleMoves], ['lesson', tutorial?.hidden ? 'Show lesson' : 'Hide lesson', toggleLesson], ['pause', 'Menu', () => pause()]];
+  for (const [action, label, press] of keys) {
+    const b = document.createElement('button');
+    b.innerHTML = `${glyph(action)}<span>${label}</span>`;
+    b.onmousedown = (e) => e.preventDefault();         // never takes the focus, or Space would press it again instead of jumping
+    b.onclick = press;
+    roomKeys.append(b);
+  }
+  document.body.append(roomKeys);
+}
+function toggleLesson() {
+  tutorial?.toggle(picks[0]);
+  drawRoomKeys();
+}
+/** The move list, opened large over the room, which waits while it is read. */
+function toggleMoves() {
+  if (movesPanel) { movesPanel.remove(); movesPanel = null; return; }
   drawMovesPanel();
 }
 function drawMovesPanel() {
   movesPanel?.remove();
-  movesPanel = document.createElement('aside');
-  movesPanel.className = 'lesson-moves';
+  movesPanel = document.createElement('div');
+  movesPanel.className = 'screen pause move-book';
   movesPanel.style.setProperty('--aura', AURA[picks[0]]);
-  movesPanel.innerHTML = `<h2>${ROSTER[picks[0]].name}</h2>${moveList()}<small>${glyph('next')} next lesson · ${glyph('pause')} menu</small>`;
+  movesPanel.innerHTML = `<div class="sheet"><section class="moves"><h2>${ROSTER[picks[0]].name}<small>${glyph('moves')} close</small></h2>${moveList()}</section></div>`;
+  movesPanel.onclick = toggleMoves;
   document.body.append(movesPanel);
 }
 function leaveLessons() {
@@ -539,6 +667,8 @@ function leaveLessons() {
   tutorial?.close();
   movesPanel?.remove();
   movesPanel = null;
+  roomKeys?.remove();
+  roomKeys = null;
 }
 /** The rival in the lesson room: still, unless the lesson wants something to block. */
 function lessonRival(): number {
@@ -641,11 +771,15 @@ function fightFrame() {
 
 // ---------- the last page ----------
 let resultChoice = 0, winnerSide = 0, menuUp = false;
+let results: [string, () => void][] = [];
 const RESULT: [string, () => void][] = [['Turn back a page (rematch)', () => startMatch()], ['Choose again', () => toSelect()], ['Close the book', () => toBook()]];
 /** The match is won: the arena plays its finale (hero shot, the face in slow motion, the walk away), then the menu slides in over it. */
 function toResult(winner: number) {
   screen = 'result';
   winnerSide = winner;
+  joined = null;
+  if (tale && winner === 0) { tale.won = Math.max(tale.won, tale.at + 1); if (wake(picks[1])) joined = picks[1]; }
+  results = resultsFor(winner);
   menuUp = false;
   hud.show(false);
   banter.end();
@@ -662,22 +796,37 @@ function finaleFrame() {
   arena.overlay.say(lost ? (t < 0 ? 'DEFEAT' : '') : t < FINALE_FACE - 10 ? `${ROSTER[id].name.toUpperCase()} WINS` : '', lost ? '#54397c' : AURA[id]);
   if (!menuUp && t >= FINALE_STILL) resultMenu();
 }
+/** Somebody new can be chosen: paint is thrown at the page, their black shape lands on it, and their colours run down it. */
+function announce(id: CharId) {
+  const note = document.createElement('div');
+  note.className = 'newcomer';
+  note.style.setProperty('--aura', AURA[id]);
+  note.style.setProperty('--splat', gritSplat(AURA[id], 7));
+  note.style.setProperty('--band', gritBand('#c22a35', 23));
+  const art = asset(`art/vs/${id}.webp`);
+  note.innerHTML = `<div class="splash"><i></i><div class="who"><img class="dark" src="${art}" alt=""><img class="lit" src="${art}" alt=""></div><p><strong>${ROSTER[id].name}</strong><span>joins the fighters</span></p></div>`;
+  layer?.append(note);
+  setTimeout(() => note.isConnected && (sound('super'), sparks(note, [note.clientWidth / 2, note.clientHeight * 0.45], [AURA[id], '#ffd36b', '#f4ead2'], 60)), 650);
+  setTimeout(() => note.classList.add('gone'), 3600);
+  setTimeout(() => note.remove(), 4100);
+}
 function resultMenu() {
   menuUp = true;
   const id = picks[winnerSide], lost = solo && winnerSide === 1;
   const view = open('result finale', `<div class="page"><div class="words"><small>${lost ? 'and so it ends for you' : 'and the winner is'}</small><h1>${ROSTER[id].name}</h1><p>${parting(id, picks[1 - winnerSide], PARTING[id])}</p>
-    ${RESULT.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div></div>`);
+    ${results.map(([label]) => `<button class="tab">${label}</button>`).join('')}</div></div>`);
   view.querySelector('h1')!.style.setProperty('--band', gritBand(AURA[id], 40 + winnerSide));
   tear(view, '.tab', 3 + winnerSide);                  // torn scraps of paper, each its own shape, not a stack of ribbons
   tear(view, 'p', 17 + winnerSide, false);
   view.querySelectorAll('button').forEach((b, i) => {
     b.onmouseenter = () => chooseResult(i);
-    b.onclick = () => RESULT[i][1]();
+    b.onclick = () => results[i][1]();
   });
   chooseResult(0);
+  if (joined) announce(joined);
 }
 function chooseResult(i: number) {
-  resultChoice = (i + RESULT.length) % RESULT.length;
+  resultChoice = (i + results.length) % results.length;
   layer?.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === resultChoice));
 }
 
@@ -692,9 +841,11 @@ function moveList() {
   const caps = (text: string) => command(text
     .replace(/ together or quickly one after the other/, '')
     .replace(/, each as the last one hits/, ' <small>on hit</small>')
-    .replace(/\s*\((\d) bars\)/, ' <small>$1 bars</small>')).replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>');
-  return `<ol>${SPECIAL_LIST.filter((id) => moves[id])
-    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(commandOf(picks[0], id))}</span></li>`).join('')}</ol>
+    .replace(/\s*\((\d bars?)\)/, ' <small>$1</small>')).replace(/ \+ /g, '<i>+</i>').replace(/, /g, '<i>›</i>');
+  const big = ['ultra', 'super', 'ex'], strings = ['combo', 'LLLH'];
+  const part = (title: string, ids: string[]) => `<li class="part ${title.toLowerCase()}">${title}</li>${ids.filter((id) => moves[id])
+    .map((id) => `<li class="${id === 'super' || id === 'ultra' ? 'big' : ''}"><b>${moves[id].name}</b><span>${caps(commandOf(picks[0], id))}</span></li>`).join('')}`;
+  return `<ol>${part('Supers', big)}${part('Combos', strings)}${part('Specials', SPECIAL_LIST.filter((id) => !big.includes(id) && !strings.includes(id)))}</ol>
     <p class="plus"><i>+</i> together, or one straight after the other</p>`;
 }
 function pause(choice = 0) {
@@ -719,6 +870,7 @@ onDevice(() => {
   book.relabel(currentDevice());
   if (paused) { const at = pauseChoice; paused.remove(); paused = null; pause(at); }
   if (movesPanel) drawMovesPanel();
+  if (roomKeys) drawRoomKeys();
   if (tutorial?.active) tutorial.redraw(picks[0]);
   if (screen === 'select' && layer) layer.querySelector('.hint')!.innerHTML = selectHint();
 });
@@ -747,7 +899,7 @@ function note(text: string) {
 }
 
 // ---------- keys and mouse ----------
-const UP_KEYS = ['KeyW', 'ArrowUp'], DOWN_KEYS = ['KeyS', 'ArrowDown'], YES = ['KeyJ', 'Enter', 'Space', 'Numpad1'];
+const UP_KEYS = ['KeyW', 'ArrowUp'], DOWN_KEYS = ['KeyS', 'ArrowDown'], YES = ['KeyJ', 'Enter', 'Space', 'Numpad1'], BACK_KEYS = ['ArrowLeft', 'KeyA', 'Backspace'];
 window.addEventListener('keydown', (e) => {
   const k = e.code;
   if (k === 'F8' && !e.repeat) {                  // squash, stretch and swelling off or on, to judge the plain animation
@@ -760,25 +912,34 @@ window.addEventListener('keydown', (e) => {
   if (settings) return settingKey(k);
   if (screen === 'book') {
     if (!book.onMenu) {
-      if (k === 'Escape' || k === 'Backspace') book.skip();
+      if (k === 'Escape') book.skip();
+      else if (BACK_KEYS.includes(k)) { if (!e.repeat && book.back()) sound('swing'); }
       else if (!e.repeat) { book.next(); sound('swing'); }
-    } else if (UP_KEYS.includes(k)) book.select(book.choice - 1);
+    } else if (BACK_KEYS.includes(k)) { if (!e.repeat && book.back()) sound('swing'); }
+    else if (UP_KEYS.includes(k)) book.select(book.choice - 1);
     else if (DOWN_KEYS.includes(k)) book.select(book.choice + 1);
     else if (YES.includes(k) && !e.repeat) chapter(book.choice);
   } else if (screen === 'select') {
     if (k === 'Escape') return toBook();
     const second = solo && locked[0] ? 1 : 0;           // alone, the same keys then choose the rival
-    if (k === 'KeyA') hover(second, cursor[second] - 1);
-    else if (k === 'KeyD') hover(second, cursor[second] + 1);
+    if (k === 'KeyA') stepCursor(second, -1);
+    else if (k === 'KeyD') stepCursor(second, 1);
+    else if (k === 'KeyW' || k === 'KeyS') stepRow(second, k === 'KeyW');
+    else if (k === 'ArrowUp' || k === 'ArrowDown') stepRow(solo ? second : 1, k === 'ArrowUp');
     else if ((k === 'KeyJ' || k === 'Enter') && !e.repeat) lock(second);
-    else if (!solo && k === 'ArrowLeft') hover(1, cursor[1] - 1);
-    else if (!solo && k === 'ArrowRight') hover(1, cursor[1] + 1);
+    else if (k === 'ArrowLeft') stepCursor(solo ? second : 1, -1);
+    else if (k === 'ArrowRight') stepCursor(solo ? second : 1, 1);
     else if (!solo && (k === 'Numpad1' || k === 'Slash')) lock(1);
-    else if (solo && k === 'ArrowLeft') hover(second, cursor[second] - 1);
-    else if (solo && k === 'ArrowRight') hover(second, cursor[second] + 1);
+  } else if (screen === 'story') {
+    if (!e.repeat && YES.includes(k)) layer?.querySelector('button')?.click();
+    else if (!e.repeat && BACK_KEYS.includes(k)) layer?.querySelector<HTMLElement>('.turns .leaf.glass')?.click();
+    else if (k === 'Escape') toBook();
   } else if (screen === 'versus') {
     if (!e.repeat && YES.includes(k)) startMatch();
   } else if (screen === 'fight') {
+    if (lessons && !paused && !e.repeat && k === 'KeyH') return toggleMoves();
+    if (movesPanel) { if (k === 'Escape') toggleMoves(); return; }
+    if (lessons && !paused && !e.repeat && k === 'KeyT') return toggleLesson();
     if (k === 'Escape' || k === 'KeyP') return paused ? unpause() : pause();
     if (lessons && !paused && k === 'KeyN' && !e.repeat) return tutorial?.skip(picks[0]);
     if (!lessons && !paused && arena.intro > 0 && !e.repeat) return skipTalk();
@@ -790,7 +951,7 @@ window.addEventListener('keydown', (e) => {
     if (!menuUp) { if ((YES.includes(k) || k === 'Escape') && !e.repeat && arena.finale) { arena.finale.t = Math.max(arena.finale.t, FINALE_STILL); resultMenu(); } return; }
     if (UP_KEYS.includes(k)) chooseResult(resultChoice - 1);
     else if (DOWN_KEYS.includes(k)) chooseResult(resultChoice + 1);
-    else if (YES.includes(k) && !e.repeat) RESULT[resultChoice][1]();
+    else if (YES.includes(k) && !e.repeat) results[resultChoice][1]();
     else if (k === 'Escape') toBook();
   }
 });
@@ -809,16 +970,20 @@ window.addEventListener('pointerdown', (e) => {
   if (settings) { if (!(e.target as Element).closest('.sheet')) closeSettings(); return; }
   if (screen === 'fight' && !paused && !lessons && arena.intro > 0) return skipTalk();
   if (screen !== 'book') return;
+  if (book.onLeft(e.clientX, e.clientY)) { if (book.back()) sound('swing'); return; }
   if (!book.onMenu) { book.next(); sound('swing'); return; }
   const i = book.pick(e.clientX, e.clientY);
   if (i !== null) chapter(i);
 });
-window.addEventListener('resize', () => book.resize());
+window.addEventListener('resize', () => { book.resize(); if (screen === 'select' && layer?.classList.contains('lineup')) paintLineup(); });
 
 // ---------- the loop ----------
 // ?skip opens on the select screen; ?show=select|versus|fight|settings opens straight on that screen (the UI lab's live view)
 await load.finish();
 performance.mark('boot:open');
+// only now the pages behind the cover: they are inked in again when the story's pictures arrive, and then come the select screen's
+book.warm();
+void storyArtReady().then(() => { book.fill(); return castReady(); });
 const showing = new URLSearchParams(location.search).get('show');
 if (showing === 'versus' || showing === 'fight') withCast(() => {
   solo = true;
@@ -834,15 +999,18 @@ else playOpeningMusic();
 // the built game keeps its pictures, fighters and lettering on disk, so a second visit starts from there
 if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('./sw.js').catch(() => {});
 
+const turnHint = Object.assign(document.createElement('div'), { className: 'turnhint', innerHTML: '<span>‹ left page: back</span><span>right page: on ›</span>' });
+document.body.append(turnHint);
 let owed = 0, last = performance.now(), held = false;
 renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   pollPads(screen === 'fight' && !paused ? (lessons ? 'lessons' : arena.intro > 0 ? 'intro' : 'fight') : 'menu');
+  turnHint.classList.toggle('on', screen === 'book' && !settings && book.reading);
   if (screen === 'book') book.draw(dt);
   else if (screen === 'select' || screen === 'versus') showcase?.frame(dt);
   else if (screen === 'fight') {
-    owed += paused || held ? 0 : dt * 60 * arena.pace;
+    owed += paused || held || movesPanel ? 0 : dt * 60 * arena.pace;
     for (let n = 0; owed >= 1 && n < 5; n++, owed--) {
       fightFrame();
       endFrame();
@@ -861,6 +1029,8 @@ renderer.setAnimationLoop((now) => {
 (window as unknown as Record<string, unknown>).brawl = {
   book, chapter, toSelect, toResult,
   get arena() { return arena; },
+  /** The Storybook's last page for this hero. */
+  ending(hero: CharId) { tale = { hero, list: chaptersFor(hero), at: 0, won: 0 }; showEnd(); },
   /** Loads the whole cast and the stage, and resolves once they are in. */
   get cast() { return summon(ALL_IDS).then(() => { everyone = true; }); },
   fight(a: CharId, b: CharId, frames = 0, where?: StageId) {

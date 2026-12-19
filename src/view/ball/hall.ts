@@ -4,8 +4,8 @@
 // comes down, the lights start to move and the dancers change step.
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { band } from './band';
+import { Dancers } from './dancers';
 import { prop } from '../sets/kit';
 
 const GOLD = 0xd9a441, IVORY = 0xf1e7d2, WINE = 0x4a1f3a, VELVET = 0x8e1530;
@@ -239,41 +239,6 @@ function drape(height: number, width: number, flip: number) {
   return geo;
 }
 
-/** An arm hanging from the shoulder pivot, swung out (`out`) and forward (`fore`). */
-function arm(side: number, out: number, fore: number, length = 0.52) {
-  return new THREE.CylinderGeometry(0.036, 0.028, length, 7).translate(0, -length / 2, 0)
-    .rotateX(-fore).rotateZ(side * out).translate(side * 0.16, 1.27, 0.02);
-}
-
-/** The two kinds of dancer, as single meshes: a gown, and tails. Heads and hair are shared meshes of their own. */
-function dancerGeometry() {
-  const gown = mergeGeometries([
-    new THREE.ConeGeometry(0.42, 0.98, 18, 1, true).translate(0, 0.49, 0),
-    new THREE.CylinderGeometry(0.1, 0.13, 0.42, 10).translate(0, 1.1, 0),
-    new THREE.SphereGeometry(0.17, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.5, 0.45, 1.3).translate(0, 0.92, 0),
-    new THREE.SphereGeometry(0.075, 8, 6).translate(-0.15, 1.27, 0),
-    new THREE.SphereGeometry(0.075, 8, 6).translate(0.15, 1.27, 0),
-    arm(-1, 0.5, 0.55), arm(1, 0.3, 0.8, 0.46),
-  ].map((g) => g.toNonIndexed()));
-  const tails = mergeGeometries([
-    new THREE.CylinderGeometry(0.075, 0.06, 0.85, 8).translate(-0.09, 0.43, 0),
-    new THREE.CylinderGeometry(0.075, 0.06, 0.85, 8).translate(0.09, 0.43, 0),
-    new THREE.CylinderGeometry(0.19, 0.15, 0.58, 10).translate(0, 1.1, 0),
-    new THREE.ConeGeometry(0.2, 0.5, 8, 1, true).rotateX(Math.PI).translate(0, 0.78, -0.05),
-    arm(-1, 0.45, 0.6), arm(1, 0.25, 0.9, 0.5),
-  ].map((g) => g.toNonIndexed()));
-  const head = mergeGeometries([
-    new THREE.SphereGeometry(0.105, 14, 10).scale(0.92, 1.05, 1).translate(0, 1.5, 0),
-    new THREE.CylinderGeometry(0.042, 0.05, 0.12, 8).translate(0, 1.37, 0),
-  ].map((g) => g.toNonIndexed()));
-  const updo = mergeGeometries([
-    new THREE.SphereGeometry(0.118, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.6).translate(0, 1.515, -0.01),
-    new THREE.SphereGeometry(0.075, 10, 8).translate(0, 1.6, -0.09),
-  ].map((g) => g.toNonIndexed()));
-  const short = new THREE.SphereGeometry(0.114, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(0, 1.515, -0.01).toNonIndexed();
-  return { gown, tails, head, updo, short };
-}
-
 /** One chandelier: a crystal-and-brass stock model on its chain, with a soft glow. */
 function chandelier() {
   const g = new THREE.Group(), gold = toon(GOLD);
@@ -313,7 +278,7 @@ function beam(length: number, radius: number, color: number) {
   return new THREE.Mesh(geo, mat);
 }
 
-interface Couple { x: number; z: number; spin: number; speed: number; drift: number; lady: number; gent: number }
+interface Couple { x: number; z: number; spin: number; speed: number; drift: number }
 
 /** The whole ballroom. `tick` runs every drawn frame; `drive` tells it how late it is. */
 export class Ballroom {
@@ -334,7 +299,7 @@ export class Ballroom {
   private wallDots: THREE.Mesh;
   private floor: Reflector;
   private couples: Couple[] = [];
-  private dancers: Record<'gown' | 'tails' | 'head' | 'updo' | 'short', THREE.InstancedMesh>;
+  private dancers: Dancers;
   private lateness = 0;                       // 0 is a quarter to midnight, 1 is midnight
   private shown = 0;                          // the clock's hands, easing after lateness
   private mood = 0;                           // 0..2, eased, for the lights
@@ -475,30 +440,16 @@ export class Ballroom {
     g.add(this.floorDots, this.wallDots);
 
     // the dancers
-    const shapes = dancerGeometry();
-    const n = 9;
-    this.dancers = {
-      gown: new THREE.InstancedMesh(shapes.gown, toon(0xffffff), n),
-      tails: new THREE.InstancedMesh(shapes.tails, toon(0xffffff), n),
-      head: new THREE.InstancedMesh(shapes.head, toon(0xffffff), n * 2),
-      updo: new THREE.InstancedMesh(shapes.updo, toon(0xffffff), n),
-      short: new THREE.InstancedMesh(shapes.short, toon(0xffffff), n),
-    };
-    const hair = [0x2a1810, 0xe0b25a, 0x111014, 0x7a2e1a, 0xd8d0c8];
-    const gowns = [0x5fa8ff, 0xff7aa8, 0xffd36b, 0x9b7bff, 0x7fe0c0, 0xff9a5a, 0xf4f0ff, 0xc54b6c, 0x6bd0ff];
-    const skins = [0xf1c7a5, 0xd59a72, 0x9a6648, 0xf6d6bf, 0x7a4a33];
+    const hair = [0x3a1d10, 0xd8a640, 0x17131a, 0x8a3316, 0xc9c2bc], skins = [0xf3c6a4, 0xd09068, 0x8f5a3c, 0xf8d8c2, 0x6e4029];
+    const gowns = [0x3f8fe8, 0xe8508c, 0xe8b02a, 0x7a55e0, 0x35b88a, 0xe8702a, 0xe8e0f4, 0xb02848, 0x2fb0d8];
+    const coats = [0x1b1830, 0x3a1020, 0x10241f, 0x2a2230, 0x182a48];
     const spots: [number, number][] = [[-8.2, -6.1], [-5.6, -7.4], [-3.1, -6.0], [3.1, -6.0], [5.6, -7.4], [8.2, -6.1], [-10.6, -7.6], [10.6, -7.6], [-1.6, -5.2]];
-    spots.forEach(([x, z], i) => {
-      this.couples.push({ x, z, spin: i * 1.7, speed: 1.6 + (i % 3) * 0.25, drift: i * 0.9, lady: i, gent: i });
-      this.dancers.gown.setColorAt(i, new THREE.Color(gowns[i]).multiplyScalar(0.72));
-      this.dancers.updo.setColorAt(i, new THREE.Color(hair[i % hair.length]));
-      this.dancers.short.setColorAt(i, new THREE.Color(hair[(i + 3) % hair.length]));
-      this.dancers.tails.setColorAt(i, new THREE.Color(i % 2 ? 0x1b1830 : 0x2a1020));
-      this.dancers.head.setColorAt(i * 2, new THREE.Color(skins[i % skins.length]));
-      this.dancers.head.setColorAt(i * 2 + 1, new THREE.Color(skins[(i + 2) % skins.length]));
-    });
-    g.add(...Object.values(this.dancers));
-    for (const d of Object.values(this.dancers)) d.frustumCulled = false;
+    this.couples = spots.map(([x, z], i) => ({ x, z, spin: i * 1.7, speed: 1.6 + (i % 3) * 0.25, drift: i * 0.9 }));
+    this.dancers = new Dancers(spots.map((_, i) => ({
+      lady: { cloth: gowns[i]!, hair: hair[i % hair.length]!, skin: skins[i % skins.length]! },
+      gent: { cloth: coats[i % coats.length]!, hair: hair[(i + 3) % hair.length]!, skin: skins[(i + 2) % skins.length]! },
+    })));
+    g.add(this.dancers.group);
   }
 
   /** How late it is (0 a quarter to twelve, 1 midnight), from the state of the fight. */
@@ -570,25 +521,21 @@ export class Ballroom {
     (floorM.uniforms.tint.value as THREE.Color).setRGB(1, 1, 1).lerp(new THREE.Color(0x8c7ab0), late * 0.6);
     this.sky.setRGB(0.04, 0.04, 0.12).lerp(new THREE.Color(0x12052a), late);
 
-    // the dancers: they waltz, then bounce, then jump with the drop
+    // the dancers: they waltz, then let go and bounce, then jump with the drop
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    const bounce = Math.abs(Math.sin(pulse.beats * Math.PI));
+    const loose = disco * disco * (3 - 2 * disco), bounce = Math.abs(Math.sin(pulse.beats * Math.PI));
     this.couples.forEach((c, i) => {
       c.spin += dt * c.speed * (1 - disco * 0.85);
-      const cx = c.x + Math.sin(t * 0.25 + c.drift) * 0.6 * (1 - disco), lift = disco * (late > 0.5 ? kick * 0.28 * ((i % 2) + 0.6) : bounce * 0.06);
-      const apart = 0.24 + disco * 0.36;
-      for (const [k, side] of [[0, 1], [1, -1]] as const) {
-        const a = c.spin + (k ? Math.PI : 0);
-        p.set(cx + Math.cos(a) * apart * side * (k ? -1 : 1), lift + (1 - disco) * Math.max(0, Math.sin(t * 4.4 + i)) * 0.04, c.z + Math.sin(a) * apart * 0.6);
-        const facing = disco > 0.5 ? Math.sin(t * 2 + i + k) * 0.4 : -a + Math.PI / 2 + (k ? Math.PI : 0);
-        q.setFromAxisAngle(up, facing);
-        if (late > 0.5) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), kick * 0.25));
-        m.compose(p, q, s);
-        (k ? this.dancers.tails : this.dancers.gown).setMatrixAt(i, m);
-        (k ? this.dancers.short : this.dancers.updo).setMatrixAt(i, m);
-        this.dancers.head.setMatrixAt(i * 2 + k, m);
+      const cx = c.x + Math.sin(t * 0.25 + c.drift) * 0.6 * (1 - disco), lift = disco * (late > 0.5 ? kick * 0.28 * ((i % 2) + 0.6) : bounce * 0.05);
+      const apart = 0.27 + disco * 0.3;
+      for (const lady of [true, false]) {
+        const a = c.spin + (lady ? 0 : Math.PI), dx = Math.cos(a) * apart, dz = Math.sin(a) * apart * 0.8;
+        p.set(cx + dx, lift, c.z + dz);
+        const hold = Math.atan2(-dx, -dz), free = Math.sin(t * 2 + i + (lady ? 0 : 1)) * 0.5;      // eyes on each other, then out at the floor
+        q.setFromAxisAngle(up, hold + Math.atan2(Math.sin(free - hold), Math.cos(free - hold)) * loose);
+        this.dancers.place(i, lady, m.compose(p, q, s));
       }
     });
-    for (const d of Object.values(this.dancers)) d.instanceMatrix.needsUpdate = true;
+    this.dancers.tick(t * 0.62, pulse.beats / 2, loose);
   }
 }

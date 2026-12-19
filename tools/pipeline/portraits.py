@@ -2,7 +2,10 @@
 Needs a dev server: node node_modules/vite/bin/vite.js --port 5191 --strictPort --bypass-lock
 
   python tools/pipeline/portraits.py sheet KIND out.jpg      a contact sheet to look at: line | shadows | versus | plate:stand ...
-  python tools/pipeline/portraits.py chapters                the cast collage for the book's cast page, in stained glass, whoever is locked in black
+  python tools/pipeline/portraits.py chapters                the page facing the menu: cover 23 in stained glass, the whole cast
+  python tools/pipeline/portraits.py story [id ...]         the opening's verses in stained glass, one picture each
+  python tools/pipeline/portraits.py crown                   the Queen's crown on its own, for the book's last page
+  python tools/pipeline/portraits.py cast                    the select screen: cover 24 in wash, everyone cut out on their own, and src/view/game/cast_boxes.json
   python tools/pipeline/portraits.py make [kind ...]         line shadows strip versus plate loading   (all, if none named)
   python tools/pipeline/portraits.py make line --only snowwhite
 """
@@ -35,28 +38,76 @@ def sound(data_url, name):
     return data_url
 
 
-def chapters(locked=("wolf",)):
-    """The cover studio's cast collage (cover 20) printed in glass, with the locked ones as black shapes."""
+def studio(work):
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-webgl"])
         page = browser.new_page(viewport={"width": 1000, "height": 700})
         page.set_default_timeout(900000)
         page.on("pageerror", lambda e: print("PAGEERR:", e, flush=True))
-        page.goto("http://localhost:5191/dev/covers.html", wait_until="domcontentloaded")
-        page.wait_for_function("() => window.studio")
-        page.evaluate("l => studio.black(l)", list(locked))
-        data = page.evaluate("() => studio.cover('20_blank_page', 1.5, 2 / 3, 'glass')")
-        im = Image.open(io.BytesIO(base64.b64decode(data.split(",", 1)[1]))).convert("RGB")
-        out = OUT / "chapters.webp"
-        im.save(out, "WEBP", quality=84, method=6)
-        print("wrote", out, im.size, f"{out.stat().st_size // 1024} kB")
-        browser.close()
+        try:
+            page.goto("http://localhost:5191/dev/covers.html", wait_until="domcontentloaded")
+            page.wait_for_function("() => window.studio")
+            work(page)
+        finally:
+            browser.close()
+
+
+def picture(data_url):
+    return Image.open(io.BytesIO(base64.b64decode(data_url.split(",", 1)[1])))
+
+
+def keep(im, path, quality=84):
+    path = OUT / path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path, "WEBP", quality=quality, method=6)
+    print("wrote", path.relative_to(OUT.parent.parent), im.size, f"{path.stat().st_size // 1024} kB", flush=True)
+
+
+def chapters():
+    def work(page):
+        keep(picture(page.evaluate("() => studio.cover('23_the_fairest_tall', 1.5, 0.7, 'glass')")).convert("RGB"), "chapters.webp", 86)
+    studio(work)
+
+
+def story(ids):
+    def work(page):
+        for cid in ids or page.evaluate("() => studio.story"):
+            im = picture(page.evaluate("id => studio.cover(id, 1.5, 0.8, 'glass')", cid)).convert("RGB")
+            keep(im, f"story/{cid.split('_')[-1]}.webp")
+    studio(work)
+
+
+def crown():
+    def work(page):
+        im = picture(page.evaluate("() => studio.crown()")).convert("RGBA")
+        keep(im.resize((600, 600), Image.LANCZOS), "crown.webp", 88)
+    studio(work)
+
+
+def cast():
+    """Cover 24 in wash, taken apart. Each piece is saved at the size it has in a 1920 x 1080 frame, with its place in a json."""
+    def work(page):
+        boxes = []
+        for n in range(20):
+            r = page.evaluate("n => studio.cutout('24_the_fairest_close', 'wash', n)", n)
+            if not r:
+                break
+            keep(picture(r["url"]), f"cast/{r['who']}.webp", 82)
+            boxes.append({"id": r["who"], "box": [round(v, 5) for v in r["box"]]})
+        (OUT.parents[1] / "src/view/game/cast_boxes.json").write_text(json.dumps(boxes, indent=1) + "\n", encoding="utf8")
+    studio(work)
 
 
 def main():
     mode, args = sys.argv[1], sys.argv[2:]
     if mode == "chapters":
         return chapters()
+    if mode == "story":
+        return story(args)
+    if mode == "crown":
+        return crown()
+    if mode == "cast":
+        return cast()
     only = None
     if "--only" in args:
         i = args.index("--only"); only = args[i + 1].split(","); del args[i:i + 2]

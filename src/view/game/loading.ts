@@ -48,12 +48,12 @@ export class Loading {
     this.frame = requestAnimationFrame(this.loop);
   };
 
-  /** Fill the stroke, hold for a breath, then lift the wall away. */
+  /** Fill the stroke to its end, let that be seen for a frame, then lift the wall away. */
   async finish() {
     this.goal = 1;
     this.what.textContent = 'Turning the page…';
-    for (let n = 0; n < 12 && this.shown < 0.97; n++) await new Promise((r) => setTimeout(r, 25));      // a short moment for the stroke to reach the end
-    await new Promise((r) => setTimeout(r, 90));
+    this.shown = 1;
+    for (let n = 0; n < 2; n++) await new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 100); });      // a tab in the background draws no frames: go on without one
     this.el.classList.add('done');
     cancelAnimationFrame(this.frame);
     setTimeout(() => this.el.remove(), 420);

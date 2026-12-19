@@ -238,9 +238,9 @@ export class Banter {
     const leave = Math.atan2(dy / ry, dx / rx);
     const rim = (a: number): [number, number] => [rx * Math.cos(a), ry * Math.sin(a)];
     const [ax, ay] = rim(leave - 0.11), [bx, by] = rim(leave + 0.11);        // a slim root: the tail is a quill stroke, not a wedge
-    // the tip stops well short of the mouth: a third of the head's height (and never less than a little air) away, so it
+    // the tip stops well short of the mouth: half the head's height and a little air away, so it
     // points at the speaker without touching the face
-    const headHeight = me ? me.r * 2 : 8 * vh, gap = Math.max(4 * vh, headHeight / 3 + 1.2 * vh);
+    const headHeight = me ? me.r * 2 : 8 * vh, gap = Math.max(6 * vh, headHeight * 0.5 + 2 * vh);
     const reach = Math.max(0, len - gap);
     const tx = (dx / len) * reach, ty = (dy / len) * reach;
     const bend = (dx > 0 ? 1 : -1) * 0.18 * reach;                   // a slight sweep, as a letterer draws it

@@ -1,6 +1,7 @@
 // The Queen's Hall, built: a gothic throne room at night. Checked marble and a crimson runner underfoot,
 // clustered pillars, stained windows with moonlight slanting through, witchfire in iron braziers, and on the
 // dais the Magic Mirror, which shows the fight back to the room and now and then a face of its own.
+import { buildProp } from '../props3d';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
@@ -473,14 +474,11 @@ export class QueensHall implements Scenery {
         this.apple.position.set(side * 2.6, 1.3, -6.95);
         g.add(spot, this.apple);
       } else {
-        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.13, 10, 1, true), toon(GOLD, { side: THREE.DoubleSide }));
-        crown.position.set(side * 2.6, 1.21, -7.0);
-        g.add(crown, outline(crown, 0.012));
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * Math.PI * 2, p = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.11, 4), toon(GOLD));
-          p.position.set(side * 2.6 + Math.cos(a) * 0.16, 1.32, -7.0 + Math.sin(a) * 0.16);
-          g.add(p);
-        }
+        const crown = buildProp('crown');
+        crown.scale.setScalar(0.42);
+        crown.position.set(side * 2.6, 1.25, -7.0);
+        crown.rotation.y = 0.3;
+        g.add(crown);
       }
     }
 

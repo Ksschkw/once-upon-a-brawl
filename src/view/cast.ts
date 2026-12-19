@@ -15,28 +15,29 @@ export const isCast = (id: string): id is CastId => (CAST_IDS as readonly string
 
 /** How each of them moves. `pick`: the motion (the part after "~") a slot plays; `borrow`: a slot with no group of its
  *  own takes "group~motion" from another. Anything not listed plays the first motion downloaded for its slot. */
-interface Cfg { pick: Record<string, string>; borrow: Record<string, string> }
+interface Cfg { pick: Record<string, string>; borrow: Record<string, string>; /** Slots whose blow is a foot: it lands where the foot is furthest out, not where something is quickest. */ kicks?: string[] }
 const SHARED: Record<string, string> = { jD: 'jH~jumping-down', runH: '5H~hook-punch' };
 export const CAST: Record<CastId, Cfg> = {
   wolf: {
     pick: { idle: 'mutant-breathing-idle', walkF: 'mutant-walking', walkB: 'walking-backwards', run: 'mutant-run', jump: 'mutant-jumping', jH: 'mutant-jump-attack' },
-    borrow: { ...SHARED, '5S': '6S~headbutt', '2S': '5H~uppercut', '4S': 'taunt~mutant-roaring', '22S': 'taunt~roar', '22H': '63214S~hell-slammer-a', '22L': '2L~zombie-kicking', jD: 'jH~mutant-jump-attack' },
+    borrow: { ...SHARED, '5S': '6S~headbutt', '2S': '5H~uppercut', '4S': 'taunt~mutant-roaring', '22S': 'taunt~roar', '22H': '22S~throw', '6S': 'jH~mutant-jump-attack', '22L': '5H~zombie-punching', '236S': '236S~standing-2h-magic-attack-01', jD: 'jH~mutant-jump-attack' },
   },
   pinocchio: {
     pick: { idle: 'bouncing-fight-idle', walkF: 'walking', walkB: 'walking-backwards', taunt: 'robot-hip-hop-dance', win: 'hip-hop-dancing', '2H': 'leg-sweep', '5S': 'boxing', '236S': 'standing-2h-magic-attack-01' },
-    borrow: { ...SHARED, '22H': '5H~boxing', '22L': '2H~leg-sweep' },
+    borrow: { ...SHARED, '4S': '2L~mma-kick', '6S': '5H~hook-punch', '2S': '5H~uppercut', '63214S': '2S~standing-2h-magic-attack-05', '22S': 'super~standing-melee-attack-360-low', '22H': '22S~throw', '22L': 'backdash~backflip' },
+    kicks: ['4S', '22L'],
   },
   santa: {
     pick: { idle: 'boxing', walkF: 'walking', walkB: 'walking-backwards', taunt: 'taunt-1', win: 'silly-dancing', '2H': 'leg-sweep' },
-    borrow: { ...SHARED, '22H': '5H~boxing', '22L': '2H~leg-sweep' },
+    borrow: { ...SHARED, '5S': 'throw~headbutt', '2S': '5H~uppercut', '236S': 'super~frisbee-throw', '63214S': '2S~standing-2h-magic-attack-05', '22S': '22S~throw', '22H': 'jH~great-sword-jump-attack', '22L': '4S~being-cocky', '4S': 'taunt~threatening' },
   },
   jack: {
     pick: { idle: 'bouncing-fight-idle', walkF: 'walking', walkB: 'walking-backwards', '2H': 'leg-sweep', '236S': 'dig-and-plant-seeds' },
-    borrow: { ...SHARED, '22H': '4S~throw', '22L': '5S~heavy-weapon-swing', '63214S': '22S~stomp', '4S': '4S~baseball-pitching' },
+    borrow: { ...SHARED, '5S': '6S~illegal-headbutt', '2S': '2S~standing-2h-magic-attack-05', '22S': '5H~hook-punch', '22H': '4S~throw', '22L': '5S~heavy-weapon-swing', '63214S': '22S~stomp', '4S': '4S~baseball-pitching' },
   },
   duckling: {
     pick: { idle: 'mutant-breathing-idle', walkF: 'mutant-walking', walkB: 'walking-backwards', run: 'mutant-run', jump: 'mutant-jumping', jH: 'mutant-jump-attack', '236S': 'wide-arm-spell-casting' },
-    borrow: { ...SHARED, '22H': '5H~great-sword-power-slash', '5H': '6S~spinning-back-kick', '22L': '6S~great-sword-high-spin-attack', jS: 'jH~great-sword-jump-attack', jD: 'jH~mutant-jump-attack' },
+    borrow: { ...SHARED, '5S': '6S~headbutt', '6S': 'jL~flying-kick', '4S': '4S~center-block', '2S': '5H~uppercut', '63214S': '63214S~upward-pull-spell', '22S': '22S~spin-in-place', '22H': '2H~great-sword-downward-slash', '5H': '6S~spinning-back-kick', '22L': '6S~great-sword-high-spin-attack', jS: 'jH~great-sword-jump-attack', jD: 'jH~mutant-jump-attack' },
   },
 };
 
@@ -118,6 +119,14 @@ class Motion {
     if (this.reach(far, limb) - this.reach(hit, limb) > 0.05) hit = far;
     let ready = Math.max(0, hit - 36);
     for (let i = Math.max(0, hit - 36); i < Math.max(1, hit - 3); i++) if (this.speed(i) < this.speed(ready)) ready = i;
+    return [ready, hit];
+  }
+  /** The same for a kick: the foot furthest out in front, and the higher the better. */
+  kick(): [number, number] {
+    let hit = 3, best = -1e9;
+    for (let i = 3; i < this.n; i++) for (const j of [LF, RF]) { const s = this.reach(i, j) + this.rel(i, j)[1] * 0.5; if (s > best) { best = s; hit = i; } }
+    let ready = Math.max(0, hit - 24);
+    for (let i = ready; i < hit - 3; i++) if (this.speed(i) < this.speed(ready)) ready = i;
     return [ready, hit];
   }
   /** The frame with the guard raised: hands highest and furthest forward. */
@@ -244,7 +253,7 @@ function build(name: CastId, scene: THREE.Group, src: Source): { animations: THR
       }
       if (!mv) continue;
       const st = mv.startup, ac = mv.active, total = st + ac + mv.recovery;
-      const [ready, hit] = m.strike();
+      const [ready, hit] = cfg.kicks?.includes(slot) ? m.kick() : m.strike();
       add(retime(clip, slot, [[0, seconds(ready)], [st, seconds(hit)], [st + ac, seconds(Math.min(last, hit + 3))], [total, seconds(Math.min(last, hit + 30))]], total), false, clip.name);
     } else if (slot === 'block' || slot === 'crouchBlock') {
       const g = m.guard(), total = LENGTH[slot];
